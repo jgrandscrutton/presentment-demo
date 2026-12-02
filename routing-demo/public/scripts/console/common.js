@@ -2,7 +2,9 @@
  * Shared browser code for the Merchant & Co. demo (console and storefront
  * presenter bar). A classic script with no module syntax: it exposes one
  * global, window.MerchantDemo, and runs without a DOM too (tests load it with
- * node:vm). Settings are stored in localStorage when the browser allows it.
+ * node:vm). The audience choice lasts for the browser session (sessionStorage);
+ * the presenter bar choice is remembered across visits (localStorage). Both
+ * fall back to memory when the browser blocks storage.
  */
 (function (root) {
   'use strict';
@@ -15,16 +17,21 @@
 
   var memory = {};
 
-  function storageFor(target) {
+  // The audience choice is per session, so a new session starts on Business.
+  function storageNameFor(key) {
+    return key === AUDIENCE_KEY ? 'sessionStorage' : 'localStorage';
+  }
+
+  function storageFor(target, key) {
     try {
-      return (target && target.localStorage) || null;
+      return (target && target[storageNameFor(key)]) || null;
     } catch (error) {
       return null;
     }
   }
 
   function readSetting(target, key) {
-    var storage = storageFor(target);
+    var storage = storageFor(target, key);
     try {
       if (storage) return storage.getItem(key);
     } catch (error) {
@@ -34,7 +41,7 @@
   }
 
   function writeSetting(target, key, value) {
-    var storage = storageFor(target);
+    var storage = storageFor(target, key);
     memory[key] = value;
     try {
       if (storage) storage.setItem(key, value);

@@ -21,28 +21,36 @@ const DISPUTE_TEST_CARD = '4023898493988028';
 const FRAUD_REVIEW_TEST_CARD = '4111140000000002';
 const FRAUD_REJECTION_TEST_CARD = '4000111111111511';
 
-// Presentation order by role (spec section 4). Each role appears at most once,
-// so the sort is deterministic. The hub finds presets by predicate, not position.
-const PRESENTATION_ROLE_ORDER = Object.freeze([
+// The lead presets, in the order a presenter shows them: the home purchase,
+// PayPal, recurring billing and the bank decline. Everything else sits under
+// "More payment types". The hub finds presets by role, not by position.
+const LEAD_ROLE_ORDER = Object.freeze([
   'purchase',
-  'alternate-purchase',
-  'sca',
   'wallet',
   'recurring',
-  'subscription',
+  'processor-decline',
+]);
+
+// Presentation order for the rest, by role (spec section 4). Each role appears
+// at most once, so the sort is deterministic.
+const PRESENTATION_ROLE_ORDER = Object.freeze([
+  'sca',
   'authorize-capture',
   'dispute',
-  'processor-decline',
   'gateway-rejection',
   'unsupported',
+  'subscription',
+  'alternate-purchase',
   // Optional: these need Fraud Protection Advanced in the Sandbox.
   'fraud-review',
   'fraud-rejection',
 ]);
 
 function presentationRank(scenario) {
+  const leadRank = LEAD_ROLE_ORDER.indexOf(scenario.role);
+  if (leadRank !== -1) return leadRank;
   const rank = PRESENTATION_ROLE_ORDER.indexOf(scenario.role);
-  return rank === -1 ? PRESENTATION_ROLE_ORDER.length : rank;
+  return LEAD_ROLE_ORDER.length + (rank === -1 ? PRESENTATION_ROLE_ORDER.length : rank);
 }
 
 function scenarioId(currency, suffix) {
@@ -350,7 +358,10 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
   return Object.freeze(
     [...scenarios]
       .sort((left, right) => presentationRank(left) - presentationRank(right))
-      .map((scenario) => Object.freeze({ ...scenario }))
+      .map((scenario) => Object.freeze({
+        ...scenario,
+        lead: LEAD_ROLE_ORDER.includes(scenario.role),
+      }))
   );
 }
 
@@ -372,6 +383,7 @@ module.exports = {
   DISPUTE_TEST_CARD,
   FRAUD_REJECTION_TEST_CARD,
   FRAUD_REVIEW_TEST_CARD,
+  LEAD_ROLE_ORDER,
   UNSUPPORTED_CURRENCY_FALLBACKS,
   buildDemoScenarios,
   cardTriggeredScenarioIds,

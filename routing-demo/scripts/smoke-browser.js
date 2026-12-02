@@ -1014,18 +1014,20 @@ async function runSmoke(
     client,
     sessionId,
     `(() => ({
-      doors: document.querySelectorAll('.page-actions a').length,
+      stops: document.querySelectorAll('.stop-card').length,
+      stopButtons: document.querySelectorAll('.stop-card .primary-button').length,
       steps: document.querySelectorAll('.beat-card').length,
       beatLinks: [...document.querySelectorAll('.beat-link')].map((link) => link.getAttribute('href')),
       shown: document.querySelectorAll('.coverage-shown .product-chips li').length,
       alsoAvailable: document.querySelectorAll('.coverage-also li').length,
     }))()`
   );
-  assert.equal(hub.doors, 2, 'the hub offers two doors');
+  assert.equal(hub.stops, 5, 'the hub shows five numbered stops');
+  assert.equal(hub.stopButtons, 5, 'each stop has one primary button');
   assert.equal(hub.steps, 8, 'the hub offers eight numbered steps');
   assert.ok(hub.beatLinks.length >= 1, 'at least one step links to a screen; the others show a note');
-  assert.ok(hub.shown >= 9 && hub.alsoAvailable === 7, 'the coverage map lists shown and also-available products');
-  process.stdout.write('✓ Start here shows two doors, eight story steps and the coverage map\n');
+  assert.ok(hub.shown >= 9 && hub.alsoAvailable === 5, 'the coverage map lists shown and also-available products');
+  process.stdout.write('✓ Start here shows five stops, the eight-step walkthrough and the coverage map\n');
   await auditHubLayout(client, sessionId, screenshotDirectory);
   await captureDesignShots(client, sessionId, baseUrl, screenshotDirectory);
 

@@ -29,6 +29,8 @@
     advancedOptions: document.querySelector('.advanced-options'),
     runnerSteps: Array.from(document.querySelectorAll('[data-runner-step]')),
     presets: Array.from(document.querySelectorAll('.scenario-preset')),
+    narrationPanel: document.querySelector('#payment-narration'),
+    narrationSteps: document.querySelector('#narration-steps'),
     refreshButtons: Array.from(document.querySelectorAll('[data-catalog-refresh]')),
     refreshStatuses: Array.from(document.querySelectorAll('[data-refresh-status]')),
     staleCatalogContent: Array.from(
@@ -1196,7 +1198,56 @@
     return paymentSetupLifecycle;
   }
 
+  // "How this payment ran" is shown only for the run on screen.
+  function resetNarration() {
+    if (elements.narrationSteps) elements.narrationSteps.replaceChildren();
+    if (elements.narrationPanel) elements.narrationPanel.hidden = true;
+  }
+
+  const NARRATION_KINDS = Object.freeze(['done', 'success', 'error', 'info']);
+
+  function buildNarrationStep(step, number) {
+    const item = document.createElement('li');
+    const kind = NARRATION_KINDS.includes(step.kind) ? step.kind : 'info';
+    item.className = `narration-step is-${kind}`;
+
+    const marker = document.createElement('span');
+    marker.className = 'narration-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.textContent = String(number);
+
+    const copy = document.createElement('div');
+    copy.className = 'narration-copy';
+    const business = document.createElement('strong');
+    business.textContent = step.business;
+    copy.append(business);
+    if (typeof step.technical === 'string' && step.technical !== '') {
+      const technical = document.createElement('code');
+      technical.className = 'narration-technical';
+      technical.setAttribute('data-audience', 'technical');
+      technical.textContent = step.technical;
+      copy.append(technical);
+    }
+
+    item.append(marker, copy);
+    return item;
+  }
+
+  // Renders the server's narration payload as given. The server decides the
+  // wording; this only shows the steps, in order, and hides when there are none.
+  function renderNarration(narration) {
+    if (!elements.narrationPanel || !elements.narrationSteps) return;
+    const steps = Array.isArray(narration?.steps)
+      ? narration.steps.filter((step) => step && typeof step.business === 'string' && step.business !== '')
+      : [];
+    elements.narrationSteps.replaceChildren(
+      ...steps.map((step, index) => buildNarrationStep(step, index + 1))
+    );
+    elements.narrationPanel.hidden = steps.length === 0;
+  }
+
   function resetTransactionProof() {
+    resetNarration();
     elements.verificationCard.hidden = true;
     elements.verificationCard.classList.remove('is-failed', 'status--passed', 'status--failed');
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = false;
@@ -2009,6 +2060,7 @@
     renderCardProof(payload);
     renderVerification(payload);
     renderExpectedReturned(payload);
+    renderNarration(payload.narration);
 
     renderControlPanelLink(payload);
 
@@ -2301,6 +2353,7 @@
     renderCardProof(payload);
     renderVerification(payload);
     renderExpectedReturned(payload);
+    renderNarration(payload.narration);
     renderControlPanelLink(payload);
 
     const model = payload?.recurringModel ||
@@ -3514,6 +3567,7 @@
   ) {
     paymentRunning = true;
     resetNextStep();
+    resetNarration();
     exemptionRequestedForResult = false;
     if (invalidatePreview) previewGeneration += 1;
     form.setAttribute('aria-busy', 'true');

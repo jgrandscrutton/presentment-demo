@@ -455,3 +455,18 @@ test('a render that throws leaves the element empty and hidden', async () => {
   assert.equal(message.children.length, 0);
   assert.equal(message.hidden, true);
 });
+
+test('the storefront nav and footer carry only real links, and Webhooks sits in the footer', async () => {
+  const request = browser();
+  for (const path of ['/', '/devices', '/plans', '/billing']) {
+    const page = (await request(path)).text;
+    const nav = page.match(/<nav class="nav">[\s\S]*?<\/nav>/)[0];
+    const footer = page.match(/<footer class="footer">[\s\S]*?<\/footer>/)[0];
+    assert.doesNotMatch(nav + footer, /href="#"/, path);
+    assert.doesNotMatch(nav, /Webhooks|>Demo</, path);
+    assert.match(nav, /href="\/basic">Billing models</, path);
+    assert.match(footer, /href="\/webhook-activity">Webhook activity</, path);
+    assert.doesNotMatch(footer, /Privacy|Terms|Cookies|Latest Phones|Pay As You Go/, path);
+    assert.doesNotMatch(footer, /security of PayPal/, path);
+  }
+});

@@ -11,6 +11,27 @@ const { ApiProblem, sendProblem } = require('../lib/http');
 const eventStore = require('../lib/events/store');
 const { runOneTimePayment } = require('../lib/payments/one-time-payment');
 const { previewRoute, requestClientToken } = require('../lib/payments/route-requests');
+const { buildPaymentNarration, hasNonce } = require('../presentation/narration');
+
+// Adds the "How this payment ran" steps to a response body. Built from the
+// same body the browser receives, so the steps can never disagree with it.
+function withNarration(body, nonceSent) {
+  return { ...body, narration: buildPaymentNarration({ body, nonceSent }) };
+}
+
+// The same, for a refusal: the narration is carried in the problem details,
+// which sendProblem writes into the response body.
+function problemWithNarration(error, nonceSent) {
+  const body = {
+    success: false,
+    error: { code: error.code, message: error.message },
+    ...error.details,
+  };
+  return new ApiProblem(error.status, error.code, error.message, {
+    ...error.details,
+    narration: buildPaymentNarration({ body, nonceSent }),
+  });
+}
 
 function createDemoApiRouter({
   gatewayClient,
@@ -84,6 +105,7 @@ function createDemoApiRouter({
     const service = catalog();
     const accounts = availableCatalog(service);
     if (!accounts) return sendProblem(res, catalogUnavailableProblem(service));
+    const nonceSent = hasNonce(req.body?.paymentMethodNonce);
     try {
       const result = await runOneTimePayment({
         gateway,
@@ -94,9 +116,11 @@ function createDemoApiRouter({
         generateId,
         accounts,
       }, req.body);
-      return res.status(result.status).json(result.body);
+      return res.status(result.status).json(withNarration(result.body, nonceSent));
     } catch (error) {
-      if (error instanceof ApiProblem) return sendProblem(res, error);
+      if (error instanceof ApiProblem) {
+        return sendProblem(res, problemWithNarration(error, nonceSent));
+      }
       return next(error);
     }
   });

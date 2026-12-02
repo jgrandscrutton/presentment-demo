@@ -1,6 +1,8 @@
 # 15-minute technical demo
 
-For solution engineers, architects and developers. It follows the eight steps on **Start here**, then the Reports close. It covers the trust boundary, the proof the console collects, the bank check and recurring paths, and the dispute and webhook boundary.
+For solution engineers, architects and developers. It follows the five stops on **Start here**, with the eight-step walkthrough (**Full walkthrough (eight steps)**) for the extra depth on recurring billing and failures. It covers the trust boundary, the proof the console collects, the narration panels, the bank check and recurring paths, and the dispute and webhook boundary.
+
+**Timings are estimates** until you have timed a full rehearsal. The [10-minute business script](10-minute-business-demo.md) covers the same five stops for a business audience.
 
 Before the session, run through the rehearsal checklist in [presenter-guide.md](../presenter-guide.md). Do not run the `demo:verify` commands in the room. They create Sandbox objects.
 
@@ -15,15 +17,17 @@ Before the session, run through the rehearsal checklist in [presenter-guide.md](
 
 ## 0:00 to 1:00: Architecture and trust boundary
 
-Open **Start here**. Name the eight steps. Point to the two buttons at the top, **Open a device in the storefront** and **Run a payment**.
+Open **Start here**. Name the five stops. Point to stop 1's button, **Open a phone in the storefront**, and stop 3's, **Run a payment**.
 
 Say:
 
 > The browser sends intent only: currency, payment type, payment method, amount and the test scenario. The server resolves the merchant account from the discovered catalogue and the routing rules. The browser never sends an account ID. Before any sale, the server checks the account against the catalogue, and after the sale it checks the returned account, currency and instrument.
 
-## 1:00 to 2:00: Storefront checkout (step 1, stop at payment)
+## 1:00 to 2:00: Storefront checkout (stops 1 and 2, stop at payment)
 
-Select **Open a device in the storefront**. Add a device to the basket, select **Checkout**, continue as a guest, enter a shipping address and select **Continue to payment**. Stop before **Place order**. On the way, point to the Pay Later message under the menu bar, and to the Pay Later button beside PayPal on the device and checkout pages, when PayPal offers it. At 1280 x 720 the PayPal buttons sit below the fold, so scroll to them.
+Select **Open a phone in the storefront**. Add a device to the basket, select **Checkout**, continue as a guest, enter a shipping address and select **Continue to payment**. Stop before **Place order**.
+
+Select **What's happening** in the presenter bar. It is a closed-by-default panel that lists the checkout steps as they happen: the connection to Braintree, the card fields, the one-time token, and PayPal's steps if you use them. Its Technical setting shows the API names. It does not push the page. Escape closes it. On the way, point to the Pay Later message under the menu bar, and to the Pay Later button beside PayPal on the device and checkout pages, when PayPal offers it. At 1280 x 720 the PayPal buttons sit below the fold, so scroll to them.
 
 Say:
 
@@ -31,7 +35,7 @@ Say:
 
 Then return to **Run a payment** using the presenter bar's **Merchant console** link.
 
-## 2:00 to 4:00: Routing and the response proof (step 2)
+## 2:00 to 4:00: Routing and the response proof (stop 3)
 
 On **Run a payment**, select the home currency preset ("<currency> one-time purchase"). Select **Check where it goes**, then run it with `4111 1111 1111 1111`.
 
@@ -42,6 +46,8 @@ Switch to **Technical view**. Open:
 - **Braintree's response (sensitive data removed)**: the returned transaction.
 
 Under **What Braintree returned**, read the rows. The title reads **Confirmed: Braintree processed this as planned** when Braintree returned what the server expected. A row reads **Mismatch** when it did not, and the title reads **Different from the plan**.
+
+Read **How this payment ran** below the proof. Each step comes from Braintree's answer and the route the payment took, and a status the screen does not describe reads as such.
 
 Select **Open this payment in Activity**.
 
@@ -57,7 +63,7 @@ Say:
 
 > The currency decides the account. The payment type and the rule decide the rest.
 
-## 5:00 to 7:00: Bank check, liability and a failure (step 3)
+## 5:00 to 7:00: Bank check, liability and a failure (walkthrough step 3)
 
 Select the preset named "<currency> purchase with a bank check" (the currency with a required route; in this Sandbox that is EUR, so say the payment is in euros). Select **Check where it goes**. Point to **Bank check policy**, **Applies to** (Technical view) and **Bank check result**.
 
@@ -73,7 +79,7 @@ Then choose **Fails** and type `4000 0000 0000 2925`, or `4000 0000 0000 2370` f
 
 If the card fields are not set up for the failure path, say so and move on.
 
-## 7:00 to 8:00: PayPal and Pay Later (step 4)
+## 7:00 to 8:00: PayPal and Pay Later (walkthrough step 4)
 
 Select the "<currency> PayPal purchase" preset. Show that the **Goes to** account is the same as the card route for the same currency and payment type. The panel shows the PayPal button and, on a one-time payment, the Pay Later button beside it when PayPal says it is eligible, with a Pay Later message. Only these two buttons appear.
 
@@ -85,7 +91,7 @@ Approve in the PayPal Sandbox window with a Sandbox buyer. Each approval is fres
 
 Optional, check in rehearsal first: **Simulate the result** offers **Declined by PayPal** (2001.00) and **Rejected by Braintree** (5001.00). Braintree's documentation does not confirm the PayPal decline for this Sandbox, and a mocked-flow probe matched only the rejection. If Braintree approves a planned decline, the proof reads **Different from the plan**.
 
-## 8:00 to 10:00: Recurring billing and vault boundaries (step 5)
+## 8:00 to 10:00: Recurring billing and vault boundaries (walkthrough step 5)
 
 Select "<currency> recurring billing", then run the first payment. The button saves the card (vault) and takes the first charge.
 
@@ -99,13 +105,13 @@ Say:
 
 > A vaulted card can serve several accounts, but the server decides which account each charge goes to. "You run the billing schedule" keeps the schedule in our system. "Braintree runs the billing schedule" hands it to Braintree.
 
-## 10:00 to 12:00: Operations (step 6)
+## 10:00 to 12:00: Operations (stop 4, walkthrough step 6)
 
 Select "<currency> authorise now, capture later", and run it. When it is authorised, open its row in **Activity**. Show **Capture full amount** or **Partial capture**, and **Void transaction**. On a settled row, show **Refund remaining amount** or **Partial refund**, and **Settle now · Sandbox only**, which is a Sandbox-only shortcut.
 
 Explain that the actions depend on Braintree's current status. Each action is its own row in the log.
 
-## 12:00 to 13:00: Disputes (step 7, only if time)
+## 12:00 to 13:00: Disputes (walkthrough step 7, only if time)
 
 Select "<currency> chargeback dispute", then open **Disputes** and select **Check for disputes now**. Explain the three sources: the Disputes API check, a signed webhook (if a tunnel is configured), and a sample notification.
 
@@ -115,7 +121,7 @@ Say:
 
 If an open dispute exists, show **Accept dispute**, **Add text evidence** and **Finalise evidence** (with `compelling_evidence` as the test text). Confirm the prompt for accept and finalise only if rehearsed.
 
-## 13:00 to 14:00: Expected failures (step 8)
+## 13:00 to 14:00: Expected failures (walkthrough step 8)
 
 Select "<currency> bank decline" and run it. The result is a bank decline, and nothing is approved. Then select "<currency> Braintree rejection" and run it. In **More options**, **Simulate the result** shows **Declined by the bank** or **Rejected by Braintree**. Explain that the amounts are fixed Sandbox triggers (2001.00 and 5001.00 in two-decimal currencies).
 

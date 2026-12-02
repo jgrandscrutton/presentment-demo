@@ -11,6 +11,7 @@ const eventStore = require('../lib/events/store');
 const { cancelSubscription, getSubscriptionStatus } = require('../lib/recurring/actions');
 const { runVaultedSale } = require('../lib/recurring/billing');
 const { runRecurringStart } = require('../lib/recurring/start');
+const { buildPaymentNarration, hasNonce } = require('../presentation/narration');
 
 // Non-ApiProblem failures on start and vaulted sales. The route uses this
 // fallback so no raw gateway message reaches the browser.
@@ -20,6 +21,22 @@ const RECURRING_FALLBACK = {
   message: 'Braintree did not return a usable result. Check the Sandbox Control Panel before retrying.',
   details: { retrySafe: false },
 };
+
+// Only the merchant-run first charge gets "How this payment ran". The
+// subscription and vaulted-sale responses have a different shape and stay as they are.
+const FIRST_CHARGE_SOURCE = 'recurring_first';
+
+function firstChargeProblem(error, nonceSent) {
+  const body = {
+    success: false,
+    error: { code: error.code, message: error.message },
+    ...error.details,
+  };
+  return new ApiProblem(error.status, error.code, error.message, {
+    ...error.details,
+    narration: buildPaymentNarration({ body, nonceSent, endpoint: 'recurring/start' }),
+  });
+}
 
 function createDemoRecurringApiRouter({
   gatewayClient,
@@ -54,11 +71,22 @@ function createDemoRecurringApiRouter({
   });
 
   router.post('/start', async (req, res) => {
+    const nonceSent = hasNonce(req.body?.nonce);
     try {
       const payload = await runRecurringStart(deps(), req.body);
-      return res.json(payload);
+      if (payload?.transactionSource !== FIRST_CHARGE_SOURCE) return res.json(payload);
+      return res.json({
+        ...payload,
+        narration: buildPaymentNarration({ body: payload, nonceSent, endpoint: 'recurring/start' }),
+      });
     } catch (error) {
-      return sendProblem(res, error, { redact: true, fallback: RECURRING_FALLBACK });
+      const isFirstCharge = error instanceof ApiProblem &&
+        error.details?.transactionSource === FIRST_CHARGE_SOURCE;
+      return sendProblem(
+        res,
+        isFirstCharge ? firstChargeProblem(error, nonceSent) : error,
+        { redact: true, fallback: RECURRING_FALLBACK }
+      );
     }
   });
 

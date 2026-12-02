@@ -7,10 +7,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232E2DA8'/%3E%3Ctext x='8' y='12' font-family='Arial,sans-serif' font-size='11' font-weight='700' text-anchor='middle' fill='%23ffffff'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/console/presenter.css">
+  <link rel="stylesheet" href="/css/narration.css">
   <script src="/scripts/console/common.js"></script>
 </head>
 <body{{#if buyerCountry}} data-buyer-country="{{buyerCountry}}"{{/if}}>
-  {{> console/presenter-bar}}
+  {{> console/presenter-bar narrationToggle=true}}
 
   <nav class="nav">
     <div class="container nav-inner">
@@ -21,9 +22,8 @@
       <ul class="nav-links">
         <li><a href="/devices">Devices</a></li>
         <li><a href="/plans">Plans</a></li>
-        <li><a href="/basic">Demo</a></li>
+        <li><a href="/basic">Billing models</a></li>
         <li><a href="/billing">Billing</a></li>
-        <li><a href="/webhook-activity">Webhooks</a></li>
       </ul>
       <div class="nav-actions">
         <a href="/checkout" class="btn btn-outline">Checkout</a>
@@ -46,6 +46,22 @@
   </div>
   {{/unless}}
 
+  <aside class="narration-drawer" id="narration-drawer" data-detail="business" data-writable="false" aria-labelledby="narration-heading" hidden>
+    <div class="narration-head">
+      <h2 class="narration-heading" id="narration-heading" tabindex="-1">What's happening</h2>
+      <button type="button" class="narration-close" data-narration-close>Close</button>
+    </div>
+    <div class="narration-controls">
+      <div class="narration-detail" role="group" aria-label="Detail level">
+        <button type="button" data-narration-detail="business" aria-pressed="true">Business</button>
+        <button type="button" data-narration-detail="technical" aria-pressed="false">Technical</button>
+      </div>
+      <button type="button" class="narration-clear" id="narration-clear" hidden>Clear</button>
+    </div>
+    <p class="narration-empty" id="narration-empty">Steps appear here as the payment runs.</p>
+    <ol class="narration-steps" id="narration-steps" aria-live="polite"></ol>
+  </aside>
+
   {{{body}}}
 
   <footer class="footer">
@@ -56,43 +72,26 @@
             <div class="logo-mark" style="background:rgba(255,255,255,0.15)">M</div>
             <span>Merchant<span style="color:var(--pp-blue)"> &amp; Co.</span></span>
           </div>
-          <p class="footer-brand-desc">The smarter way to stay connected. Great devices, flexible plans, and the security of PayPal payments.</p>
+          <p class="footer-brand-desc">The smarter way to stay connected. Great devices and flexible plans.</p>
         </div>
         <div>
-          <p class="footer-col-title">Devices</p>
+          <p class="footer-col-title">Shop</p>
           <ul class="footer-links">
-            <li><a href="#">Latest Phones</a></li>
-            <li><a href="#">Refurbished</a></li>
-            <li><a href="#">Accessories</a></li>
-            <li><a href="#">Trade In</a></li>
+            <li><a href="/devices">Devices</a></li>
+            <li><a href="/plans">Plans</a></li>
+            <li><a href="/cart">Basket</a></li>
           </ul>
         </div>
         <div>
-          <p class="footer-col-title">Plans</p>
+          <p class="footer-col-title">Account</p>
           <ul class="footer-links">
-            <li><a href="#">Pay Monthly</a></li>
-            <li><a href="#">Pay As You Go</a></li>
-            <li><a href="#">SIM Only</a></li>
-            <li><a href="#">Business</a></li>
-          </ul>
-        </div>
-        <div>
-          <p class="footer-col-title">Company</p>
-          <ul class="footer-links">
-            <li><a href="#">About Us</a></li>
-            <li><a href="#">Careers</a></li>
-            <li><a href="#">Press</a></li>
-            <li><a href="#">Contact</a></li>
+            <li><a href="/billing">Billing</a></li>
+            <li><a href="/webhook-activity">Webhook activity</a></li>
           </ul>
         </div>
       </div>
       <div class="footer-bottom">
         <span>© 2026 Merchant &amp; Co. All rights reserved.</span>
-        <div class="footer-bottom-links">
-          <a href="#">Privacy</a>
-          <a href="#">Terms</a>
-          <a href="#">Cookies</a>
-        </div>
       </div>
     </div>
   </footer>
@@ -106,6 +105,7 @@
   <script src="https://js.braintreegateway.com/web/3.148.0/js/apple-pay.min.js" defer></script>
   <script src="https://js.braintreegateway.com/web/3.148.0/js/google-payment.min.js" defer></script>
   {{/if}}
+  <script src="/scripts/narration-drawer.js" defer></script>
   <script src="/scripts/storefront-payment.js" defer></script>
   {{#if billingDashboard}}<script src="/scripts/billing.js" defer></script>{{/if}}
   <script src="/scripts/console/presenter-bar.js" defer></script>

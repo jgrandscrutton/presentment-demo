@@ -44,6 +44,14 @@
     });
   }
 
+  // "What's happening" exists only on storefront pages (the layout passes the flag). It opens the shared drawer, and is inert on console pages.
+  var narration = bar.querySelector('[data-narration-toggle]');
+  if (narration && window.location.pathname.indexOf('/demo') !== 0) {
+    narration.addEventListener('click', function () {
+      if (window.MerchantNarration) window.MerchantNarration.toggle();
+    });
+  }
+
   // The storefront link is current on every shop page, not only on "/".
   var links = bar.querySelectorAll('a[href]');
   var inConsole = window.location.pathname.indexOf('/demo') === 0;

@@ -30,7 +30,7 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
 | URL | What it is |
 | --- | --- |
 | `http://localhost:3000/` | Shopper storefront (Merchant & Co.) |
-| `http://localhost:3000/demo` | **Start here**: the eight steps in pitch order, then the Reports close, with links to each part |
+| `http://localhost:3000/demo` | **Start here**: a promise line and five stops in pitch order (about ten minutes), then a collapsed **Full walkthrough (eight steps)**, and the Questions block |
 | `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
 | `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every step |
 | `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send sample notification" |
@@ -65,8 +65,8 @@ The verify commands do not delete what they create. Check the Sandbox Control Pa
 
 ## Documentation
 
-- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, rehearsal checklist, the story in pitch order, recovery tips.
-- [docs/demo-scripts/5-minute-business-demo.md](docs/demo-scripts/5-minute-business-demo.md): timed script for a business audience.
+- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the five stops, the "What's happening" storefront panel, the returning PayPal customer set-up, recovery tips.
+- [docs/demo-scripts/10-minute-business-demo.md](docs/demo-scripts/10-minute-business-demo.md): timed script for a business audience, following the five stops (times are estimates until a timed rehearsal).
 - [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience.
 - [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
 - [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.

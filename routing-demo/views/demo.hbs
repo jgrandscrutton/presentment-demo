@@ -35,10 +35,10 @@
         <div class="surface scenario-picker">
           <div class="scenario-picker-heading">
             <h3>Choose a payment</h3>
-            <p>{{scenarios.length}} ready-made payments. Each fills in safe test values.</p>
+            <p>Start with these. Each fills in safe test values.</p>
           </div>
-          <div class="scenario-presets" role="group" aria-label="Payment presets">
-            {{#each scenarios}}
+          <div class="scenario-presets scenario-presets--lead" role="group" aria-label="Lead payment presets">
+            {{#each leadScenarios}}
               <button class="scenario-preset{{#if isActive}} is-selected{{/if}}" type="button"
                 {{#if isPreselected}}data-preselected="true" {{/if}}data-scenario-id="{{id}}" data-currency="{{currency}}"
                 data-payment-type="{{paymentType}}" data-amount="{{amount}}"
@@ -61,6 +61,35 @@
               </button>
             {{/each}}
           </div>
+          {{#if morePresets.length}}
+            <details class="more-payment-types"{{#if morePaymentTypesOpen}} open{{/if}}>
+              <summary>More payment types <small>{{morePresets.length}} more, including the bank check and disputes</small></summary>
+              <div class="scenario-presets" role="group" aria-label="More payment presets">
+                {{#each morePresets}}
+              <button class="scenario-preset{{#if isActive}} is-selected{{/if}}" type="button"
+                {{#if isPreselected}}data-preselected="true" {{/if}}data-scenario-id="{{id}}" data-currency="{{currency}}"
+                data-payment-type="{{paymentType}}" data-amount="{{amount}}"
+                data-transaction-mode="{{transactionMode}}"
+                data-expected-outcome="{{expectedOutcome}}"
+                data-recurring-model="{{recurringModel}}"
+                data-payment-method="{{paymentMethod}}"
+                data-plan-id="{{planId}}"
+                data-dispute-scenario="{{disputeScenario}}"
+                data-fraud-card-number="{{fraudCardNumber}}"
+                data-unsupported="{{unsupported}}"
+                data-subtitle="{{subtitle}}" data-chip="{{chipLabel}}"
+                aria-pressed="{{#if isActive}}true{{else}}false{{/if}}">
+                <span class="preset-copy">
+                  <strong class="preset-title">{{title}}</strong>
+                  <span class="preset-outcome status{{#if (eq outcomeClass "processor_declined")}} status--failed{{else if (eq outcomeClass "gateway_rejected")}} status--failed{{else if (eq outcomeClass "approved")}} status--passed{{else}} status--warning{{/if}}">
+                    <span class="status-icon" aria-hidden="true">{{#if (eq outcomeClass "approved")}}✓{{else if (eq outcomeClass "processor_declined")}}✕{{else if (eq outcomeClass "gateway_rejected")}}✕{{else}}!{{/if}}</span>{{outcomeLabel}}
+                  </span>
+                </span>
+              </button>
+                {{/each}}
+              </div>
+            </details>
+          {{/if}}
         </div>
       {{/if}}
 
@@ -423,6 +452,14 @@
           </a>
         </section>
       </div>
+
+      <section class="surface narration-panel" id="payment-narration" aria-labelledby="narration-title" hidden>
+        <div class="narration-heading">
+          <h3 id="narration-title">How this payment ran</h3>
+          <p>Each step comes from Braintree's answer and the route the payment took. Nothing is shown before a payment runs.</p>
+        </div>
+        <ol id="narration-steps" class="narration-steps" aria-labelledby="narration-title"></ol>
+      </section>
     </section>
 
     <section class="registry-section" id="account-registry" aria-labelledby="registry-title">
@@ -528,17 +565,15 @@
 
       <div class="presenter-notes-section">
         <h3>Running order</h3>
-        <p>The presets follow the eight steps on Start here, in order. Each step opens the screen that shows it. Step 1 is the storefront, which leaves this console.</p>
+        <p>The four lead presets come first, in this order. Everything else is under More payment types.</p>
         <ol class="presenter-notes-list">
-          <li>Step 2, routing: the home one-time purchase.</li>
-          <li>Step 3, bank check: the purchase with a bank check. If it is not listed, this Sandbox has no bank check route.</li>
-          <li>Step 4, PayPal: the PayPal purchase.</li>
-          <li>Step 5, recurring: recurring billing, then the Braintree Subscription if it is listed.</li>
-          <li>Step 6, operations: authorise now, capture later, then Activity.</li>
-          <li>Step 7, disputes: the chargeback dispute, then Disputes.</li>
-          <li>Step 8, failures: the bank decline, the Braintree rejection and the no merchant account preset.</li>
+          <li>The home one-time purchase: the approved payment.</li>
+          <li>PayPal: the PayPal purchase. PayPal decides whether Pay Later is offered.</li>
+          <li>Recurring billing: the schedule you run from this server.</li>
+          <li>Bank decline: the simulated decline.</li>
         </ol>
-        <p>The fraud tests come last and are optional. They need Fraud Protection Advanced in the Sandbox.</p>
+        <p>Under More payment types: the bank check (if this Sandbox has a bank check route), authorise now and capture later, the chargeback dispute, the Braintree rejection, the no merchant account preset, the Braintree Subscription, other currencies, and the fraud tests.</p>
+        <p>The fraud tests are optional. They need Fraud Protection Advanced in the Sandbox.</p>
         <p>Optional, and it leaves this console: the storefront's billing models (setup fee and recurring payments, automatic top-ups).</p>
       </div>
 

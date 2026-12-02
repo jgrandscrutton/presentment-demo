@@ -142,15 +142,15 @@ test('demo view model derives scenarios, currencies, precision, and assignments 
     model.scenarios.map((scenario) => scenario.id),
     [
       'cad-one-time',
-      'jpy-one-time',
       'cad-paypal',
       'cad-recurring',
-      'cad-subscription',
+      'cad-processor-declined',
       'cad-authorize-capture',
       'cad-dispute',
-      'cad-processor-declined',
       'cad-gateway-rejected',
       'chf-no-route',
+      'cad-subscription',
+      'jpy-one-time',
       'cad-fraud-review',
       'cad-fraud-rejected',
     ]
@@ -467,16 +467,16 @@ test('runner presets lead with the home purchase and label what each one needs',
     model.scenarios.map((scenario) => scenario.id),
     [
       'gbp-one-time',
-      'usd-one-time',
-      'eur-sca',
       'gbp-paypal',
       'gbp-recurring',
-      'gbp-subscription',
+      'gbp-processor-declined',
+      'eur-sca',
       'gbp-authorize-capture',
       'gbp-dispute',
-      'gbp-processor-declined',
       'gbp-gateway-rejected',
       'jpy-no-route',
+      'gbp-subscription',
+      'usd-one-time',
       'gbp-fraud-review',
       'gbp-fraud-rejected',
     ]
@@ -605,6 +605,17 @@ test('the no-route notice links to the approved purchase and the readiness check
   assert.match(html, /<a id="recurring-next-link"[^>]*hidden>Run a payment<\/a>/);
 });
 
+test('How this payment ran sits below Routing and proof and is hidden until a run', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  const panel = html.match(/<section class="surface narration-panel" id="payment-narration"[^>]*>/);
+
+  assert.ok(panel, 'the narration section is rendered');
+  assert.match(panel[0], /\shidden>$/, 'hidden until a payment runs');
+  assert.match(html, /<h3 id="narration-title">How this payment ran<\/h3>/);
+  assert.match(html, /<ol id="narration-steps" class="narration-steps"/);
+  assert.ok(html.indexOf('id="payment-narration"') > html.indexOf('id="inspector-title"'));
+});
+
 test('the bank check card hint says the typed card decides the result (R12)', async () => {
   const html = await render(buildDemoViewModel(serviceWith()));
 
@@ -613,14 +624,15 @@ test('the bank check card hint says the typed card decides the result (R12)', as
   assert.doesNotMatch(html, /Choosing a result changes the card/);
 });
 
-test('the presenter notes follow the eight steps and describe currencies and trigger amounts by role', async () => {
+test('the presenter notes describe the lead presets, then More payment types, and trigger amounts by role', async () => {
   const html = await render(buildDemoViewModel(serviceWith()));
   const notes = html.slice(html.indexOf('id="presenter-notes"'));
   const section = notes.slice(0, notes.indexOf('</section>'));
 
-  for (const step of ['Step 2, routing', 'Step 3, bank check', 'Step 4, PayPal', 'Step 5, recurring', 'Step 6, operations', 'Step 7, disputes', 'Step 8, failures']) {
-    assert.match(section, new RegExp(step), step);
+  for (const phrase of ['The four lead presets come first', 'The home one-time purchase', 'PayPal decides whether Pay Later is offered', 'Recurring billing', 'Bank decline', 'Under More payment types']) {
+    assert.match(section, new RegExp(phrase), phrase);
   }
+  assert.doesNotMatch(section, /Step \d/, 'the eight numbered steps live in the walkthrough, not here');
   assert.doesNotMatch(section, /2001|5001|JPY|GBP|EUR/, 'no literal currencies or trigger amounts in the notes');
   assert.match(section, /4000 0000 0000 2701/);
   assert.match(section, /enter <code>1234<\/code>/);

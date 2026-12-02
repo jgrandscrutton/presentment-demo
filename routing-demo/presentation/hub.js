@@ -2,29 +2,12 @@
 
 const {
   ALSO_AVAILABLE,
-  STOREFRONT_DEVICE_PATH,
   STORY_CLOSE,
   STORY_STEPS,
+  STORY_STOPS,
 } = require('./story');
 
 const RUNNER_PATH = '/demo/payments';
-
-const DOORS = Object.freeze([
-  Object.freeze({
-    id: 'storefront',
-    href: STOREFRONT_DEVICE_PATH,
-    linkLabel: 'Open a device in the storefront',
-    leavesConsole: true,
-    primary: true,
-  }),
-  Object.freeze({
-    id: 'console',
-    href: RUNNER_PATH,
-    linkLabel: 'Run a payment',
-    leavesConsole: false,
-    primary: false,
-  }),
-]);
 
 const WAITING_FOR_DISCOVERY = 'Waiting for merchant account discovery.';
 
@@ -68,6 +51,15 @@ function resolveAction(action, scenarios) {
 
   const preset = findPreset(action.prefer, scenarios);
   if (!preset) {
+    if (action.fallbackHref) {
+      return {
+        href: action.fallbackHref,
+        label: action.fallbackLabel || action.label,
+        note: '',
+        leavesConsole: false,
+        presetTitle: null,
+      };
+    }
     if (action.optional || action.fallback === 'none') return null;
     return {
       href: RUNNER_PATH,
@@ -87,6 +79,22 @@ function resolveAction(action, scenarios) {
   };
 }
 
+/**
+ * Resolves a destination and, when it has none, the note that says why.
+ * `catalogAvailable` decides whether the note blames the catalogue or the
+ * Sandbox: while discovery is pending, no route can be claimed missing.
+ */
+function resolveDestination(action, scenarios, catalogAvailable) {
+  const link = resolveAction(action, scenarios);
+  let unavailable = '';
+  if (!link) {
+    unavailable = catalogAvailable
+      ? action.unavailable || ''
+      : WAITING_FOR_DISCOVERY;
+  }
+  return { link, unavailable };
+}
+
 // A step's cross-account wording only appears when a discovered preset
 // really charges a saved card on a different account.
 function buildSteps(scenarios, { catalogAvailable }) {
@@ -94,13 +102,7 @@ function buildSteps(scenarios, { catalogAvailable }) {
     const crossAccount = step.crossAccount && scenarios.some(step.crossAccount.when)
       ? step.crossAccount
       : null;
-    const link = resolveAction(step.destination, scenarios);
-    let unavailable = '';
-    if (!link) {
-      unavailable = catalogAvailable
-        ? step.destination.unavailable || ''
-        : WAITING_FOR_DISCOVERY;
-    }
+    const { link, unavailable } = resolveDestination(step.destination, scenarios, catalogAvailable);
     return {
       number: index + 1,
       id: step.id,
@@ -110,6 +112,21 @@ function buildSteps(scenarios, { catalogAvailable }) {
       products: [...step.products],
       link,
       secondaryLink: step.secondary ? resolveAction(step.secondary, scenarios) : null,
+      unavailable,
+    };
+  });
+}
+
+function buildStops(scenarios, { catalogAvailable }) {
+  return STORY_STOPS.map((stop, index) => {
+    const { link, unavailable } = resolveDestination(stop.destination, scenarios, catalogAvailable);
+    return {
+      number: index + 1,
+      id: stop.id,
+      title: stop.title,
+      outcome: stop.outcome,
+      link,
+      secondaryLink: stop.secondary ? resolveAction(stop.secondary, scenarios) : null,
       unavailable,
     };
   });
@@ -125,8 +142,8 @@ function buildCoverage(steps) {
 
 /**
  * View model for GET /demo. `scenarios` is the runner's scenario list (empty
- * when discovery is unavailable), so console steps only deep-link to presets
- * that the discovered catalog actually offers.
+ * when discovery is unavailable), so console stops and steps only deep-link to
+ * presets that the discovered catalog actually offers.
  */
 function buildHubViewModel({
   scenarios = [],
@@ -136,7 +153,9 @@ function buildHubViewModel({
   currencyCount = 0,
 } = {}) {
   const available = Boolean(catalogAvailable);
-  const steps = buildSteps(available ? scenarios : [], { catalogAvailable: available });
+  const liveScenarios = available ? scenarios : [];
+  const stops = buildStops(liveScenarios, { catalogAvailable: available });
+  const steps = buildSteps(liveScenarios, { catalogAvailable: available });
   return {
     title: 'Start here',
     valueProposition:
@@ -147,7 +166,7 @@ function buildHubViewModel({
       : discoveryError || 'Merchant account discovery has not completed.',
     accountCount,
     currencyCount,
-    doors: DOORS.map((door) => ({ ...door })),
+    stops,
     steps,
     close: {
       title: STORY_CLOSE.title,
@@ -160,7 +179,6 @@ function buildHubViewModel({
 }
 
 module.exports = {
-  DOORS,
   RUNNER_PATH,
   buildHubViewModel,
   findPreset,

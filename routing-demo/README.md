@@ -38,8 +38,8 @@ Pages (the labels below are the same in the top navigation and on each page):
 
 | URL | Purpose |
 | --- | --- |
-| `/demo` | "Start here" hub: the eight story steps in pitch order, then the Reports close line. Each step links to the storefront or to a runner preset. Built by `presentation/hub.js` from `presentation/story.js` |
-| `/demo/payments` | Runner ("Run a payment"): presets, payment fields, "Check where it goes", decision trace, inspector, account registry, presenter notes |
+| `/demo` | "Start here" hub: a promise line, the five stops in pitch order, a collapsed "Full walkthrough (eight steps)" with the Reports close line, and the Questions block. Each stop links to the storefront or to a runner preset. Built by `presentation/hub.js` from `presentation/story.js` |
+| `/demo/payments` | Runner ("Run a payment"): the four lead presets, then a collapsed "More payment types"; payment fields, "Check where it goes", decision trace, proof, "How this payment ran" (after a run), inspector, account registry, presenter notes |
 | `/demo/log` | Activity: redacted event log with filters and the local reset ("Clear activity history") |
 | `/demo/disputes` | Disputes: "Check for disputes now", "Send sample notification", dispute inbox (polls the activity feed every 5 seconds) |
 | `/demo/reports` | Reports: read-only payment totals and settlement batches for "Last 24 hours" or "Last 7 days" |
@@ -382,8 +382,9 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 
 | File | Responsibility |
 | --- | --- |
-| `story.js` | The eight story steps and the Reports close line for the hub, the product list and the "also available" list. Copy lives here |
+| `story.js` | The five hub stops (`STORY_STOPS`), the eight-step walkthrough (`STORY_STEPS`) with its Reports close line, and the "also available" list. Copy lives here |
 | `hub.js` | Turns the story into the hub view model, choosing each preset link from the discovered catalog |
+| `narration.js` | "How this payment ran": a pure function that turns a returned payment result, its route and the audience into `narration.steps` (`key`, `kind`, `business`, `technical`). Attached to the one-time and recurring first-payment responses only |
 
 ### Library (`lib/`)
 

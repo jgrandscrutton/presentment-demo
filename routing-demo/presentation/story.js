@@ -3,8 +3,12 @@
 const { PAYMENT_METHOD_PAYPAL } = require('../lib/payment-methods');
 
 /**
- * The sales story for the "Start here" hub, in pitch order: eight numbered
- * steps, then one close line on Reports.
+ * The sales story for the "Start here" hub. Two shapes live here:
+ *
+ * - STORY_STOPS: the five stops on the first screen, in the order the
+ *   presenter walks them (about ten minutes).
+ * - STORY_STEPS: the full walkthrough, eight numbered steps, then one close
+ *   line on Reports. It sits under a collapsed disclosure on the hub.
  *
  * Each step has a title, one plain-English value sentence, one muted line that
  * says where the step ends and which products it shows, and one primary link
@@ -83,6 +87,7 @@ const isUnsupportedRoute = (scenario) => scenario.unsupported === true;
 
 // The device page carries the storefront wallets, PayPal Checkout and Pay Later.
 const STOREFRONT_DEVICE_PATH = '/devices/iphone-16-pro';
+const STOREFRONT_BASKET_PATH = '/cart';
 const ACTIVITY_PATH = '/demo/log';
 const DISPUTES_PATH = '/demo/disputes';
 const REPORTS_PATH = '/demo/reports?window=7d';
@@ -244,7 +249,88 @@ const STORY_STEPS = Object.freeze([
   }),
 ]);
 
-// The close line after the eighth step. It is not a numbered step.
+// The five stops on the "Start here" hub, in pitch order. Each stop has a
+// title, one plain outcome line and one primary destination, plus at most one
+// quiet secondary link. Destinations resolve the same way as the walkthrough
+// steps: console presets come from the discovered catalogue at request time,
+// and no preset ID is written here. The stops are the first thing the room
+// sees, so each outcome names what the audience will see, not the feature list.
+const STORY_STOPS = Object.freeze([
+  Object.freeze({
+    id: 'find-a-phone',
+    title: 'A shopper finds a phone',
+    outcome:
+      "The store's phone pages show the price and PayPal's Pay Later message, if PayPal offers it.",
+    destination: Object.freeze({
+      kind: 'storefront',
+      href: STOREFRONT_DEVICE_PATH,
+      label: 'Open a phone in the storefront',
+    }),
+  }),
+  Object.freeze({
+    id: 'shopper-pays',
+    title: 'The shopper pays',
+    outcome:
+      "Card with a bank check, PayPal with Pay Later, and PayPal's returning customer view when a buyer has one saved. Open What's happening to follow each step.",
+    destination: Object.freeze({
+      kind: 'storefront',
+      href: STOREFRONT_BASKET_PATH,
+      label: 'Open the basket',
+    }),
+  }),
+  Object.freeze({
+    id: 'routed-and-proven',
+    title: 'The payment is routed and proven',
+    outcome:
+      'Run the home-currency purchase, then read which merchant account it used, what Braintree answered and the proof.',
+    destination: Object.freeze({
+      kind: 'console',
+      label: 'Run a payment',
+      prefer: Object.freeze([isApprovedOneTime]),
+      fallback: 'runner',
+    }),
+    secondary: Object.freeze({
+      kind: 'console',
+      label: 'Try a bank decline',
+      prefer: Object.freeze([isProcessorDecline]),
+      optional: true,
+    }),
+  }),
+  Object.freeze({
+    id: 'operate-and-dispute',
+    title: 'Operate and dispute',
+    outcome:
+      'Authorise now and capture later. Capture, refund and void are separate actions in Activity. Then dispute a settled sale.',
+    destination: Object.freeze({
+      kind: 'console',
+      label: 'Authorise now, capture later',
+      prefer: Object.freeze([isAuthorizeCapture]),
+      fallback: 'runner',
+    }),
+    secondary: Object.freeze({
+      kind: 'console',
+      label: 'Run a chargeback dispute',
+      prefer: Object.freeze([isDispute]),
+      fallbackHref: DISPUTES_PATH,
+      fallbackLabel: 'Open disputes',
+    }),
+  }),
+  Object.freeze({
+    id: 'the-numbers',
+    title: 'The numbers',
+    outcome:
+      'One report covers every merchant account, grouped by account and currency.',
+    destination: Object.freeze({
+      kind: 'console',
+      href: REPORTS_PATH,
+      label: 'Open reports',
+    }),
+  }),
+]);
+
+
+// The close line after the eighth step. It is not a numbered step. It sits
+// inside the walkthrough; the fifth stop on the hub links to the same screen.
 const STORY_CLOSE = Object.freeze({
   title: 'Close on Reports',
   value:
@@ -256,28 +342,24 @@ const STORY_CLOSE = Object.freeze({
   }),
 });
 
-// Braintree products this demo does not show live, and the honest reason.
+// Braintree products this demo does not show live, and the honest status of
+// each one. US-only methods (Venmo, ACH, Account Updater) are in the docs only.
+// Trustly and Drop-in are not listed: UK availability is unverified, and
+// Drop-in is deprecated by Braintree.
 const ALSO_AVAILABLE = Object.freeze([
   Object.freeze({
-    id: 'venmo',
-    name: 'Venmo',
-    availability: 'US merchants · USD only',
+    id: 'klarna-pay-now',
+    name: 'Klarna Pay Now',
+    availability: 'Unverified for this account',
     reason:
-      'Venmo is offered only to US merchants paying in USD, so it cannot be shown on the UK merchant accounts used here.',
-  }),
-  Object.freeze({
-    id: 'ach-direct-debit',
-    name: 'ACH Direct Debit',
-    availability: 'US merchants',
-    reason:
-      'ACH is a US bank-debit method and needs a US merchant account and bank onboarding.',
+      'Not yet checked on this Sandbox account. Confirm it in the Braintree Control Panel before you say it is available.',
   }),
   Object.freeze({
     id: 'local-payment-methods',
     name: 'iDEAL, Bancontact and BLIK',
-    availability: 'EU local payment methods',
+    availability: 'Euro account needed',
     reason:
-      'The payer completes these in their own bank app, so the result arrives later by webhook. Live completion needs a public HTTPS receiver and a payer who approves the bank step.',
+      'The payer completes these in their own bank app, so the result arrives later by webhook. Live completion needs a euro merchant account, a public HTTPS receiver and a payer who approves the bank step.',
   }),
   Object.freeze({
     id: 'sepa-direct-debit',
@@ -294,13 +376,6 @@ const ALSO_AVAILABLE = Object.freeze([
       'Fastlane must be provisioned for the merchant by Braintree before it can run, so it cannot be switched on from this demo.',
   }),
   Object.freeze({
-    id: 'account-updater',
-    name: 'Account Updater',
-    availability: 'US-centric',
-    reason:
-      'Account Updater keeps stored cards current with US card networks, so its value is limited for this UK-focused demo.',
-  }),
-  Object.freeze({
     id: 'level-2-3-data',
     name: 'Level 2 and Level 3 data',
     availability: 'B2B corporate cards',
@@ -309,9 +384,12 @@ const ALSO_AVAILABLE = Object.freeze([
   }),
 ]);
 
+
 module.exports = {
   ALSO_AVAILABLE,
+  STOREFRONT_BASKET_PATH,
   STOREFRONT_DEVICE_PATH,
   STORY_CLOSE,
   STORY_STEPS,
+  STORY_STOPS,
 };

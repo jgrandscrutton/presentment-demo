@@ -8,6 +8,10 @@
   const demoForm = container?.querySelector('[data-demo-billing]');
   const recurring = ['plan', 'demo'].includes(container?.dataset.kind);
   const consent = container?.querySelector('[data-billing-consent]');
+  // One-time pages (device, basket) take the returning PayPal customer; Vault pages (plans, /basic) never do.
+  const oneTime = !recurring && ['device', 'cart'].includes(container?.dataset.kind);
+  // Presenter-only "What's happening" log. A no-op when the drawer script is not loaded, and it never breaks a payment.
+  const narrate = step => { try { window.MerchantNarration?.step(step); } catch { /* the drawer is optional */ } };
   const walletActions = [];
   let activeQuote, client, tokenData, quoteWork = Promise.resolve(), quoteVersion = 0;
   let busy = false, cardReady = false, quoteReady = false, threeDSecurePromise;
@@ -86,15 +90,31 @@
     });
     return quoteWork;
   }
+  // Braintree's answer as the server reports it. Unknown statuses use the plain fallback line.
+  function braintreeAnswer(status) {
+    if (!status) return { title: 'Payment approved', business: 'Braintree approved the payment.', technical: 'transaction.sale: approved', kind: 'success' };
+    if (status === 'active') return { title: 'Plan accepted', business: 'Braintree accepted the plan.', technical: 'subscription: active', kind: 'success' };
+    if (status === 'setup_pending') return { title: 'Plan accepted', business: 'Braintree accepted the plan. Recurring billing is being set up.', technical: 'subscription: setup_pending', kind: 'success' };
+    return { title: 'Braintree answered', business: 'The payment record has the details.', technical: `billingStatus: ${status}`, kind: 'done' };
+  }
   async function complete(nonce, options = {}) {
     feedback.classList.add('is-busy');
     feedback.textContent = 'Processing securely…';
-    const result = await request('/api/storefront/pay', {
-      quoteId: activeQuote.id, nonce, savedMethodId: options.savedMethodId,
-      billingConsent: consent?.checked === true,
-      savePaymentMethod: options.savePaymentMethod === true,
-      email: container.querySelector('[data-billing-email]')?.value || undefined,
-    });
+    narrate({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree to take the payment.', technical: recurring ? 'paymentMethod.create, subscription.create' : 'transaction.sale', kind: 'info' });
+    let result;
+    try {
+      result = await request('/api/storefront/pay', {
+        quoteId: activeQuote.id, nonce, savedMethodId: options.savedMethodId,
+        billingConsent: consent?.checked === true,
+        savePaymentMethod: options.savePaymentMethod === true,
+        email: container.querySelector('[data-billing-email]')?.value || undefined,
+      });
+    } catch (error) {
+      narrate({ title: 'Payment not completed', business: 'The payment did not go through. The payment record has the details.', technical: 'transaction.sale: not approved', kind: 'error' });
+      throw error;
+    }
+    narrate(braintreeAnswer(result.billingStatus));
+    narrate({ title: 'Order confirmed', business: 'Your order is confirmed.', technical: 'checkout confirmation page', kind: 'success' });
     if (options.redirect !== false) window.location.assign(result.redirect);
     return result;
   }
@@ -104,12 +124,21 @@
   }
   async function authenticate(payload) {
     const threeDSecure = await getThreeDSecure();
-    const verified = await threeDSecure.verifyCard({
-      amount: activeQuote.amount, nonce: payload.nonce, bin: payload.details?.bin || payload.bin,
-      email: container.querySelector('[data-billing-email]')?.value || activeQuote.email,
-      billingAddress: activeQuote.billingAddress, onLookupComplete: (_data, next) => next(),
-    });
-    if (!(verified.liabilityShifted ?? verified.threeDSecureInfo?.liabilityShifted)) throw new Error('Card authentication was not completed. Please try again.');
+    let verified;
+    try {
+      verified = await threeDSecure.verifyCard({
+        amount: activeQuote.amount, nonce: payload.nonce, bin: payload.details?.bin || payload.bin,
+        email: container.querySelector('[data-billing-email]')?.value || activeQuote.email,
+        billingAddress: activeQuote.billingAddress, onLookupComplete: (_data, next) => next(),
+      });
+    } catch (error) {
+      narrate({ title: 'Bank check did not complete', business: 'The payment was not sent. Try again or use another payment method.', technical: 'threeDSecure.verifyCard: error', kind: 'error' });
+      throw error;
+    }
+    const shifted = Boolean(verified.liabilityShifted ?? verified.threeDSecureInfo?.liabilityShifted);
+    if (shifted) narrate({ title: 'Bank check passed', business: 'The card issuer confirmed the shopper, so fraud liability moved to the issuer.', technical: 'threeDSecure.verifyCard: liabilityShifted true', kind: 'success' });
+    else narrate({ title: 'Bank check did not pass', business: 'The payment was not sent. Try another card or payment method.', technical: 'threeDSecure.verifyCard: liabilityShifted false', kind: 'error' });
+    if (!shifted) throw new Error('Card authentication was not completed. Please try again.');
     return verified.nonce;
   }
   // A message is rebuilt when its amount changes, not updated in place: the old one is closed and cleared first, so no stale amount stays on screen.
@@ -161,17 +190,21 @@
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-paylater-amount'] });
   }
   async function setupWallet() {
-    const wallet = await braintree.paypalCheckout.create({ client });
+    // Braintree's returning-customer option: one-time pages only, and only when the server found a saved PayPal account.
+    const returning = oneTime && tokenData?.returningPayPal === true;
+    const wallet = await braintree.paypalCheckout.create({ client, ...(returning ? { autoSetDataUserIdToken: true } : {}) });
     // buyer-country is a Sandbox-only test parameter. The server sets data-buyer-country on the body only for a Sandbox gateway.
     const buyerCountry = document.body.dataset.buyerCountry;
     const sdkOptions = recurring
       ? { vault: true, intent: 'tokenize', locale: 'en_GB', components: 'buttons,messages' }
       : { currency: 'GBP', intent: 'capture', components: 'buttons,messages', locale: 'en_GB', 'enable-funding': 'paylater' };
+    // No amount in the SDK dataAttributes, by decision. The SDK script loads once per page, before the quote amount is known, and a storage or colour change would leave a stale amount. The order amount is sent with createPayment at click time, from activeQuote.paymentOptions.
     await wallet.loadPayPalSDK(buyerCountry ? { ...sdkOptions, 'buyer-country': buyerCountry } : sdkOptions);
     renderMessages().catch(() => {});
     const root = container?.querySelector('[data-paypal-buttons]');
     if (!root) return;
     const sources = recurring ? [paypal.FUNDING.PAYPAL] : [paypal.FUNDING.PAYPAL, paypal.FUNDING.PAYLATER];
+    const shown = [];
     for (const source of sources) {
       const buttons = paypal.Buttons({
         fundingSource: source,
@@ -185,14 +218,22 @@
           catch (error) { freeze(false); feedback.textContent = error.message; throw error; }
         },
         onApprove: async data => {
+          narrate(recurring
+            ? { title: 'Approved for future charges', business: 'The shopper agreed to PayPal billing for future charges.', technical: 'paypalCheckout.tokenizePayment, vault: true', kind: 'done' }
+            : { title: 'Approved in PayPal', business: 'The shopper approved the payment in PayPal.', technical: 'paypalCheckout.tokenizePayment', kind: 'done' });
           try { const payload = await wallet.tokenizePayment(data); await complete(payload.nonce); }
           catch (error) { feedback.textContent = error.message; freeze(false); }
         },
         onCancel: () => { feedback.textContent = 'Payment cancelled. You can continue when ready.'; freeze(false); },
         onError: () => { feedback.textContent = 'PayPal could not complete checkout. Check Billing before retrying.'; freeze(false); },
       });
-      if (buttons.isEligible()) { const target = document.createElement('div'); root.appendChild(target); await buttons.render(target); }
+      if (buttons.isEligible()) { const target = document.createElement('div'); root.appendChild(target); await buttons.render(target); shown.push(source); }
     }
+    if (shown.includes(paypal.FUNDING.PAYPAL)) {
+      narrate({ title: 'PayPal ready', business: 'PayPal is ready for checkout.', technical: 'paypalCheckout.loadPayPalSDK, Buttons.render', kind: 'done' });
+      if (returning) narrate({ title: 'Returning PayPal customer', business: 'Returning customer. PayPal was asked to show the saved account.', technical: 'clientToken with customerId; autoSetDataUserIdToken: true', kind: 'done' });
+    }
+    if (shown.includes(paypal.FUNDING.PAYLATER)) narrate({ title: 'Pay Later available', business: 'PayPal Pay Later is available for this order.', technical: 'Buttons fundingSource: paylater, isEligible', kind: 'done' });
     updateControls();
   }
   async function setupCards() {
@@ -206,18 +247,27 @@
       }), getThreeDSecure(),
     ]);
     cardReady = true;
+    narrate({ title: 'Card fields ready', business: 'Card details go straight to Braintree, not our server.', technical: 'hostedFields.create', kind: 'done' });
     updateControls();
     form.addEventListener('submit', async () => {
       if (!canStart()) return;
       freeze(true);
-      try { cardFeedback.classList.add('is-busy'); cardFeedback.textContent = 'Authenticating your card…'; const nonce = await authenticate(await fields.tokenize()); await complete(nonce, { savePaymentMethod: container.querySelector('[data-save-card]')?.checked }); }
+      try {
+        cardFeedback.classList.add('is-busy'); cardFeedback.textContent = 'Authenticating your card…';
+        const payload = await fields.tokenize();
+        narrate({ title: 'Card details secured', business: 'Card details were turned into a one-time token. Our server never sees the card number.', technical: 'hostedFields.tokenize', kind: 'done' });
+        const nonce = await authenticate(payload);
+        await complete(nonce, { savePaymentMethod: container.querySelector('[data-save-card]')?.checked });
+      }
       catch (error) { cardFeedback.textContent = error.message; feedback.textContent = ''; freeze(false); }
     });
   }
   async function setupSavedMethods() {
     const root = container?.querySelector('[data-saved-methods]');
     if (!root) return;
-    const { methods } = await request('/api/billing');
+    const { methods: saved } = await request('/api/billing');
+    // One-time pages send saved PayPal through the PayPal button, the returning-customer path, so this control lists cards only there.
+    const methods = oneTime ? saved.filter(method => method.type !== 'PayPalAccount') : saved;
     if (!methods.length) return;
     const select = document.createElement('select'); select.className = 'form-input'; select.setAttribute('aria-label', 'Saved payment method');
     for (const method of methods) { const option = document.createElement('option'); option.value = method.id; option.textContent = method.label; select.appendChild(option); }
@@ -255,7 +305,9 @@
       session.oncancel = () => freeze(false);
       try { session.begin(); } catch { feedback.textContent = 'Apple Pay could not start. Please use another payment method.'; freeze(false); }
     };
-    root.appendChild(button); updateControls(); return true;
+    root.appendChild(button); updateControls();
+    narrate({ title: 'Apple Pay ready', business: 'Apple Pay is available on this device.', technical: 'applePay.create', kind: 'done' });
+    return true;
   }
   async function setupGooglePay() {
     const root = container?.querySelector('[data-express-wallets]');
@@ -279,7 +331,9 @@
         await complete(nonce);
       }).catch(error => { feedback.textContent = error.statusCode === 'CANCELED' ? 'Google Pay cancelled.' : error.message || 'Google Pay could not complete checkout.'; freeze(false); });
     } });
-    button.dataset.walletAction = ''; root.appendChild(button); updateControls(); return true;
+    button.dataset.walletAction = ''; root.appendChild(button); updateControls();
+    narrate({ title: 'Google Pay ready', business: 'Google Pay is available in this browser.', technical: 'googlePayment.create, isReadyToPay', kind: 'done' });
+    return true;
   }
 
   try {
@@ -292,6 +346,7 @@
       refreshQuote();
     }
     tokenData = await request('/api/storefront/client-token');
+    narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done' });
     client = await braintree.client.create({ authorization: tokenData.clientToken });
     const results = await Promise.allSettled([setupWallet(), setupCards(), setupSavedMethods(), setupApplePay(), setupGooglePay()]);
     if (results[0].status === 'rejected') feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.';

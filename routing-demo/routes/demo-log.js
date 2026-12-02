@@ -11,6 +11,7 @@ const eventStore = require('../lib/events/store');
 const { buildDemoScenarios } = require('../lib/demo/scenarios');
 const { formatCurrencyAmount } = require('../lib/currency');
 const { redact } = require('../lib/inspector/redact');
+const { explainWebhookKind } = require('../lib/webhooks/events');
 const {
   PAYMENT_METHOD_LABELS,
   normalizePaymentMethod,
@@ -630,6 +631,7 @@ function buildDemoLogViewModel({
       scenarioId: event.scenarioId || null,
       technicalReference: technicalReferenceFor(event),
       eventTypeLabel: eventTypeLabel(event),
+      webhookExplanation: explainWebhookKind(event.webhookKind),
       categoryLabel: CATEGORY_BY_TYPE.get(event.type) || 'Activity',
       accountLabel: account.label,
       accountId: account.raw,

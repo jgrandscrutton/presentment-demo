@@ -70,7 +70,8 @@ function quote(selection, cart) {
   } else invalid('Choose a device, basket, or plan.');
 
   const amount = total(items);
-  const description = items.map(item => `${item.quantity} × ${item.name}`).join(', ');
+  // Brand and model together, so a model number such as "13" reads as "OnePlus 13" on payment records.
+  const description = items.map(item => `${item.quantity} × ${[item.brand, item.name].filter(Boolean).join(' ')}`).join(', ');
   const paymentOptions = billing ? billingOptions(billing) : { flow: 'checkout', amount, currency: 'GBP', intent: 'capture', enableShippingAddress: true };
   return { kind, items, amount, currency: 'GBP', description, paymentOptions, billing, consentText: billing ? consentText(billing) : undefined };
 }

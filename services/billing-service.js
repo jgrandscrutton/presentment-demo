@@ -337,6 +337,11 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
     };
   }
 
+  // True when the shopper has a saved, non-removed PayPal account (made by a plan's Vault flow).
+  function hasSavedPayPal(owner) {
+    return store.list('method', owner).some(value => !value.removed && value.type === 'PayPalAccount');
+  }
+
   async function savedNonce(owner, id) {
     const method = store.get('method', id, owner);
     if (!method || method.removed) fail('Saved payment method not found.', 404);
@@ -390,7 +395,7 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
     } finally { store.unlock(`agreement:${id}`, lock); }
   }
 
-  return { merchantAccount, checkout, chargeAgreement, recordUsage, cancel, webhook, tick, summary, savedNonce, removeMethod, changeMethod, retry };
+  return { merchantAccount, checkout, chargeAgreement, recordUsage, cancel, webhook, tick, summary, hasSavedPayPal, savedNonce, removeMethod, changeMethod, retry };
 }
 
 module.exports = { createBillingService };

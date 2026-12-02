@@ -1957,3 +1957,17 @@ test('a one-time charge on a saved PayPal account runs only with device data, an
   assertNoSensitiveOutput(charged.text, [deviceData]);
   assert.doesNotMatch(JSON.stringify(harness.store.events), /device-data-one-time-fixture/);
 });
+
+test('the merchant-run first charge carries "How this payment ran" and stays free of raw tokens', async () => {
+  const harness = createHarness();
+  const started = await harness.start(merchantManagedBody());
+
+  assert.equal(started.status, 200);
+  assert.equal(started.body.transactionSource, 'recurring_first');
+  const steps = started.body.narration.steps;
+  assert.equal(steps.find((entry) => entry.key === 'answer').kind, 'success');
+  assert.equal(steps.find((entry) => entry.key === 'answer').business, 'Approved.');
+  assert.equal(steps.find((entry) => entry.key === 'details').technical, 'POST recurring/start');
+  assert.equal(steps.some((entry) => entry.kind === 'success' && /subscription/i.test(entry.business)), false);
+  assertNoSensitiveOutput(started.body.narration);
+});

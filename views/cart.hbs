@@ -1,14 +1,14 @@
 {{!-- Page header --}}
-<section style="background:linear-gradient(135deg,var(--pp-navy) 0%,#0057B8 100%);color:#fff;padding:56px 0 40px">
+<section style="background:linear-gradient(135deg,var(--pp-navy) 0%,#0057B8 100%);color:#fff;padding:28px 0 22px">
   <div class="container">
-    <p style="font-size:0.8rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin-bottom:10px">
+    <p style="font-size:0.8rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin-bottom:6px">
       <a href="/" style="color:inherit">Home</a> &rsaquo; Basket
     </p>
-    <h1 style="font-size:2.4rem;font-weight:800;margin-bottom:10px">Your Basket</h1>
+    <h1 style="font-size:2rem;font-weight:800;margin-bottom:0">Your Basket</h1>
   </div>
 </section>
 
-<section class="section" style="padding:48px 0">
+<section class="section" style="padding:24px 0 40px">
   <div class="container">
 
     {{#if isEmpty}}
@@ -63,28 +63,24 @@
           <span>Delivery</span>
           <span style="color:#2E7D32;font-weight:600">Free</span>
         </div>
+        <div data-paylater-message data-paylater-amount="{{total}}" data-pp-style-layout="text"></div>
         <div class="cart-summary-total">
           <span>Total</span>
           <span>£{{total}}</span>
         </div>
-        <div data-paylater-message data-paylater-amount="{{total}}" data-pp-style-layout="text"></div>
-        <br>
 
-        <div class="detail-paypal-actions">
-          <a href="/checkout" class="btn btn-primary" style="display:block;text-align:center;margin-top:20px">Checkout</a>
-          <div data-storefront-payment data-kind="cart" >
+        {{!-- Express payments sit above Checkout, so the PayPal button is in the first view. --}}
+        <div data-storefront-payment data-kind="cart" class="detail-paypal-actions cart-express">
           <div data-saved-methods></div>
           <div data-express-wallets class="express-wallets"></div>
           <p data-wallet-availability class="payment-demo-note"></p>
           <div data-paypal-buttons></div>
           <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
         </div>
-        </div>
+        <a href="/checkout" class="btn btn-primary cart-checkout">Checkout</a>
         <div id="paypal-feedback" style="display:none;margin-top:10px;padding:10px 16px;border-radius:8px;font-size:0.875rem;font-weight:600"></div>
         <a href="/devices" class="btn btn-outline" style="display:block;text-align:center;margin-top:10px">Continue shopping</a>
-        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:16px;font-size:0.78rem;color:var(--pp-muted)">
-          🔒 Secure checkout powered by PayPal
-        </div>
+        <div class="cart-secure">🔒 Secure checkout</div>
       </div>
 
     </div>
@@ -160,7 +156,11 @@
     position: sticky;
     top: 90px;
   }
-  .cart-summary-title { font-size: 1.1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 20px; }
+  .cart-summary-title { font-size: 1.1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 14px; }
+  .cart-express { margin-top: 18px; }
+  .cart-express .payment-feedback { margin: 8px 0 0; }
+  .cart-checkout { display: block; text-align: center; margin-top: 14px; }
+  .cart-secure { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; font-size: 0.78rem; color: var(--pp-muted); }
   .cart-summary-row {
     display: flex; justify-content: space-between;
     font-size: 0.9rem; color: var(--pp-muted);
