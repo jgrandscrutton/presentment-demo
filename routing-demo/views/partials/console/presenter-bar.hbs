@@ -1,0 +1,19 @@
+<aside class="presenter-bar" id="presenter-bar" aria-label="Presenter bar">
+  <span class="presenter-bar-title">Merchant &amp; Co. demo</span>
+  <nav class="presenter-bar-nav" aria-label="Demo sections">
+    <ul>
+      {{#if consoleAvailable}}
+      <li><a href="/demo">Start here</a></li>
+      {{/if}}
+      <li><a href="/">Storefront</a></li>
+      {{#if consoleAvailable}}
+      <li><a href="/demo/payments">Merchant console</a></li>
+      {{else}}
+      <li><span class="presenter-bar-note">The merchant console runs on the presenting computer.</span></li>
+      {{/if}}
+    </ul>
+  </nav>
+  <span class="presenter-bar-sandbox"><span class="presenter-dot" aria-hidden="true"></span>Braintree Sandbox</span>
+  <button type="button" class="presenter-toggle" aria-controls="presenter-bar" aria-expanded="true">Hide bar</button>
+</aside>
+<button type="button" class="presenter-reveal" aria-controls="presenter-bar">Show presenter bar</button>

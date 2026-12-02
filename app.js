@@ -6,6 +6,9 @@ const logger = require('morgan');
 const session = require('express-session');
 const { randomUUID } = require('node:crypto');
 const { store, billing } = require('./config/payment-runtime');
+const { createRoutingDemoApp } = require('./routing-demo');
+// The console's presenter bar partial is shared with the storefront layout.
+const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
 
 const storeRouter = require('./routes/store');
 const basicRouter = require('./routes/basic')
@@ -17,6 +20,10 @@ app.set('views', path.join(__dirname, 'views'));
 app.engine('hbs', exphbs.engine({ 
   extname: '.hbs',
   defaultLayout: 'main',
+  partialsDir: [
+    path.join(__dirname, 'views', 'partials'),
+    { dir: CONSOLE_PARTIALS_DIRECTORY, namespace: 'console' },
+  ],
   helpers: {
     eq: (a, b) => a === b,
     gt: (a, b) => a > b,
@@ -29,6 +36,10 @@ app.engine('hbs', exphbs.engine({
 app.set('view engine', 'hbs');
 
 app.use(logger('dev'));
+// Merchant console (/demo, /api/demo, /health): parsed, guarded and answered
+// entirely inside its own sub-app, before the storefront's parsers and session,
+// so console requests never create or reuse shopper sessions.
+app.use(createRoutingDemoApp());
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());

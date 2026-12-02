@@ -4,3 +4,6 @@ data/runtime/
 .DS_Store
 *.json
 package-lock.json
+
+# Keep the console's example routing policy in the repository.
+!routing-demo/config/routing-policies/example.json

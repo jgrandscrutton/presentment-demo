@@ -1,0 +1,74 @@
+# Merchant & Co. Braintree sales demo
+
+A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. It has two parts: a shopper storefront that takes card, Apple Pay, Google Pay and PayPal payments through Braintree, and a merchant console that shows how each payment is routed to the right merchant account, with proof from Braintree.
+
+Everything here runs against the Braintree Sandbox. No real money moves, and the demo is not a production integration.
+
+For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
+
+## Quick start
+
+1. Install Node.js 22.22.2 or later (the `engines` field in `package.json`).
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Copy the environment template and add your Sandbox credentials:
+   ```bash
+   cp .env.example .env
+   ```
+   Set `MERCHANT_ID`, `PUBLIC_KEY` and `PRIVATE_KEY` from your Braintree **Sandbox** Control Panel. The app will not start without them.
+4. (Optional) Set `DEMO_PRESENTER_PASSCODE` in `.env` to unlock the Routing rules page at `/demo/routes`.
+5. Start the app:
+   ```bash
+   npm start
+   ```
+6. Open the hub link the start-up banner prints, `Start here (demo hub): http://localhost:3000/demo` with the default `HOST`, on the same computer. The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only.
+
+## URL map
+
+| URL | What it is |
+| --- | --- |
+| `http://localhost:3000/` | Shopper storefront (Merchant & Co.) |
+| `http://localhost:3000/demo` | **Start here**: the story in pitch order, with links to each part |
+| `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
+| `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every step |
+| `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", sample notifications |
+| `http://localhost:3000/demo/reports` | **Reports**: payments across every merchant account |
+| `http://localhost:3000/demo/preflight` | **Readiness check** (includes **Reset demo**) |
+| `http://localhost:3000/demo/routes` | **Routing rules** (presenter passcode) |
+| `http://localhost:3000/health` | Local liveness check (does not call Braintree) |
+
+Port `3000` is the default (`PORT`). Storefront paths include `/devices`, `/cart`, `/checkout`, `/billing` and `/basic?type=subscription`.
+
+## Project layout
+
+- **Root (the storefront).** `app.js` and `server.js` start the shopper site, plus `routes/`, `views/`, `public/`, `services/`, `config/` and `test/`. The storefront's own payment and billing code lives here.
+- **`routing-demo/` (the merchant console).** An Express sub-app mounted at `/demo`, `/api/demo` and `/health` by `app.js`. It has its own views, scripts, routes, library code and tests. The module guide is in [routing-demo/README.md](routing-demo/README.md).
+- **`docs/`.** Presenter and reference documents (see below).
+- **`data/runtime/`.** Local state (the payments database and the console's activity log). It is git-ignored.
+
+## Commands
+
+| Command | What it does | Creates Sandbox objects? |
+| --- | --- | --- |
+| `npm start` | Starts the storefront and the console. Runs read-only merchant-account discovery in the background | No |
+| `npm run dev` | As `npm start`, restarting on file changes (nodemon) | No |
+| `npm test` | Runs the unit tests (`node --test`). They use fakes and do not call Braintree | No |
+| `npm run demo:webhooks` | Starts the signed-webhook receiver for the console on `127.0.0.1:WEBHOOK_PORT` (default `3001`) | No. It receives and verifies notifications only |
+| `npm run demo:smoke` | Drives the console in headless Chrome against fixture data and fake keys. Set `SMOKE_SCREENSHOT_DIR` to keep screenshots. Needs Chrome (or `CHROME_PATH`) | No |
+| `npm run demo:verify` | Runs a routed sale for each selected route and checks the returned account, currency and instrument | **Yes.** Submits sales to the Sandbox |
+| `npm run demo:verify:lifecycle` | Authorise, partial capture, settle, refund, void, decline and rejection checks on one currency | **Yes** |
+| `npm run demo:verify:recurring` | Creates demo customers, vaults and recurring sales, and a subscription where a plan exists (cancelled afterwards) | **Yes** |
+
+The verify commands do not delete what they create. Check the Sandbox Control Panel afterwards.
+
+## Documentation
+
+- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, rehearsal checklist, the story in pitch order, recovery tips.
+- [docs/demo-scripts/5-minute-business-demo.md](docs/demo-scripts/5-minute-business-demo.md): timed script for a business audience.
+- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience.
+- [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
+- [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.
+- [docs/sandbox-test-data.md](docs/sandbox-test-data.md): test cards, trigger amounts and test values.
+- [routing-demo/README.md](routing-demo/README.md): engineering reference for the merchant console.
