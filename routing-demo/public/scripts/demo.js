@@ -1249,7 +1249,7 @@
   function resetTransactionProof() {
     resetNarration();
     elements.verificationCard.hidden = true;
-    elements.verificationCard.classList.remove('is-failed', 'status--passed', 'status--failed');
+    elements.verificationCard.classList.remove('is-failed', 'is-neutral', 'status--passed', 'status--failed');
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = false;
     elements.resultJson.textContent = 'No payment has been sent.';
     elements.resultDetails.open = false;
@@ -1884,7 +1884,10 @@
       payload.error?.code === 'UNEXPECTED_DEMO_OUTCOME';
     const passed = !resultMismatch && checks.every((check) => check.passed === true);
     // A fraud test with no fraud decision: say so, instead of a plain confirmation (R9).
-    const fraudNoDecision = passed &&
+    // Only an approval earns "Approved" or "Confirmed". A matched decline or rejection is
+    // neutral: it matched the plan, but nothing was approved, so it never gets a green tick.
+    const notApproved = payload.paymentApproved === false;
+    const fraudNoDecision = passed && !notApproved &&
       fraudPresetIds().has(payload.request?.scenarioId) &&
       !payload.braintreeResult?.transaction?.riskData?.decision;
     const threeDSecure = payload.threeDSecureVerification;
@@ -1892,12 +1895,15 @@
     const vaultSetupVerified = Boolean(
       passed && vaultSetupEvidence && threeDSecure?.performed === true
     );
+    const matchedNotApproved = Boolean(passed && notApproved && !vaultSetupVerified);
     elements.verificationCard.hidden = false;
     elements.verificationCard.classList.toggle('is-failed', !passed);
-    elements.verificationCard.classList.toggle('status--passed', passed);
+    elements.verificationCard.classList.toggle('is-neutral', matchedNotApproved);
+    elements.verificationCard.classList.toggle('status--passed', passed && !matchedNotApproved);
     elements.verificationCard.classList.toggle('status--failed', !passed);
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
-    elements.verificationIcon.textContent = passed ? '✓' : '✕';
+    elements.verificationIcon.textContent = !passed ? '✕' : matchedNotApproved ? '•' : '✓';
+    const declinedVerb = payload.demoOutcome?.actual === 'gateway_rejected' ? 'rejected' : 'declined';
     elements.verificationTitle.textContent = resultMismatch
       ? 'Different from the plan'
       : !passed
@@ -1906,7 +1912,9 @@
           ? 'Approved. No fraud review decision was returned.'
           : vaultSetupVerified
             ? 'Confirmed: the card was saved as planned'
-            : 'Confirmed: Braintree processed this as planned';
+            : matchedNotApproved
+              ? `Matched the plan: Braintree ${declinedVerb} this as planned.`
+              : 'Confirmed: Braintree processed this as planned';
     const verifiedMethod = payload.paymentMethodVerification?.actualPaymentMethod || payload.request?.paymentMethod;
     const verifiedMethodLabel = paymentMethodLabels[verifiedMethod] || 'payment';
     const transactionAuthenticationDisclaimed =

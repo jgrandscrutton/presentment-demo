@@ -162,32 +162,40 @@
     messageInstances.delete(element);
     // Never wait on the old instance: a close that hangs or throws must not stop the new amount from rendering.
     try { Promise.resolve(previous?.close?.()).catch(() => {}); } catch { /* the message may already be gone */ }
-    element.replaceChildren();
+    // Each render gets a fresh slot. PayPal's SDK can keep state on a container it rendered into before, which showed the
+    // old amount after a storage change, so a container is never reused. Clearing the element also drops any superseded
+    // slot, so an old amount is never left on screen.
+    const slot = document.createElement('div');
+    slot.dataset.paylaterSlot = String(version);
+    element.replaceChildren(slot);
     element.hidden = false;
     const amount = element.dataset.paylaterAmount;
     messageAmounts.set(element, amount);
     const placement = element.dataset.paylaterPlacement || (container?.dataset.kind === 'cart' ? 'cart' : amount ? 'product' : 'home');
+    const current = () => version === messageVersions.get(element) && slot.isConnected;
     try {
       const message = paypal.Messages({ ...(amount ? { amount: Number(amount) } : {}), placement, style: element.dataset.paylaterLayout === 'flex' || element.dataset.ppStyleLayout === 'flex' ? { layout: 'flex', ratio: '20x1', color: 'blue' } : { layout: 'text', logo: { type: 'primary' }, text: { color: 'black' } } });
-      await message.render(element);
-      if (version !== messageVersions.get(element)) { try { Promise.resolve(message.close?.()).catch(() => {}); } catch { /* superseded */ } return; }
+      await message.render(slot);
+      if (!current()) { try { Promise.resolve(message.close?.()).catch(() => {}); } catch { /* superseded */ } slot.remove(); return; }
       messageInstances.set(element, message);
-      const shown = await whenMessageShows(element);
-      if (version !== messageVersions.get(element)) return;
+      const shown = await whenMessageShows(slot);
+      if (!current()) { slot.remove(); return; }
       // Nothing rendered means nothing shown: no gap. The site-wide strip stays hidden until PayPal renders something into it.
       if (shown) element.closest('[data-paylater-strip]')?.removeAttribute('hidden');
       else { element.replaceChildren(); element.hidden = true; }
-    } catch { if (version === messageVersions.get(element)) { element.replaceChildren(); element.hidden = true; } }
+    } catch { if (current()) { element.replaceChildren(); element.hidden = true; } else slot.remove(); }
   }
   async function renderMessages() {
     if (typeof paypal.Messages !== 'function') return;
-    await Promise.all(messageElements.map(renderMessage));
+    // Watch for amount changes before the first renders finish. A first render can wait up to MESSAGE_WAIT_MS, and a
+    // storage change in that window must still re-render the message.
     new MutationObserver(records => {
       const changed = new Set(records.map(record => record.target));
       for (const element of changed) {
         if (messageAmounts.has(element) && messageAmounts.get(element) !== element.dataset.paylaterAmount) renderMessage(element);
       }
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-paylater-amount'] });
+    await Promise.all(messageElements.map(renderMessage));
   }
   async function setupWallet() {
     // Braintree's returning-customer option: one-time pages only, and only when the server found a saved PayPal account.
