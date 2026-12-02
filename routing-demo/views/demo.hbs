@@ -69,7 +69,7 @@
           <h3 id="checkout-title">Payment details</h3>
           <p class="panel-intro"><span id="preset-summary">{{#if initialSubtitle}}{{initialSubtitle}}{{else}}Routing picks the merchant account automatically.{{/if}}</span> <span id="preset-chip" class="preset-chip"{{#unless initialChip}} hidden{{/unless}}>{{initialChip}}</span></p>
 
-          <form id="demo-payment-form" novalidate>
+          <form id="demo-payment-form" novalidate data-home-href="{{homePresetHref}}">
             <input type="hidden" id="scenario-id" value="{{initialScenarioId}}">
             <fieldset class="payment-type-chooser">
               <legend>Payment type</legend>
@@ -152,8 +152,8 @@
                   <span>Simulate the result</span>
                   <select id="expected-outcome" name="expectedOutcome" {{#unless catalogAvailable}}disabled{{/unless}}>
                     <option value="approved"{{#if (eq initialExpectedOutcome "approved")}} selected{{/if}}>Approved</option>
-                    <option value="processor_declined"{{#if (eq initialExpectedOutcome "processor_declined")}} selected{{/if}}>Declined by the bank (test amount)</option>
-                    <option value="gateway_rejected"{{#if (eq initialExpectedOutcome "gateway_rejected")}} selected{{/if}}>Rejected by Braintree (test amount)</option>
+                    <option value="processor_declined"{{#if (eq initialExpectedOutcome "processor_declined")}} selected{{/if}}>Declined by the bank</option>
+                    <option value="gateway_rejected"{{#if (eq initialExpectedOutcome "gateway_rejected")}} selected{{/if}}>Rejected by Braintree</option>
                   </select>
                 </label>
               </div>
@@ -213,6 +213,10 @@
             <div id="no-route-notice" class="stage-notice no-route-notice" hidden>
               <strong>No merchant account takes this payment</strong>
               <span>Routing stops here. Nothing is sent to Braintree, so the payment cannot go to the wrong account.</span>
+              <span class="no-route-links">
+                {{#if homePresetHref}}<a href="{{homePresetHref}}">Run the approved purchase</a>{{/if}}
+                <a href="/demo/preflight">Readiness check</a>
+              </span>
             </div>
 
             <fieldset id="card-fields" class="card-fields is-disabled" disabled>
@@ -257,7 +261,7 @@
                 </div>
               </fieldset>
               <p id="three-d-secure-card-copy" class="three-d-secure-card-copy">
-                Test card <code id="three-d-secure-card-number">4000 0000 0000 2701</code>, expiry <code>01/29</code>, any 3-digit security code. Choosing a result changes the card, so copy the number again.
+                Type this card for the result you chose: <code id="three-d-secure-card-number">4000 0000 0000 2701</code>, expiry <code>01/29</code>, any 3-digit security code. The card you type decides the bank check.
                 <button id="copy-three-d-secure-card" class="copy-card-button" type="button">Copy card number</button>
               </p>
               <p id="three-d-secure-status" class="three-d-secure-status" role="status" aria-live="polite">Ready. The bank check runs when you pay.</p>
@@ -298,6 +302,7 @@
           <section id="recurring-actions" class="recurring-actions" aria-labelledby="recurring-actions-title" hidden>
             <h4 id="recurring-actions-title">What next with this saved payment method?</h4>
             <p id="recurring-action-status" role="status" aria-live="polite"></p>
+            <p class="recurring-next"><a id="recurring-next-link" href="{{homePresetHref}}" hidden>Run a payment</a></p>
             <div class="recurring-action-buttons">
               <button id="run-next-cycle" class="primary-button" type="button">Run next billing cycle</button>
               <button id="run-vault-one-time" class="secondary-button" type="button">Charge a one-time payment with this card</button>
@@ -336,6 +341,7 @@
           <div id="next-step" class="next-step" hidden>
             <p id="next-step-copy"></p>
             <a id="next-step-link" class="next-step-link" href="/demo/log">Open this payment in Activity</a>
+            <a id="next-step-secondary-link" class="next-step-link next-step-secondary" href="/demo/log" hidden>Open this payment in Activity</a>
           </div>
 
           <p id="proof-placeholder" class="proof-placeholder">Braintree's answer appears here after you pay.</p>
@@ -365,6 +371,8 @@
             <div id="three-d-secure-result-rows" class="proof-result-rows" hidden>
               <div data-audience="technical"><dt>Applies to</dt><dd id="three-d-secure-scope-proof">This payment</dd></div>
               <div><dt>Bank check result</dt><dd id="three-d-secure-status-proof">Not performed</dd></div>
+              <div id="vault-check-proof-row" hidden><dt>Card checked when saved</dt><dd id="vault-check-proof">—</dd></div>
+              <div id="exemption-proof-row" hidden><dt>Low-value exemption</dt><dd id="exemption-proof">—</dd></div>
               <div data-audience="technical"><dt>Fraud chargeback liability could move to the bank</dt><dd id="liability-shift-possible-proof">—</dd></div>
               <div><dt>Fraud chargeback liability moved to the bank</dt><dd id="liability-shifted-proof">—</dd></div>
             </div>
@@ -516,7 +524,18 @@
 
       <div class="presenter-notes-section">
         <h3>Running order</h3>
-        <p>The presets are listed in the order we suggest presenting them: the home purchase, the bank check, PayPal, the subscription, then the unsupported currency.</p>
+        <p>The presets follow the eight steps on Start here, in order. Each step opens the screen that shows it. Step 1 is the storefront, which leaves this console.</p>
+        <ol class="presenter-notes-list">
+          <li>Step 2, routing: the home one-time purchase.</li>
+          <li>Step 3, bank check: the purchase with a bank check. If it is not listed, this Sandbox has no bank check route.</li>
+          <li>Step 4, PayPal: the PayPal purchase.</li>
+          <li>Step 5, recurring: recurring billing, then the Braintree Subscription if it is listed.</li>
+          <li>Step 6, operations: authorise now, capture later, then Activity.</li>
+          <li>Step 7, disputes: the chargeback dispute, then Disputes.</li>
+          <li>Step 8, failures: the bank decline, the Braintree rejection and the no merchant account preset.</li>
+        </ol>
+        <p>The fraud tests come last and are optional. They need Fraud Protection Advanced in the Sandbox.</p>
+        <p>Optional, and it leaves this console: the storefront's billing models (setup fee and recurring payments, automatic top-ups).</p>
       </div>
 
       <div class="presenter-notes-section">
@@ -540,7 +559,9 @@
       <div class="presenter-notes-section">
         <h3>Bank check challenge</h3>
         <p>The console does not say what to enter in the bank's challenge window. Follow the Sandbox page as it appears.</p>
-        <p>If you choose <strong>Fails</strong> but Braintree authenticates the card, the console stops and asks for the failure test card. No payment request is sent.</p>
+        <p>For <strong>No challenge</strong> on a bank-check route, type <code>4000 0000 0000 2701</code>. A standard card such as <code>4111 1111 1111 1111</code> can trigger a challenge on that route.</p>
+        <p>If a Sandbox page asks for a code, enter <code>1234</code>.</p>
+        <p>The card you type decides the bank check, not the choice above it. If you choose <strong>Fails</strong> but Braintree authenticates the card, the console stops and asks for the failure test card. No payment request is sent.</p>
       </div>
 
       <div class="presenter-notes-section">
@@ -555,7 +576,7 @@
 
       <div class="presenter-notes-section">
         <h3>Trigger amounts</h3>
-        <p>Two-decimal currencies: declined by the bank <code>2001.00</code>, rejected by Braintree <code>5001.00</code>. Zero-decimal currencies such as JPY: <code>2001</code> and <code>5001</code>. These are fixed Sandbox triggers, not converted prices.</p>
+        <p>The decline and rejection presets fill in a fixed Sandbox trigger amount for the currency they use. Do not change it. These are test triggers, not converted prices.</p>
       </div>
     </section>
 

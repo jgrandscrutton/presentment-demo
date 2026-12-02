@@ -32,7 +32,10 @@
   justify-self: start;
 }
 
-/* The story: a numbered agenda. Each step is one row with a quiet divider. */
+/* The story: a numbered agenda. Each step is one block: the title row holds
+   the number, the title and the link; the value and one meta line span the
+   full width, so the meta line does not wrap beside the link. The link box is
+   44px for touch, but its negative margin keeps the title row 24px tall. */
 .start-story {
   margin-top: var(--space-4);
 }
@@ -55,6 +58,10 @@
   border-bottom: 1px solid var(--color-border);
   column-gap: var(--space-2);
   display: grid;
+  grid-template-areas:
+    "number title actions"
+    "number value value"
+    "number meta meta";
   grid-template-columns: 24px minmax(0, 1fr) auto;
   padding: var(--space-2) 0;
 }
@@ -64,39 +71,42 @@
   font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  grid-area: number;
   line-height: 24px;
 }
 
-.beat-body {
-  display: grid;
-  gap: var(--space-0-5);
-  min-width: 0;
-}
-
-.beat-body h3 {
+.beat-title {
   font-size: var(--text-md);
+  grid-area: title;
   line-height: 24px;
+  min-width: 0;
 }
 
 .beat-value {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  grid-area: value;
   line-height: 20px;
-  max-width: 72ch;
+  margin-top: 2px;
+  max-width: 90ch;
 }
 
-.beat-products {
+.beat-meta {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+  grid-area: meta;
   line-height: 16px;
-  margin-top: var(--space-0-5);
+  margin-top: 2px;
 }
 
-.beat-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 16px;
-  max-width: 72ch;
+.beat-actions {
+  align-items: center;
+  column-gap: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: actions;
+  justify-content: flex-end;
+  margin-block: -10px;
 }
 
 .beat-link {
@@ -109,6 +119,50 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   white-space: nowrap;
+}
+
+.beat-link-secondary {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.beat-unavailable {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  max-width: 26rem;
+  padding-block: 2px;
+  text-align: right;
+}
+
+.beat-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  grid-column: 2 / -1;
+  line-height: 16px;
+  max-width: 90ch;
+}
+
+/* The close line on Reports: not a numbered step. */
+.story-close {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  column-gap: var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-2) 0;
+}
+
+.story-close h3 {
+  font-size: var(--text-md);
+  line-height: 24px;
+}
+
+.story-close-value {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  max-width: 90ch;
 }
 
 /* Coverage map: a closed reference list at the bottom of the page. */
@@ -206,12 +260,25 @@
 
 @media (max-width: 719px) {
   .beat-card {
+    grid-template-areas:
+      "number title"
+      "number value"
+      "number meta"
+      ". actions";
     grid-template-columns: 24px minmax(0, 1fr);
   }
 
-  .beat-link {
-    grid-column: 2;
-    justify-self: start;
+  .beat-actions {
+    justify-content: flex-start;
+    margin-block: -8px;
+  }
+
+  .beat-unavailable {
+    text-align: left;
+  }
+
+  .story-close {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .coverage-grid {

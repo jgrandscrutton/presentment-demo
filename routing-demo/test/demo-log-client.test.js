@@ -63,7 +63,7 @@ function tick() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '', linkedEntry = null, search = '' } = {}) {
+function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '', linkedEntry = null, search = '', liveTransaction = null } = {}) {
   const assigned = [];
   const entry = new FakeElement();
   entry.dataset.eventId = 'event-123';
@@ -108,7 +108,7 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
     if (url.endsWith('/status')) {
       return response(200, {
         success: true,
-        transaction: {
+        transaction: liveTransaction || {
           id: 'txn-123',
           status: 'authorized',
           currencyIsoCode: 'CAD',
@@ -258,6 +258,20 @@ test('log loads live Braintree state lazily when an operable row is expanded', a
   assert.equal(harness.controls.hidden, false);
   assert.equal(harness.button.disabled, false);
   assert.match(harness.status.textContent, /Authorised.*2 actions available/);
+});
+
+test('a refunded payment says so in its live status, not only its settled state', async () => {
+  const harness = createLogClientHarness('retry-safe', {
+    liveTransaction: {
+      id: 'txn-123',
+      status: 'settled',
+      currencyIsoCode: 'CAD',
+      refundIds: ['refund-1'],
+    },
+  });
+  await harness.open();
+
+  assert.match(harness.status.textContent, /^Live status: Settled and refunded\. \d+ actions? available\.$/);
 });
 
 for (const outcome of ['transport-error', 'unreadable', 'retry-unsafe']) {

@@ -8,6 +8,9 @@
         <h1 id="page-title">Activity</h1>
         <p class="page-lead">Every payment, with proof of where it went.</p>
       </div>
+      <div class="page-actions">
+        <a class="tertiary-link" href="/demo/reports">Open reports</a>
+      </div>
     </section>
 
     <section class="log-shell" aria-labelledby="log-title">
@@ -41,7 +44,7 @@
         <button class="secondary-button" type="submit">Apply filters</button>
       </form>
 
-      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}. {{hiddenNote}}. <a href="/demo/log?view=all">Show all events</a>{{/if}}</p>
+      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}. {{hiddenNote}}{{#unless hiddenRoutesOnly}}. <a href="/demo/log?view=all">Show all events</a>{{/unless}}.{{/if}}</p>
 
       {{#if hasRows}}
         <div class="log-columns" aria-hidden="true">
@@ -59,8 +62,8 @@
               <summary>
                 <div class="log-cell log-payment">
                   <span class="log-label">Payment</span>
-                  <strong>{{scenarioLabel}}</strong>
-                  <span class="log-subtle">{{timestampLabel}} · {{paymentMethodLabel}}</span>
+                  <strong>{{rowTitle}}</strong>
+                  <span class="log-subtle">{{timestampLabel}} · {{rowContext}}</span>
                   <code class="log-type" data-audience="technical">{{eventTypeLabel}}</code>
                   <code class="log-technical" data-audience="technical">{{technicalReference}}</code>
                 </div>
@@ -133,7 +136,7 @@
                     <p class="readonly-note">{{operationReason}}</p>
                   {{/if}}
                   <div class="log-links">
-                    {{#if controlPanelUrl}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel ↗</a>{{/if}}
+                    {{#if controlPanelOnly}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer">Open in Sandbox Control Panel ↗</a>{{else}}{{#if controlPanelUrl}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel ↗</a>{{/if}}{{/if}}
                     {{#if relatedEventId}}<a href="#event-{{relatedEventId}}" data-audience="technical">View original audit event</a>{{/if}}
                   </div>
                 </section>
@@ -150,6 +153,10 @@
           {{#if nothingRecorded}}
             <strong>No activity yet</strong>
             <p>Run a payment to see it here.</p>
+          {{else if hiddenRoutesOnly}}
+            <strong>No payments yet</strong>
+            <p>{{hiddenNote}}.</p>
+            <a href="/demo/log?view=all">Show all events</a>
           {{else}}
             <strong>No events match these filters</strong>
             <p>Try other filters to see more.</p>

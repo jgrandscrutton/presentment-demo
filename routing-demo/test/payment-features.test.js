@@ -212,11 +212,11 @@ test('fraud presets are labelled as needing Fraud Protection Advanced and carry 
 
   assert.equal(review.fraudCardNumber, '4111140000000002');
   assert.equal(review.expectedOutcome, 'approved');
-  assert.match(review.subtitle, /Needs Fraud Protection Advanced enabled in the Sandbox/);
+  assert.match(review.subtitle, /Optional\. Needs Fraud Protection Advanced in the Sandbox\./);
   assert.equal(rejected.fraudCardNumber, '4000111111111511');
   assert.equal(rejected.expectedOutcome, 'gateway_rejected');
   assert.equal(rejected.cardTriggeredOutcome, true);
-  assert.match(rejected.subtitle, /Needs Fraud Protection Advanced enabled in the Sandbox/);
+  assert.match(rejected.subtitle, /Optional\. Needs Fraud Protection Advanced in the Sandbox\./);
   assert.deepEqual([...cardTriggeredScenarioIds(ACCOUNTS)], ['gbp-fraud-rejected']);
 });
 

@@ -1,55 +1,99 @@
 'use strict';
 
+const { PAYMENT_METHOD_PAYPAL } = require('../lib/payment-methods');
+
 /**
- * The sales story for the "Start here" hub, in pitch order.
+ * The sales story for the "Start here" hub, in pitch order: eight numbered
+ * steps, then one close line on Reports.
  *
- * Each beat has a title, one plain-English value sentence, the Braintree
- * products it shows, and exactly one primary link. Console beats name the
- * scenario presets they prefer, in order; the hub resolves the first preset
- * that exists in the discovered catalog at request time, and otherwise links
- * to the runner without a preset. Preset IDs are never hard-coded here.
+ * Each step has a title, one plain-English value sentence, one muted line that
+ * says where the step ends and which products it shows, and one primary link
+ * (at most one secondary). Console steps name the scenario presets they prefer,
+ * in order; the hub resolves the first preset that exists in the discovered
+ * catalog at request time. A step with `fallback: 'none'` shows its
+ * `unavailable` note instead of a link when no preset matches. Preset IDs are
+ * never hard-coded here.
  *
- * To add a beat or a coverage entry, append to the arrays below. Keep copy
- * in plain English and do not write currency codes as quoted literals.
+ * Keep copy in plain English and do not write currency codes as literals.
  */
 
-// Predicates over the scenario list produced by lib/demo/scenarios.js
-// (plus threeDSecurePolicy, which the demo router adds from the route).
-const isApprovedOneTime = (scenario) =>
+// Predicates over the scenario list produced by lib/demo/scenarios.js, plus
+// threeDSecurePolicy, which the demo router adds from the route each preset
+// resolves to. Each one reads only fields the catalogue sets, and treats a
+// missing field as "not this kind of preset", so a rename degrades to a
+// missing link rather than a wrong one.
+const isCardPurchase = (scenario) =>
   scenario.paymentType === 'one_time' &&
+  (scenario.paymentMethod === undefined || scenario.paymentMethod === 'card') &&
   scenario.expectedOutcome === 'approved' &&
+  scenario.transactionMode !== 'authorize_only' &&
   !scenario.unsupported &&
-  !scenario.disputeScenario;
+  !scenario.disputeScenario &&
+  !scenario.fraudScenario;
 
-const isApprovedRecurring = (scenario) =>
-  scenario.paymentType === 'recurring' &&
-  scenario.expectedOutcome === 'approved' &&
-  !scenario.unsupported &&
-  !scenario.disputeScenario;
+// The home purchase can also sit on a required route, so the bank-check step
+// matches on its own role and not on the policy alone.
+const isApprovedOneTime = (scenario) =>
+  isCardPurchase(scenario) && scenario.role === 'purchase';
 
 const isRequiredThreeDSecure = (scenario) =>
-  isApprovedOneTime(scenario) && scenario.threeDSecurePolicy === 'required';
+  isCardPurchase(scenario) && scenario.role === 'sca' && scenario.threeDSecurePolicy === 'required';
+
+const isPayPal = (scenario) =>
+  scenario.paymentType === 'one_time' &&
+  scenario.paymentMethod === PAYMENT_METHOD_PAYPAL &&
+  scenario.expectedOutcome === 'approved' &&
+  !scenario.unsupported;
+
+const isMerchantRecurring = (scenario) =>
+  scenario.paymentType === 'recurring' &&
+  scenario.recurringModel !== 'braintree_subscription' &&
+  scenario.expectedOutcome === 'approved' &&
+  !scenario.unsupported &&
+  !scenario.disputeScenario;
+
+const isApprovedRecurring = (scenario) => isMerchantRecurring(scenario);
+
+const isRecurringOnOtherAccount = (scenario) =>
+  isMerchantRecurring(scenario) && scenario.usesDifferentAccount === true;
+
+const isSubscription = (scenario) =>
+  scenario.paymentType === 'recurring' &&
+  scenario.recurringModel === 'braintree_subscription';
+
+const isAuthorizeCapture = (scenario) =>
+  scenario.paymentType === 'one_time' &&
+  scenario.transactionMode === 'authorize_only' &&
+  !scenario.unsupported &&
+  !scenario.disputeScenario;
+
+const isDispute = (scenario) => scenario.disputeScenario === true;
 
 const isProcessorDecline = (scenario) =>
   scenario.expectedOutcome === 'processor_declined' && !scenario.unsupported;
 
+// Fraud rejection presets also carry expectedOutcome 'gateway_rejected', so
+// they are excluded here: this predicate is the plain Braintree rejection.
 const isGatewayRejection = (scenario) =>
-  scenario.expectedOutcome === 'gateway_rejected' && !scenario.unsupported;
+  scenario.expectedOutcome === 'gateway_rejected' &&
+  !scenario.unsupported &&
+  !scenario.fraudScenario;
 
 const isUnsupportedRoute = (scenario) => scenario.unsupported === true;
 
-const isRecurringOnOtherAccount = (scenario) =>
-  isApprovedRecurring(scenario) && scenario.usesDifferentAccount === true;
-
 // The device page carries the storefront wallets, PayPal Checkout and Pay Later.
 const STOREFRONT_DEVICE_PATH = '/devices/iphone-16-pro';
+const ACTIVITY_PATH = '/demo/log';
+const DISPUTES_PATH = '/demo/disputes';
+const REPORTS_PATH = '/demo/reports?window=7d';
 
-const STORY_BEATS = Object.freeze([
+const STORY_STEPS = Object.freeze([
   Object.freeze({
     id: 'shopper-checkout',
     title: 'Shopper checkout in the storefront',
     value:
-      'A shopper pays by card, Apple Pay, Google Pay or PayPal on one page, and card payments are checked for authentication before money moves.',
+      "Shoppers pay on the store's own checkout. Card fields, PayPal and Pay Later messages appear on the product and checkout pages. Apple Pay appears in Safari on Apple devices when the store runs on a secure (HTTPS) address.",
+    endsOn: 'checkout payment, before Place order',
     products: Object.freeze([
       'Hosted Fields',
       '3D Secure 2',
@@ -70,74 +114,80 @@ const STORY_BEATS = Object.freeze([
     id: 'smart-routing',
     title: 'Routing across merchant accounts',
     value:
-      'Every payment goes to the right merchant account for its currency and payment type. The server decides, not the browser, and it checks the account Braintree returns.',
-    products: Object.freeze([
-      'Multiple merchant accounts',
-      'Sale',
-    ]),
+      "Every payment run from this console is routed by rule to a merchant account. Storefront checkout uses the store's own account and is not routed by these rules.",
+    endsOn: 'Activity: Open this payment in Activity',
+    products: Object.freeze(['Multiple merchant accounts', 'Sale']),
     destination: Object.freeze({
       kind: 'console',
       label: 'Run a payment',
       prefer: Object.freeze([isApprovedOneTime]),
+      fallback: 'runner',
     }),
   }),
   Object.freeze({
     id: 'strong-customer-authentication',
-    title: 'Strong Customer Authentication with 3D Secure 2',
+    title: 'Bank check on routes that require it',
     value:
-      'Each route sets whether card authentication is required or optional. The route preview shows the policy, and whether liability for fraud chargebacks moved to the bank.',
-    products: Object.freeze([
-      '3D Secure 2',
-      'Hosted Fields',
-    ]),
+      'Each route sets whether a bank check is required or optional. The proof shows whether liability for fraud chargebacks moved to the bank, and only when Braintree says it did.',
+    endsOn: 'Activity: Open this payment in Activity',
+    products: Object.freeze(['3D Secure 2', 'Hosted Fields']),
     destination: Object.freeze({
       kind: 'console',
       label: 'Run a payment with a bank check',
-      prefer: Object.freeze([isRequiredThreeDSecure, isApprovedOneTime]),
+      // No fallback to the one-time preset: it would promise a check it does not run.
+      prefer: Object.freeze([isRequiredThreeDSecure]),
+      fallback: 'none',
+      unavailable: 'No bank check route in this Sandbox.',
     }),
   }),
   Object.freeze({
     id: 'paypal-through-braintree',
-    title: 'PayPal through Braintree',
+    title: 'PayPal in the same console',
     value:
-      'PayPal Checkout runs through Braintree, so PayPal payments sit in the same account, reporting and refund process as card payments.',
-    products: Object.freeze([
-      'PayPal Checkout',
-      'Pay Later messaging',
-    ]),
+      'The buyer approves the payment in a PayPal Sandbox window. The result is routed like a card payment.',
+    endsOn: 'Activity: Open this payment in Activity',
+    products: Object.freeze(['PayPal Checkout']),
     destination: Object.freeze({
-      kind: 'storefront',
-      href: STOREFRONT_DEVICE_PATH,
-      label: 'Open PayPal in the storefront',
-      note: 'PayPal Checkout buttons and Pay Later messages sit under the price on the device page.',
+      kind: 'console',
+      label: 'Run a PayPal payment',
+      prefer: Object.freeze([isPayPal]),
+      fallback: 'none',
+      unavailable: 'No PayPal route in this Sandbox.',
     }),
   }),
   Object.freeze({
     id: 'recurring-revenue',
     title: 'Recurring revenue',
     value:
-      'Billing you run from this server, Braintree Subscriptions, and saved cards, all from one customer record.',
+      'The customer agrees once. The business then charges the saved card again on its own schedule, without the customer present.',
     // Used instead of `value` when a discovered preset charges a saved card on a different account.
     crossAccount: Object.freeze({
       when: isRecurringOnOtherAccount,
       value:
-        'Billing you run from this server, Braintree Subscriptions, and one saved card reused on another merchant account, all from one customer record.',
+        'The customer agrees once. The business then charges the saved card again on its own schedule, through a different merchant account.',
     }),
-    products: Object.freeze([
-      'Customer vault',
-      'Subscriptions',
-    ]),
+    endsOn: 'Run a payment, on the recurring actions',
+    products: Object.freeze(['Customer vault', 'Subscriptions']),
     destination: Object.freeze({
       kind: 'console',
       label: 'Set up recurring billing',
       prefer: Object.freeze([isRecurringOnOtherAccount, isApprovedRecurring]),
+      fallback: 'runner',
+    }),
+    // Optional: shown only when a Braintree Subscription preset was discovered.
+    secondary: Object.freeze({
+      kind: 'console',
+      label: 'Start a Braintree subscription',
+      prefer: Object.freeze([isSubscription]),
+      optional: true,
     }),
   }),
   Object.freeze({
     id: 'payment-operations',
     title: 'Payment operations',
     value:
-      'Authorise, capture, refund and void from one activity log, with each step recorded and the Braintree status checked live. In the Sandbox only, the log can also settle a sale on demand. A read-only report shows payments across every merchant account.',
+      'A payment can be authorised now and captured later. Capture, void and refund are separate actions, and the activity log records each one.',
+    endsOn: 'Activity: Capture this payment in Activity',
     products: Object.freeze([
       'Authorisation',
       'Capture',
@@ -148,22 +198,33 @@ const STORY_BEATS = Object.freeze([
     ]),
     destination: Object.freeze({
       kind: 'console',
-      href: '/demo/log',
+      label: 'Authorise now, capture later',
+      prefer: Object.freeze([isAuthorizeCapture]),
+      fallback: 'runner',
+    }),
+    secondary: Object.freeze({
+      kind: 'console',
+      href: ACTIVITY_PATH,
       label: 'Open the activity log',
     }),
   }),
   Object.freeze({
     id: 'disputes-and-webhooks',
-    title: 'Disputes and webhooks',
+    title: 'Chargeback disputes',
     value:
-      'Disputes arrive as signed Braintree notifications, or you can ask Braintree for them directly. Each one is linked to a sale made in this demo before any action is offered.',
-    products: Object.freeze([
-      'Disputes API',
-      'Webhooks',
-    ]),
+      'A settled sale can be disputed in the Sandbox. Only sales made in this console can be linked to a case, and accept or evidence actions appear only on a linked case.',
+    endsOn: 'Disputes: Open disputes',
+    products: Object.freeze(['Disputes API', 'Webhooks']),
     destination: Object.freeze({
       kind: 'console',
-      href: '/demo/disputes',
+      label: 'Run a chargeback dispute',
+      prefer: Object.freeze([isDispute]),
+      fallback: 'none',
+      unavailable: 'No dispute test route in this Sandbox.',
+    }),
+    secondary: Object.freeze({
+      kind: 'console',
+      href: DISPUTES_PATH,
       label: 'Open disputes',
     }),
   }),
@@ -171,33 +232,29 @@ const STORY_BEATS = Object.freeze([
     id: 'safe-failure-handling',
     title: 'Safe failure handling',
     value:
-      'Declines, gateway rejections and unsupported currencies each stop cleanly with a plain reason, so the customer and the merchant know what happened.',
-    products: Object.freeze([
-      'Sale',
-    ]),
+      'A bank decline and a Braintree rejection each stop with a plain reason, and nothing is approved. The runner also stops an unsupported currency before anything is sent.',
+    endsOn: 'the result on Run a payment, with Run the approved purchase',
+    products: Object.freeze(['Sale']),
     destination: Object.freeze({
       kind: 'console',
       label: 'Try a declined payment',
       prefer: Object.freeze([isProcessorDecline, isGatewayRejection, isUnsupportedRoute]),
-    }),
-  }),
-  Object.freeze({
-    id: 'billing-models',
-    title: 'Billing models in the storefront',
-    value:
-      'Subscriptions, recurring billing, instalments, hybrid plans and unscheduled payments, shown as the customer would see them.',
-    products: Object.freeze([
-      'Subscriptions',
-      'Customer vault',
-    ]),
-    destination: Object.freeze({
-      kind: 'storefront',
-      href: '/basic?type=subscription',
-      label: 'Open billing models',
-      note: 'Other billing models are one click away on the same page.',
+      fallback: 'runner',
     }),
   }),
 ]);
+
+// The close line after the eighth step. It is not a numbered step.
+const STORY_CLOSE = Object.freeze({
+  title: 'Close on Reports',
+  value:
+    'One report covers every merchant account, grouped by account and currency. Payments from this console appear after a short search delay. Storefront sales appear here too, but not in Activity or Disputes.',
+  link: Object.freeze({
+    kind: 'console',
+    href: REPORTS_PATH,
+    label: 'Open reports',
+  }),
+});
 
 // Braintree products this demo does not show live, and the honest reason.
 const ALSO_AVAILABLE = Object.freeze([
@@ -254,5 +311,7 @@ const ALSO_AVAILABLE = Object.freeze([
 
 module.exports = {
   ALSO_AVAILABLE,
-  STORY_BEATS,
+  STOREFRONT_DEVICE_PATH,
+  STORY_CLOSE,
+  STORY_STEPS,
 };

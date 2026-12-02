@@ -177,16 +177,18 @@ function disputeRow(overrides = {}) {
   };
 }
 
-function liveStatus(status = 'open') {
+// Mirrors the server: finalise needs text evidence this app recorded.
+function liveStatus(status = 'open', evidenceSubmitted = false) {
   const allowed = status === 'open';
   return {
     success: true,
     dispute: { id: 'dispute-1', status },
     actions: {
       status,
+      evidenceSubmitted,
       accept: { allowed },
       evidence: { allowed },
-      finalize: { allowed },
+      finalize: { allowed: allowed && evidenceSubmitted },
     },
   };
 }
@@ -201,9 +203,17 @@ async function settle() {
 
 const REFUSAL = 'Braintree will not accept this dispute right now. Refresh the status and try again.';
 
-function createHarness({ actionOutcome = 'success', confirm = true } = {}) {
+function createHarness({
+  actionOutcome = 'success',
+  confirm = true,
+  saleTitles = {},
+  holdActions = false,
+  evidenceSubmitted = false,
+} = {}) {
   const document = new FakeDocument();
   const list = document.register('dispute-list');
+  // The server renders sale titles onto the list; the script reads them once at load.
+  list.dataset.saleTitles = JSON.stringify(saleTitles);
   const empty = document.register('empty-disputes');
   const pollingStatus = document.register('polling-status');
   const actionStatus = document.register('dispute-action-status');
@@ -223,6 +233,11 @@ function createHarness({ actionOutcome = 'success', confirm = true } = {}) {
   let intervalCallback = null;
   let confirmResult = confirm;
   let outcome = actionOutcome;
+  let liveState = 'open';
+  let liveEvidence = evidenceSubmitted;
+  let checkResult = { success: true, checkedTransactions: 0, found: 0, recorded: 0, newDisputes: 0, statusUpdates: 0, failedSearches: 0 };
+  let releaseHeldActions = null;
+  const heldActions = holdActions ? new Promise((resolve) => { releaseHeldActions = resolve; }) : null;
 
   async function fetch(url, options = {}) {
     calls.push({ url, options: structuredClone(options) });
@@ -230,12 +245,29 @@ function createHarness({ actionOutcome = 'success', confirm = true } = {}) {
       return response(200, { success: true, disputes });
     }
     if (url === '/demo/disputes/check') {
-      return response(200, { success: true, checkedTransactions: 0, found: 0, recorded: 0, failedSearches: 0 });
+      return response(200, structuredClone(checkResult));
     }
     if (url === '/demo/disputes/sample-webhook') {
       return response(200, { success: true, recorded: true });
     }
-    if (url.endsWith('/status')) return response(200, liveStatus());
+    if (url.endsWith('/status')) return response(200, liveStatus(liveState, liveEvidence));
+    if (heldActions && url.includes('/actions/')) await heldActions;
+    if (url.endsWith('/actions/evidence')) {
+      return response(200, {
+        ...liveStatus('open', true),
+        action: 'evidence',
+        audit: { persisted: true },
+        retrySafe: false,
+      });
+    }
+    if (url.endsWith('/actions/finalize')) {
+      return response(200, {
+        ...liveStatus('under_review', true),
+        action: 'finalize',
+        audit: { persisted: true },
+        retrySafe: false,
+      });
+    }
     if (url.endsWith('/actions/accept')) {
       if (outcome === 'retry-unsafe') {
         return response(502, {
@@ -295,6 +327,19 @@ function createHarness({ actionOutcome = 'success', confirm = true } = {}) {
     setDisputes(rows) {
       disputes = rows;
     },
+    setLiveStatus(value) {
+      liveState = value;
+    },
+    setEvidenceSubmitted(value) {
+      liveEvidence = value === true;
+    },
+    setCheckResult(payload) {
+      checkResult = { success: true, ...payload };
+    },
+    // Lets a held action finish. Only meaningful with holdActions: true.
+    releaseActions() {
+      releaseHeldActions?.();
+    },
     async ready() {
       await settle();
     },
@@ -329,8 +374,10 @@ test('dispute polling renders actionable cards and reuses cached live status', a
   const initial = controls(harness.card());
   assert.equal(initial.accept.disabled, false);
   assert.equal(initial.evidence.disabled, false);
-  assert.equal(initial.finalize.disabled, false);
+  // Finalise waits for evidence this card has added: a fresh open dispute cannot be finalised yet.
+  assert.equal(initial.finalize.disabled, true);
   assert.match(initial.status.textContent, /actions are available/i);
+  assert.match(initial.status.textContent, /finalise unlocks after you add text evidence/i);
   assert.equal(harness.calls.filter((call) => call.url.endsWith('/status')).length, 1);
 
   await harness.poll();
@@ -754,4 +801,191 @@ test('status glyphs are hidden from assistive technology in the rendered markup'
   assert.equal(icon.className, 'status-icon');
   assert.equal(icon.attributes.get('aria-hidden'), 'true');
   assert.equal(badge.children[1].textContent, 'Open');
+});
+
+test('an accepted dispute has a neutral status, and only a lost one is red', async () => {
+  const accepted = createHarness();
+  accepted.setLiveStatus('accepted');
+  await accepted.ready();
+  const acceptedBadge = accepted.card().querySelector('[data-dispute-status]');
+  assert.equal(acceptedBadge.children[1].textContent, 'Accepted');
+  assert.equal(acceptedBadge.children[0].textContent, '–');
+  assert.doesNotMatch(acceptedBadge.className, /status--failed/);
+
+  const lost = createHarness();
+  lost.setLiveStatus('lost');
+  await lost.ready();
+  const lostBadge = lost.card().querySelector('[data-dispute-status]');
+  assert.equal(lostBadge.children[1].textContent, 'Lost');
+  assert.match(lostBadge.className, /status--failed/);
+});
+
+test('a read-only dispute hides the evidence disclosure, and an open one shows it', async () => {
+  const open = createHarness();
+  await open.ready();
+  assert.equal(open.card().querySelector('[data-dispute-evidence]').hidden, false);
+
+  const won = createHarness();
+  won.setLiveStatus('won');
+  await won.ready();
+  const card = won.card();
+  assert.equal(card.querySelector('[data-dispute-evidence]').hidden, true, 'read-only: no evidence disclosure');
+  assert.equal(controls(card).accept.disabled, true);
+  assert.match(controls(card).status.textContent, /read-only: this dispute is won/i);
+});
+
+test('finalise waits for evidence, the form closes once it is added, and finalising removes it', async () => {
+  const harness = createHarness();
+  await harness.ready();
+  const card = harness.card();
+  const cardControls = controls(card);
+  const disclosure = card.querySelector('[data-dispute-evidence]');
+  disclosure.open = true;
+  assert.equal(cardControls.finalize.disabled, true, 'no evidence yet');
+
+  cardControls.evidence.value = 'Signed delivery note';
+  await cardControls.evidenceButton.dispatch('click');
+  await settle();
+
+  assert.equal(cardControls.finalize.disabled, false, 'finalise unlocks once evidence is added');
+  assert.equal(disclosure.open, false, 'the form closes after a successful submit');
+  assert.equal(cardControls.evidence.value, '', 'the draft is cleared');
+  assert.equal(cardControls.status.textContent, 'Evidence added. Finalise it to send it to the bank.');
+
+  await cardControls.finalize.dispatch('click');
+  await settle();
+  assert.equal(disclosure.hidden, true, 'finalised: the evidence form is hidden');
+  assert.equal(cardControls.status.textContent, 'Evidence finalised and sent to the bank.');
+
+  harness.setDisputes([disputeRow({ amount: '12.00' })]);
+  await harness.poll();
+  assert.equal(harness.card().querySelector('[data-dispute-evidence]').hidden, true, 'a rebuilt card stays finalised');
+});
+
+test('a linked dispute names its sale and links to it in Activity', async () => {
+  const harness = createHarness({ saleTitles: { 'gbp-dispute': 'GBP chargeback dispute' } });
+  await harness.ready();
+  harness.setDisputes([disputeRow({ saleEventId: 'sale-event-1', saleScenarioId: 'gbp-dispute', transactionId: 'sale7kq2' })]);
+  await harness.poll();
+
+  const card = harness.card();
+  assert.match(card.querySelector('[data-dispute-meta]').textContent, / · GBP chargeback dispute · Sale ref 7KQ2$/);
+  const link = card.querySelector('[data-dispute-sale-link]');
+  assert.equal(link.textContent, 'Open this payment in Activity');
+  assert.equal(link.href, '/demo/log#event-sale-event-1');
+});
+
+test('a sale with an unknown preset is named generically, and a card without a sale id has no link', async () => {
+  const harness = createHarness({ saleTitles: {} });
+  await harness.ready();
+  harness.setDisputes([disputeRow({ saleEventId: 'sale-event-2', saleScenarioId: 'retired-preset', transactionId: 'sale7kq2' })]);
+  await harness.poll();
+  const card = harness.card();
+  assert.match(card.querySelector('[data-dispute-meta]').textContent, / · Sale made in this demo · Sale ref 7KQ2$/);
+  assert.ok(card.querySelector('[data-dispute-sale-link]'), 'the sale id is known, so the link stays');
+
+  harness.setDisputes([disputeRow({ saleScenarioId: 'gbp-dispute' })]);
+  await harness.poll();
+  assert.equal(harness.card().querySelector('[data-dispute-sale-link]'), null, 'no sale id, no link');
+});
+
+test('a reloaded page keeps finalise open when this app already recorded evidence', async () => {
+  const harness = createHarness({ evidenceSubmitted: true });
+  await harness.ready();
+  const cardControls = controls(harness.card());
+
+  assert.equal(cardControls.finalize.disabled, false, 'finalise is open after a reload');
+  assert.equal(cardControls.status.textContent, 'Actions are available for this open dispute.');
+  assert.equal(harness.card().querySelector('[data-dispute-evidence]').hidden, false, 'evidence stays open to add more');
+});
+
+test('two disputes from the same sale preset in the same minute carry different sale references', async () => {
+  const harness = createHarness({ saleTitles: { 'gbp-dispute': 'GBP chargeback dispute' } });
+  await harness.ready();
+  const sameMinute = '2026-12-02T09:38:00.000Z';
+  harness.setDisputes([
+    disputeRow({
+      eventId: 'webhook-event-1',
+      disputeId: 'dispute-1',
+      receivedAt: sameMinute,
+      saleEventId: 'sale-event-1',
+      saleScenarioId: 'gbp-dispute',
+      transactionId: 'sale7kq2',
+    }),
+    disputeRow({
+      eventId: 'webhook-event-2',
+      disputeId: 'dispute-2',
+      receivedAt: sameMinute,
+      saleEventId: 'sale-event-2',
+      saleScenarioId: 'gbp-dispute',
+      transactionId: 'sale9xw4',
+    }),
+  ]);
+  await harness.poll();
+
+  const first = harness.list.children[0].querySelector('[data-dispute-meta]').textContent;
+  const second = harness.list.children[1].querySelector('[data-dispute-meta]').textContent;
+  assert.match(first, / · GBP chargeback dispute · Sale ref 7KQ2$/);
+  assert.match(second, / · GBP chargeback dispute · Sale ref 9XW4$/);
+  assert.notEqual(first, second);
+});
+
+test('the inbox counts real disputes apart from samples, and a sample is never named as a sale', async () => {
+  const harness = createHarness();
+  await harness.ready();
+  harness.setDisputes([
+    disputeRow(),
+    disputeRow({
+      eventId: 'sample-1',
+      disputeId: 'sample-dispute-1',
+      sample: true,
+      source: 'sample',
+      linked: true,
+      saleEventId: 'sale-event-3',
+      saleScenarioId: 'gbp-dispute',
+    }),
+  ]);
+  await harness.poll();
+
+  assert.equal(harness.pollingStatus.textContent, '1 dispute · 1 sample');
+  const sample = harness.list.children[1];
+  assert.match(sample.querySelector('[data-dispute-meta]').textContent, / · Sample, not a real sale$/);
+  assert.equal(sample.querySelector('[data-dispute-sale-link]'), null, 'a sample never links to a sale');
+});
+
+test('a Braintree update during an action says the list refreshes shortly, not that a webhook ran', async () => {
+  const harness = createHarness({ holdActions: true });
+  await harness.ready();
+  const run = controls(harness.card()).accept.dispatch('click');
+  await settle();
+
+  await harness.poll();
+  assert.equal(harness.pollingStatus.textContent, 'Braintree update received. The list refreshes shortly.');
+  assert.doesNotMatch(harness.pollingStatus.textContent, /webhook/i);
+
+  harness.releaseActions();
+  await run;
+  await settle();
+  assert.equal(controls(harness.card()).status.textContent, 'Dispute accepted.');
+});
+
+test('a re-check reports new disputes apart from status updates on known ones', async () => {
+  const harness = createHarness();
+  await harness.ready();
+  harness.setCheckResult({
+    checkedTransactions: 2,
+    found: 2,
+    recorded: 2,
+    newDisputes: 0,
+    statusUpdates: 2,
+    failedSearches: 0,
+  });
+  await harness.document.getElementById('check-disputes-button').dispatch('click');
+  await settle();
+
+  const panel = harness.document.getElementById('check-disputes-status');
+  assert.equal(
+    panel.children[1].textContent,
+    'Checked 2 recent sales. Found 2 disputes: 0 new, 2 with a status update. Nothing was changed in Braintree.'
+  );
 });

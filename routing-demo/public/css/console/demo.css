@@ -520,7 +520,8 @@
 .advanced-options-grid {
   display: grid;
   gap: var(--space-2);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Each select keeps room for its longest option, so none is cut off. */
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   padding-bottom: var(--space-2);
 }
 
@@ -542,6 +543,24 @@
 
 .no-route-notice {
   border-left-color: var(--color-warning);
+}
+
+.no-route-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.no-route-links a,
+.recurring-next a {
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.recurring-next {
+  margin: var(--space-1) 0 0;
 }
 
 #recurring-availability:not([hidden]) {
@@ -998,6 +1017,15 @@
   min-height: 44px;
 }
 
+.next-step-link[hidden] {
+  display: none;
+}
+
+.next-step-secondary {
+  font-weight: 500;
+  margin-left: var(--space-2);
+}
+
 .proof-placeholder {
   border-top: 1px solid var(--color-border);
   color: var(--color-text-muted);
@@ -1127,7 +1155,8 @@
   border-top: 1px solid var(--color-border);
   display: grid;
   gap: var(--space-1) var(--space-2);
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The label keeps room for its words; a long value wraps instead of squeezing it. */
+  grid-template-columns: minmax(9rem, 1fr) auto;
   padding: var(--space-1) 0;
 }
 

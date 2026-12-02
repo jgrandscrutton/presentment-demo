@@ -460,6 +460,14 @@ async function startReportsApp(t, { transactions = [] } = {}) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+test('the reports head links to the activity log as a quiet secondary link', async (t) => {
+  const base = await startReportsApp(t);
+  const page = await fetch(`${base}/demo/reports?window=24h`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<a class="tertiary-link" href="\/demo\/log">Open the activity log<\/a>/);
+});
+
 test('an empty 24-hour window renders one empty state with the run and 7-day links, and no table', async (t) => {
   const base = await startReportsApp(t);
   const page = await fetch(`${base}/demo/reports?window=24h`);

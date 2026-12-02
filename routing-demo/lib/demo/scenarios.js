@@ -21,6 +21,30 @@ const DISPUTE_TEST_CARD = '4023898493988028';
 const FRAUD_REVIEW_TEST_CARD = '4111140000000002';
 const FRAUD_REJECTION_TEST_CARD = '4000111111111511';
 
+// Presentation order by role (spec section 4). Each role appears at most once,
+// so the sort is deterministic. The hub finds presets by predicate, not position.
+const PRESENTATION_ROLE_ORDER = Object.freeze([
+  'purchase',
+  'alternate-purchase',
+  'sca',
+  'wallet',
+  'recurring',
+  'subscription',
+  'authorize-capture',
+  'dispute',
+  'processor-decline',
+  'gateway-rejection',
+  'unsupported',
+  // Optional: these need Fraud Protection Advanced in the Sandbox.
+  'fraud-review',
+  'fraud-rejection',
+]);
+
+function presentationRank(scenario) {
+  const rank = PRESENTATION_ROLE_ORDER.indexOf(scenario.role);
+  return rank === -1 ? PRESENTATION_ROLE_ORDER.length : rank;
+}
+
 function scenarioId(currency, suffix) {
   return `${currency.toLowerCase()}-${suffix}`;
 }
@@ -120,8 +144,8 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: scaCurrency,
       paymentType: 'one_time',
       amount: getDemoAmount(scaCurrency),
-      title: `${scaCurrency} purchase with 3D Secure`,
-      subtitle: `A one-time card payment in ${scaCurrency} that needs a bank check (Strong Customer Authentication).`,
+      title: `${scaCurrency} purchase with a bank check`,
+      subtitle: 'Strong Customer Authentication (3D Secure 2)',
     }));
   }
 
@@ -220,7 +244,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(home),
       title: `${home} authorise now, capture later`,
-      subtitle: 'Holds the funds until you capture them.',
+      subtitle: 'Holds the funds until you capture them in Activity.',
       transactionMode: 'authorize_only',
     }));
   }
@@ -284,7 +308,8 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(fraudCurrency),
       title: `${fraudCurrency} fraud review`,
-      subtitle: 'Needs Fraud Protection Advanced enabled in the Sandbox · the payment is approved for review',
+      subtitle: 'Optional. Needs Fraud Protection Advanced in the Sandbox. Braintree may flag the payment for review.',
+      optional: true,
       fraudScenario: 'review',
       fraudCardNumber: FRAUD_REVIEW_TEST_CARD,
     }));
@@ -295,8 +320,9 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(fraudCurrency),
       title: `${fraudCurrency} fraud rejection`,
-      subtitle: 'Needs Fraud Protection Advanced enabled in the Sandbox · Braintree rejects it for fraud',
+      subtitle: 'Optional. Needs Fraud Protection Advanced in the Sandbox. Braintree is expected to reject it for fraud.',
       expectedOutcome: 'gateway_rejected',
+      optional: true,
       fraudScenario: 'rejected',
       fraudCardNumber: FRAUD_REJECTION_TEST_CARD,
       // The card, not the amount, triggers this rejection.
@@ -315,13 +341,17 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: unsupportedCurrency,
       paymentType: 'one_time',
       amount: getDemoAmount(unsupportedCurrency),
-      title: `${unsupportedCurrency} not supported`,
+      title: `${unsupportedCurrency} no merchant account`,
       subtitle: 'No merchant account takes this currency, so nothing is sent to Braintree.',
       unsupported: true,
     }));
   }
 
-  return Object.freeze(scenarios.map((scenario) => Object.freeze({ ...scenario })));
+  return Object.freeze(
+    [...scenarios]
+      .sort((left, right) => presentationRank(left) - presentationRank(right))
+      .map((scenario) => Object.freeze({ ...scenario }))
+  );
 }
 
 // Scenario IDs whose expected outcome is triggered by the test card rather than

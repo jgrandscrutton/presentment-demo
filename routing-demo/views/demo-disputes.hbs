@@ -40,11 +40,16 @@
         </p>
       </div>
 
-      <div id="dispute-list" class="dispute-list"></div>
-      <p id="empty-disputes" class="empty-state" hidden>
-        No disputes yet. Check after a sale, or send a sample.
-        <span class="dispute-technical-note" data-audience="technical">To create a real dispute in the Sandbox, run a payment with the documented dispute test card.</span>
-      </p>
+      <div id="dispute-list" class="dispute-list" data-sale-titles="{{saleTitlesJson}}"></div>
+      <div id="empty-disputes" class="empty-state" hidden>
+        <p>No disputes yet. Check after a sale, or send a sample.</p>
+        {{#if chargebackPreset}}
+        <p><a class="primary-link" href="{{chargebackPreset.href}}">Run a chargeback dispute</a></p>
+        {{else}}
+        <p>No dispute test route in this Sandbox.</p>
+        {{/if}}
+        <p class="dispute-technical-note" data-audience="technical">To create a real dispute in the Sandbox, run a payment with the documented dispute test card.</p>
+      </div>
     </section>
   </main>
 

@@ -752,6 +752,8 @@ paypal-message {
 .hosted-card-field.braintree-hosted-fields-invalid { border-color: #b42318; }
 .payment-feedback { font-size: 0.875rem; color: #9b2c2c; margin: 12px 0; }
 .payment-feedback:empty { display: none; }
+/* Progress text while a payment runs is neutral; the red stays for errors. */
+.payment-feedback.is-busy { color: #2C2E2F; }
 .payment-demo-note, .payment-receipt { font-size: 0.875rem; color: var(--pp-muted); margin: 16px 0; }
 .cart-summary-title { font-size: 1.1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 20px; }
 .cart-summary-row { display: flex; justify-content: space-between; gap: 16px; font-size: 0.9rem; color: var(--pp-muted); padding: 8px 0; border-bottom: 1px solid #F0F4F8; }

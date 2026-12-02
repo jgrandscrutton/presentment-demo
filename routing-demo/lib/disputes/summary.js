@@ -53,17 +53,26 @@ function safeDisputeSummary(dispute) {
   };
 }
 
-function actionState(dispute) {
+// Finalising sends evidence to the bank, so it needs text evidence that this
+// app submitted for the dispute (`evidenceSubmitted`). Braintree's own record
+// of evidence is not read here; the local audit trail is the gate.
+function actionState(dispute, { evidenceSubmitted = false } = {}) {
   const status = normalizeStatus(dispute?.status);
   const open = status === OPEN_STATUS;
   const unavailableReason = open
     ? null
     : 'Only open disputes can be accepted, receive evidence, or be finalised.';
+  const finalizeReason = !open
+    ? unavailableReason
+    : evidenceSubmitted === true
+      ? null
+      : 'Add text evidence to this dispute before finalising it.';
   return {
     status,
+    evidenceSubmitted: evidenceSubmitted === true,
     accept: { allowed: open, reason: unavailableReason },
     evidence: { allowed: open, reason: unavailableReason },
-    finalize: { allowed: open, reason: unavailableReason },
+    finalize: { allowed: open && evidenceSubmitted === true, reason: finalizeReason },
   };
 }
 

@@ -14,6 +14,7 @@ const {
 const { actionState, safeDisputeSummary } = require('./summary');
 const { findLiveDispute, requireDisputeContext } = require('./authority');
 const { appendDisputeSearchResult } = require('./discovery');
+const { disputeScenarioContext } = require('./presets');
 
 const ACTIONS = new Set(['accept', 'evidence', 'finalize']);
 const MAX_EVIDENCE_LENGTH = 4000;
@@ -89,6 +90,18 @@ function appendActionAudit(store, context, action, liveDispute, success) {
   });
 }
 
+// True when this app recorded a successful text evidence submission for the
+// dispute. Finalising is refused without one, so a reload keeps the same answer.
+function hasSubmittedEvidence(store, disputeId) {
+  if (typeof disputeId !== 'string' || disputeId === '') return false;
+  return store.list().some((event) =>
+    event?.type === 'dispute_action' &&
+    event.action === 'evidence' &&
+    event.outcome === 'succeeded' &&
+    event.disputeId === disputeId
+  );
+}
+
 // Dispute rows for the activity panel. Uses the catalog gateway identity when
 // the catalog is healthy, otherwise an empty list.
 function activityRows(service, store) {
@@ -105,7 +118,9 @@ async function getDisputeStatus({ gateway, catalog, store, logger, eventId }) {
       success: true,
       eventId: context.event.id,
       dispute: safeDisputeSummary(dispute),
-      actions: actionState(dispute),
+      actions: actionState(dispute, {
+        evidenceSubmitted: hasSubmittedEvidence(store, context.disputeId),
+      }),
     };
   } catch (error) {
     if (!(error instanceof ApiProblem)) {
@@ -136,6 +151,14 @@ async function runDisputeAction({ gateway, catalog, store, logger, locks, eventI
     }
     const input = validateActionInput(action, body);
     context = requireDisputeContext(eventId, catalog(), store);
+    // Refused locally, before any Braintree call, until this app has added evidence.
+    if (action === 'finalize' && !hasSubmittedEvidence(store, context.disputeId)) {
+      throw new ApiProblem(
+        409,
+        'ACTION_NOT_ALLOWED',
+        'Add text evidence to this dispute before finalising it.'
+      );
+    }
     // Webhook retries and status transitions can create more than one local
     // event for the same Braintree dispute. Lock the gateway identity rather
     // than the selected event so those aliases cannot mutate concurrently.
@@ -155,7 +178,9 @@ async function runDisputeAction({ gateway, catalog, store, logger, locks, eventI
     actionLockAcquired = true;
     const client = gateway();
     const before = await findLiveDispute(client, context);
-    const actions = actionState(before);
+    const actions = actionState(before, {
+      evidenceSubmitted: hasSubmittedEvidence(store, context.disputeId),
+    });
     if (!actions[action]?.allowed) {
       throw new ApiProblem(
         409,
@@ -211,11 +236,13 @@ async function runDisputeAction({ gateway, catalog, store, logger, locks, eventI
       };
     }
 
+    // Evidence that just succeeded is audited above, so it counts as submitted.
+    const evidenceSubmitted = action === 'evidence' || hasSubmittedEvidence(store, context.disputeId);
     return {
       success: true,
       action,
       dispute: safeDisputeSummary(after),
-      actions: actionState(after),
+      actions: actionState(after, { evidenceSubmitted }),
       auditEventId,
       audit,
       // A confirmed gateway mutation is never safe to replay automatically,
@@ -302,10 +329,20 @@ async function runDisputeCheck({ gateway, catalog, store, logger }) {
     gatewayMerchantId: state.gatewayMerchantId,
   });
   const client = gateway();
+  // A dispute already in the inbox (from a webhook or an earlier check) is a
+  // status update when it is recorded again; anything else is new.
+  const knownDisputeIds = new Set(
+    store
+      .list()
+      .filter((event) => event?.gatewayMerchantId === state.gatewayMerchantId && typeof event.disputeId === 'string')
+      .map((event) => event.disputeId)
+  );
   let searched = 0;
   let failedSearches = 0;
   let found = 0;
   let recorded = 0;
+  let newDisputes = 0;
+  let statusUpdates = 0;
   for (const candidate of candidates) {
     try {
       const disputes = await client.searchDisputes({
@@ -321,7 +358,12 @@ async function runDisputeCheck({ gateway, catalog, store, logger }) {
           root: candidate.root,
           gatewayMerchantId: state.gatewayMerchantId,
         });
-        if (appended) recorded += 1;
+        if (!appended) continue;
+        recorded += 1;
+        const disputeId = safeDisputeSummary(dispute).id;
+        if (knownDisputeIds.has(disputeId)) statusUpdates += 1;
+        else newDisputes += 1;
+        knownDisputeIds.add(disputeId);
       }
     } catch (error) {
       failedSearches += 1;
@@ -347,6 +389,8 @@ async function runDisputeCheck({ gateway, catalog, store, logger }) {
     failedSearches,
     found,
     recorded,
+    newDisputes,
+    statusUpdates,
   };
 }
 
@@ -378,6 +422,12 @@ async function runSampleWebhook({ gateway, catalog, store, kind, randomHex = () 
       'The sample notification could not be read back, so nothing was recorded.'
     );
   }
+  // The SDK's sample dispute is in US dollars. Show it in the home currency so a
+  // sample never reads as a dollar case next to the store's own sales.
+  const homeCurrency = disputeScenarioContext(catalog()).homeCurrency;
+  if (summary.dispute && homeCurrency) {
+    summary.dispute = { ...summary.dispute, currency: homeCurrency };
+  }
   const appended = appendWebhookEvent(store, summary, state.gatewayMerchantId, { sample: true });
   return {
     success: true,
@@ -394,6 +444,7 @@ module.exports = {
   activityRows,
   appendActionAudit,
   getDisputeStatus,
+  hasSubmittedEvidence,
   recentLinkedTransactions,
   runDisputeAction,
   runDisputeCheck,

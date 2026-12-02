@@ -30,6 +30,9 @@
   }
   function freeze(value) {
     busy = value;
+    // Progress text is neutral (is-busy). Clearing it here lets any error that follows read in the error colour.
+    feedback.classList.remove('is-busy');
+    cardFeedback?.classList.remove('is-busy');
     document.querySelectorAll('.storage-pill, .colour-pill, .contract-pill, .topup-pill, .threshold-pill, #add-to-basket, [data-demo-billing] input, [data-demo-billing] select, [data-monthly-limit]').forEach(input => { input.disabled = value; });
     if (!value && demoForm) toggleDemoFields();
     if (consent) consent.disabled = value;
@@ -84,6 +87,7 @@
     return quoteWork;
   }
   async function complete(nonce, options = {}) {
+    feedback.classList.add('is-busy');
     feedback.textContent = 'Processing securely…';
     const result = await request('/api/storefront/pay', {
       quoteId: activeQuote.id, nonce, savedMethodId: options.savedMethodId,
@@ -172,7 +176,7 @@
     form.addEventListener('submit', async () => {
       if (!canStart()) return;
       freeze(true);
-      try { cardFeedback.textContent = 'Authenticating your card…'; const nonce = await authenticate(await fields.tokenize()); await complete(nonce, { savePaymentMethod: container.querySelector('[data-save-card]')?.checked }); }
+      try { cardFeedback.classList.add('is-busy'); cardFeedback.textContent = 'Authenticating your card…'; const nonce = await authenticate(await fields.tokenize()); await complete(nonce, { savePaymentMethod: container.querySelector('[data-save-card]')?.checked }); }
       catch (error) { cardFeedback.textContent = error.message; feedback.textContent = ''; freeze(false); }
     });
   }
@@ -259,6 +263,12 @@
     if (results[0].status === 'rejected') feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.';
     if (results[1].status === 'rejected' && cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable. Choose another payment option.';
     const availability = container?.querySelector('[data-wallet-availability]');
-    if (availability && !results[3].value && !results[4].value) availability.textContent = 'Apple Pay and Google Pay appear on supported devices when enabled for this store.';
+    if (availability) {
+      // Each wallet's line shows only while that wallet is not offered on this device.
+      const notes = [];
+      if (!results[3].value) notes.push('Apple Pay appears in Safari on Apple devices, on secure (HTTPS) pages.');
+      if (!results[4].value) notes.push('Google Pay appears in supported browsers when enabled for this store.');
+      availability.textContent = notes.join(' ');
+    }
   } catch (error) { feedback.textContent = error.message; if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable.'; freeze(false); }
 })();

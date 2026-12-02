@@ -51,16 +51,17 @@ test('demo scenarios are generated from discovered currencies in presentation or
       'gbp-one-time',
       'eur-recurring',
       'eur-authorize-capture',
+      'eur-dispute',
       'eur-processor-declined',
       'eur-gateway-rejected',
-      'eur-dispute',
+      'jpy-no-route',
       'eur-fraud-review',
       'eur-fraud-rejected',
-      'jpy-no-route',
     ]
   );
-  assert.equal(scenarios.at(-1).unsupported, true);
-  assert.equal(scenarios.at(-1).currency, 'JPY');
+  const unsupported = scenarios.find((scenario) => scenario.unsupported);
+  assert.equal(unsupported.id, 'jpy-no-route');
+  assert.equal(unsupported.currency, 'JPY');
   assert.ok(Object.isFrozen(scenarios));
   assert.ok(scenarios.every(Object.isFrozen));
   assert.ok(
@@ -132,20 +133,20 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
       'jpy-one-time',
       'jpy-recurring',
       'jpy-authorize-capture',
+      'jpy-dispute',
       'jpy-processor-declined',
       'jpy-gateway-rejected',
-      'jpy-dispute',
+      'chf-no-route',
       'jpy-fraud-review',
       'jpy-fraud-rejected',
-      'chf-no-route',
     ]
   );
   assert.equal(scenarios[0].amount.includes('.'), false);
-  assert.equal(scenarios.at(-1).currency, 'CHF');
-  assert.equal(scenarios.at(-1).unsupported, true);
+  const unsupported = scenarios.find((scenario) => scenario.unsupported);
+  assert.equal(unsupported.currency, 'CHF');
 });
 
-test('presets follow the UK pitch: home purchase, bank check, PayPal, subscription, then unsupported currency', () => {
+test('presets follow the UK pitch: home purchase, second currency, bank check, PayPal, subscription, dispute, failures, then optional fraud tests', () => {
   const accounts = [
     {
       ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
@@ -163,18 +164,18 @@ test('presets follow the UK pitch: home purchase, bank check, PayPal, subscripti
     scenarios.map((scenario) => scenario.id),
     [
       'gbp-one-time',
-      'eur-sca',
       'usd-one-time',
+      'eur-sca',
       'gbp-paypal',
       'gbp-recurring',
       'gbp-subscription',
       'gbp-authorize-capture',
+      'gbp-dispute',
       'gbp-processor-declined',
       'gbp-gateway-rejected',
-      'gbp-dispute',
+      'jpy-no-route',
       'gbp-fraud-review',
       'gbp-fraud-rejected',
-      'jpy-no-route',
     ]
   );
   const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
@@ -198,13 +199,12 @@ test('preset lead lines describe the payment without repeating the merchant acco
   const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
 
   assert.equal(byId['gbp-one-time'].subtitle, 'A one-time card payment in GBP.');
-  assert.equal(byId['eur-sca'].subtitle,
-    'A one-time card payment in EUR that needs a bank check (Strong Customer Authentication).');
+  assert.equal(byId['eur-sca'].subtitle, 'Strong Customer Authentication (3D Secure 2)');
   assert.equal(byId['gbp-paypal'].subtitle, 'The customer approves the payment in PayPal.');
   assert.equal(byId['gbp-recurring'].subtitle,
     'You run the schedule: save the card, then bill each cycle.');
   assert.equal(byId['gbp-subscription'].subtitle, 'Braintree runs the schedule · Plan UK monthly');
-  assert.equal(byId['gbp-authorize-capture'].subtitle, 'Holds the funds until you capture them.');
+  assert.equal(byId['gbp-authorize-capture'].subtitle, 'Holds the funds until you capture them in Activity.');
   assert.equal(byId['jpy-no-route'].subtitle,
     'No merchant account takes this currency, so nothing is sent to Braintree.');
 
@@ -303,4 +303,46 @@ test('unsupported fallback skips every currency already present in discovery', (
 
   const scenarios = buildDemoScenarios(catalog);
   assert.equal(scenarios.some((scenario) => scenario.unsupported), false);
+});
+
+test('preset titles name what each one proves, and the unsupported currency matches its option label', () => {
+  const catalog = [
+    { ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true), paymentMethods: ['card', 'paypal'] },
+    account('eur-sca', 'EUR', ['one_time'], 'EU Store', false, 'required'),
+  ];
+  const byId = Object.fromEntries(buildDemoScenarios(catalog).map((scenario) => [scenario.id, scenario]));
+
+  assert.equal(byId['eur-sca'].title, 'EUR purchase with a bank check');
+  assert.equal(byId['gbp-processor-declined'].title, 'GBP bank decline');
+  assert.equal(byId['gbp-gateway-rejected'].title, 'GBP Braintree rejection');
+  assert.equal(byId['gbp-authorize-capture'].title, 'GBP authorise now, capture later');
+  assert.equal(byId['jpy-no-route'].title, 'JPY no merchant account');
+});
+
+test('fraud presets are the optional group: last in the list, and marked as needing Fraud Protection Advanced', () => {
+  const catalog = [
+    account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
+  ];
+  const scenarios = buildDemoScenarios(catalog);
+  const fraud = scenarios.filter((scenario) => scenario.fraudScenario);
+
+  assert.deepEqual(fraud.map((scenario) => scenario.id), ['gbp-fraud-review', 'gbp-fraud-rejected']);
+  assert.deepEqual(scenarios.slice(-2).map((scenario) => scenario.id), ['gbp-fraud-review', 'gbp-fraud-rejected']);
+  for (const scenario of fraud) {
+    assert.equal(scenario.optional, true, scenario.id);
+    assert.match(scenario.subtitle, /^Optional. Needs Fraud Protection Advanced in the Sandbox./);
+  }
+  assert.equal(scenarios.filter((scenario) => scenario.optional).length, 2, 'no other preset is optional');
+});
+
+test('every preset id is unique, so each one can be opened by its own ?preset= id', () => {
+  const catalog = [
+    { ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true), paymentMethods: ['card', 'paypal'] },
+    account('eur-sca', 'EUR', ['one_time'], 'EU Store', false, 'required'),
+    account('usd-store', 'USD', ['one_time'], 'US Store'),
+  ];
+  const plans = [{ id: 'gbp-monthly', name: 'UK monthly', currency: 'GBP', price: '10.00', billingFrequency: 1 }];
+  const ids = buildDemoScenarios(catalog, { plans }).map((scenario) => scenario.id);
+
+  assert.equal(new Set(ids).size, ids.length);
 });

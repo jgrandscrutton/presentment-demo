@@ -12,6 +12,13 @@
   const actionsInProgress = new Set();
   const liveStatusCache = new Map();
   const LIVE_STATUS_TTL_MS = 30000;
+  // Sale preset titles, rendered by the server with the list (never hard-coded).
+  let saleTitles = {};
+  try {
+    saleTitles = JSON.parse(list.dataset.saleTitles || '{}') || {};
+  } catch {
+    saleTitles = {};
+  }
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -82,14 +89,15 @@
     lost: 'Lost',
     accepted: 'Accepted',
   });
-  // Glyph plus label carries the meaning; colour only reinforces it.
+  // Glyph plus label carries the meaning; colour only reinforces it. Red is for
+  // a lost case only: an accepted dispute is closed by choice, not by failure.
   const STATUS_TONES = Object.freeze({
     open: { className: 'status--warning', glyph: '!' },
     disputed: { className: 'status--warning', glyph: '!' },
     under_review: { className: 'status--warning', glyph: '!' },
     won: { className: 'status--passed', glyph: '✓' },
     lost: { className: 'status--failed', glyph: '✕' },
-    accepted: { className: 'status--failed', glyph: '✕' },
+    accepted: { className: '', glyph: '–' },
   });
   const DEFAULT_TONE = Object.freeze({ className: '', glyph: '?' });
   const ACTION_NAMES = Object.freeze({
@@ -241,16 +249,38 @@
     if (!active || active === document.body || active === control) control.focus();
   }
 
+  // Braintree's allowance, narrowed by what this card has done. Finalising needs
+  // evidence first, and this page only knows about evidence it added itself.
+  function actionAllowed(state, action) {
+    if (state.allowed[action] !== true) return false;
+    if (action === 'evidence') return !state.finalised;
+    if (action === 'finalize') return state.evidenceAdded === true && !state.finalised;
+    return true;
+  }
+
   // Background refreshes never disable a control the presenter is using. If a
   // control has to become unavailable while it is focused, it stays enabled and
   // the server still refuses the action. Only an action in progress disables it.
   function syncControls(card) {
     const state = stateOf(card);
     for (const control of card.querySelectorAll('[data-dispute-action]')) {
-      const enabled = !state.busy && state.allowed[control.dataset.disputeAction] === true;
+      const enabled = !state.busy && actionAllowed(state, control.dataset.disputeAction);
       if (!enabled && !state.busy && control === document.activeElement) continue;
       control.disabled = !enabled;
     }
+  }
+
+  // The evidence form is shown only where Braintree allows evidence and the card
+  // is not finalised. Hiding keeps any draft; focus moves off a hidden control.
+  function syncEvidence(card) {
+    const evidence = card.querySelector('[data-dispute-evidence]');
+    if (!evidence) return;
+    const state = stateOf(card);
+    const visible = state.allowed.evidence === true && !state.finalised;
+    if (!visible && evidence.contains(document.activeElement)) {
+      card.querySelector('[data-action-status]')?.focus();
+    }
+    evidence.hidden = !visible;
   }
 
   function setCardBusy(card, busy) {
@@ -270,17 +300,21 @@
     for (const action of ['accept', 'evidence', 'finalize']) {
       allowed[action] = actions[action]?.allowed === true;
     }
-    stateOf(card).allowed = allowed;
+    const state = stateOf(card);
+    state.allowed = allowed;
+    // Evidence this app added in an earlier page session still counts after a reload.
+    if (actions.evidenceSubmitted === true) state.evidenceAdded = true;
     syncControls(card);
+    syncEvidence(card);
 
     const available = Object.values(allowed).some(Boolean);
-    showLiveStatus(
-      card,
-      available
+    let message = `Read-only: this dispute is ${plainStatus(status).toLowerCase()}.`;
+    if (available) {
+      message = state.evidenceAdded || state.finalised
         ? 'Actions are available for this open dispute.'
-        : `Read-only: this dispute is ${plainStatus(status).toLowerCase()}.`,
-      available ? 'success' : ''
-    );
+        : 'Actions are available. Finalise unlocks after you add text evidence.';
+    }
+    showLiveStatus(card, message, available ? 'success' : '');
   }
 
   async function refreshCardStatus(card, { force = false } = {}) {
@@ -360,10 +394,17 @@
           refreshAfter = true;
         }
       } else {
+        const state = stateOf(card);
         if (action === 'evidence') {
+          // The form closes and clears once the text is in. Finalise unlocks.
           const input = card.querySelector('[data-evidence-input]');
           if (input) input.value = '';
+          const evidence = card.querySelector('[data-dispute-evidence]');
+          if (evidence) evidence.open = false;
+          state.evidenceAdded = true;
         }
+        if (action === 'finalize') state.finalised = true;
+        syncEvidence(card);
         const warning = payload.audit?.persisted === false
           ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
           : '';
@@ -395,6 +436,13 @@
     if (focusWasLost(card)) card.querySelector('[data-action-status]')?.focus();
   }
 
+  // A short reference tells two sales with the same preset and minute apart.
+  // The full transaction ID stays in the Technical view.
+  function shortSaleReference(transactionId) {
+    const text = String(transactionId ?? '').trim();
+    return text.length >= 4 ? text.slice(-4).toUpperCase() : null;
+  }
+
   function buildCard(dispute) {
     const card = node('article', 'dispute-card');
     const isSample = dispute.sample === true;
@@ -414,7 +462,13 @@
     const summary = node('div', 'dispute-summary');
     const info = node('div');
     const reason = dispute.disputeReason || dispute.webhookKind;
-    const saleLine = dispute.linked ? 'Linked to a sale made in this demo' : 'Not linked to a sale';
+    // Name the sale by its preset (for example "GBP chargeback dispute"), so two
+    // cases at the same minute can still be told apart.
+    const saleTitle = dispute.saleScenarioId && Object.hasOwn(saleTitles, dispute.saleScenarioId)
+      ? saleTitles[dispute.saleScenarioId]
+      : 'Sale made in this demo';
+    let saleLine = dispute.linked ? saleTitle : 'Not linked to a sale';
+    if (isSample) saleLine = 'Sample, not a real sale';
     const title = node('h3', '', reason ? plainText(reason) : 'Dispute');
     title.id = titleId;
     title.dataset.disputeTitle = '';
@@ -422,10 +476,13 @@
     titleRow.append(title);
     // One small tag marks a sample; the sentence in the card status says the rest.
     if (isSample) titleRow.append(node('span', 'dispute-sample-tag', 'Sample'));
-    info.append(
-      titleRow,
-      node('p', 'dispute-meta', `${readableDate(dispute.receivedAt)} · ${saleLine}`)
-    );
+    const saleRef = dispute.linked && !isSample ? shortSaleReference(dispute.transactionId) : null;
+    const metaText = [readableDate(dispute.receivedAt), saleLine, saleRef ? `Sale ref ${saleRef}` : null]
+      .filter(Boolean)
+      .join(' · ');
+    const meta = node('p', 'dispute-meta', metaText);
+    meta.dataset.disputeMeta = '';
+    info.append(titleRow, meta);
     const figures = node('div', 'dispute-figures');
     figures.append(
       node('p', 'numeric dispute-amount', readableAmount(dispute.amount, dispute.currency)),
@@ -450,8 +507,10 @@
     status.setAttribute('tabindex', '-1');
     actions.append(status);
 
+    // Only a linked real sale can be opened in Activity, and only once its id is known.
+    const saleEventId = dispute.linked && !isSample ? dispute.saleEventId : null;
+    const buttons = node('div', 'action-buttons');
     if (canAct) {
-      const buttons = node('div', 'action-buttons');
       const accept = node('button', 'secondary-button', 'Accept dispute');
       accept.type = 'button';
       accept.dataset.disputeAction = 'accept';
@@ -467,6 +526,9 @@
       buttons.append(accept, finalize);
 
       const evidence = node('details', 'dispute-evidence');
+      // Shown by syncEvidence only where Braintree allows evidence.
+      evidence.dataset.disputeEvidence = '';
+      evidence.hidden = true;
       const evidenceToggle = node('summary', '', 'Add text evidence');
       evidenceToggle.dataset.focusKey = 'evidence-toggle';
       const evidenceId = `evidence-${cardKey}`;
@@ -492,9 +554,16 @@
       evidenceForm.append(evidenceLabel, textarea, note, submitEvidence);
       evidence.append(evidenceToggle, evidenceForm);
 
-      actions.insertBefore(buttons, status);
       actions.append(evidence);
     }
+
+    if (saleEventId) {
+      const saleLink = node('a', 'secondary-link', 'Open this payment in Activity');
+      saleLink.dataset.disputeSaleLink = '';
+      saleLink.href = `/demo/log#event-${encodeURIComponent(saleEventId)}`;
+      buttons.append(saleLink);
+    }
+    if (buttons.children.length > 0) actions.insertBefore(buttons, status);
 
     const technical = node('dl', 'dispute-technical');
     technical.setAttribute('data-audience', 'technical');
@@ -510,6 +579,7 @@
 
     card.append(summary, actions, technical);
     syncControls(card);
+    syncEvidence(card);
     return card;
   }
 
@@ -519,6 +589,10 @@
   // or drops what the presenter is using.
   const cardsByEventId = new Map();
   let lastPollingText = null;
+
+  function countLabel(count, noun) {
+    return `${count} ${noun}${count === 1 ? '' : 's'}`;
+  }
 
   function setPollingStatus(message) {
     if (message === lastPollingText) return;
@@ -537,8 +611,11 @@
       locked: previous.locked,
       notice: previous.notice,
       allowed: { ...previous.allowed },
+      evidenceAdded: previous.evidenceAdded === true,
+      finalised: previous.finalised === true,
     });
     syncControls(nextCard);
+    syncEvidence(nextCard);
     if (previous.notice) setCardStatus(nextCard, previous.notice.message, previous.notice.state);
 
     const draftEvidence = previousCard.querySelector('[data-evidence-input]');
@@ -546,8 +623,8 @@
     if (draftEvidence && nextInput && draftEvidence.value) {
       nextInput.value = draftEvidence.value;
     }
-    const previousEvidence = previousCard.querySelector('details');
-    const nextEvidence = nextCard.querySelector('details');
+    const previousEvidence = previousCard.querySelector('[data-dispute-evidence]');
+    const nextEvidence = nextCard.querySelector('[data-dispute-evidence]');
     if (previousEvidence?.open && nextEvidence) nextEvidence.open = true;
   }
 
@@ -627,7 +704,7 @@
       }
 
       if (actionsInProgress.size > 0) {
-        setPollingStatus('A webhook check completed; updates wait until the dispute action finishes.');
+        setPollingStatus('Braintree update received. The list refreshes shortly.');
         return;
       }
 
@@ -637,7 +714,12 @@
         if (!visibleEventIds.has(eventId)) liveStatusCache.delete(eventId);
       }
       syncDisputeCards(payload.disputes);
-      setPollingStatus(`${payload.disputes.length} dispute${payload.disputes.length === 1 ? '' : 's'}`);
+      // Samples are counted apart, so a sample never reads as a real case.
+      const samples = payload.disputes.filter((dispute) => dispute.sample === true).length;
+      const cases = payload.disputes.length - samples;
+      const parts = [countLabel(cases, 'dispute')];
+      if (samples > 0) parts.push(countLabel(samples, 'sample'));
+      setPollingStatus(parts.join(' · '));
       if (checkedTime) {
         checkedTime.textContent = `Last checked ${new Date().toLocaleTimeString('en-GB')}`;
       }
@@ -653,7 +735,10 @@
       return 'There are no recent sales from this demo to check yet. Make a payment first.';
     }
     const sales = `${payload.checkedTransactions} recent sale${payload.checkedTransactions === 1 ? '' : 's'}`;
-    const found = `Found ${payload.found} dispute${payload.found === 1 ? '' : 's'}, ${payload.recorded} new.`;
+    // New cases and status changes on known cases are reported separately.
+    const found = payload.found === 0
+      ? 'No disputes found.'
+      : `Found ${countLabel(payload.found, 'dispute')}: ${payload.newDisputes ?? 0} new, ${payload.statusUpdates ?? 0} with a status update.`;
     const failed = payload.failedSearches > 0
       ? ` ${payload.failedSearches} check${payload.failedSearches === 1 ? '' : 's'} could not be completed.`
       : '';

@@ -423,3 +423,54 @@ test('disputeSearchEvent keeps a sale-level link and never stores the raw search
   assert.deepEqual(event.request, { source: 'disputes_api', transactionIdFilter: true });
   assert.equal(appendDisputeSearchResult(fakeStore([]), { dispute: { id: '' }, root: rootEvent(1), gatewayMerchantId: GATEWAY }), null);
 });
+
+test('a check reports new disputes apart from status updates on disputes already in the inbox', async () => {
+  const catalog = fakeCatalog();
+  const store = fakeStore([rootEvent(1), rootEvent(2)]);
+  const deps = (client) => ({ gateway: () => client, catalog: () => catalog, store, logger: { error() {} } });
+
+  const first = await runDisputeCheck(deps(fakeClient({ disputes: { 'txn-1': [disputeFor('txn-1')] } })));
+  assert.equal(first.newDisputes, 1);
+  assert.equal(first.statusUpdates, 0);
+
+  // The first dispute moves to won, and a second dispute appears on another sale.
+  const second = await runDisputeCheck(deps(fakeClient({
+    disputes: {
+      'txn-1': [disputeFor('txn-1', { status: 'won' })],
+      'txn-2': [disputeFor('txn-2')],
+    },
+  })));
+  assert.equal(second.found, 2);
+  assert.equal(second.recorded, 2);
+  assert.equal(second.newDisputes, 1, 'the new case is counted as new');
+  assert.equal(second.statusUpdates, 1, 'the changed case is counted as a status update');
+});
+
+test('a sample dispute is shown in the home currency, not the SDK fixture currency', async () => {
+  const catalog = fakeCatalog({
+    accounts: [
+      {
+        merchantAccountId: 'gbp-sales',
+        currency: 'GBP',
+        status: 'active',
+        label: 'UK Store',
+        paymentTypes: ['one_time'],
+        assignmentState: 'assigned',
+        routingReasons: { one_time: 'Matched by test policy' },
+        isDefault: true,
+        threeDSecurePolicy: 'optional',
+      },
+    ],
+  });
+  const store = fakeStore([]);
+  await runSampleWebhook({
+    gateway: () => fakeClient(),
+    catalog: () => catalog,
+    store,
+    kind: 'dispute_opened',
+    randomHex: () => 'home0001',
+  });
+  const stored = store.records.find((event) => event.type === 'webhook');
+  assert.equal(stored.currency, 'GBP');
+  assert.equal(disputeActivityRows(store.list(), GATEWAY)[0].currency, 'GBP');
+});
