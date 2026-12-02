@@ -14,8 +14,8 @@ Complete these in the Braintree Sandbox Control Panel before the first session. 
 
 - [ ] **Merchant accounts.** Have an active account for each currency you will show, with one default account. Account IDs differ in every Sandbox. Check them on **Readiness check**. Routing rules only choose which active account takes each currency and payment type. They cannot create accounts.
 - [ ] **Bank check cards.** Step 3 needs a route that requires a bank check. Check that the bank check test cards work and that the Sandbox challenge page loads. If no route requires a bank check, step 3 shows a note and no button.
-- [ ] **PayPal.** Have a PayPal Sandbox buyer account ready and signed in on the presenting computer's browser. The Sandbox can show extra funding buttons, and the Pay Later label can appear in another language. Both come from PayPal, so check them in rehearsal.
-- [ ] **Pay Later.** The storefront shows Pay Later messages on the product and checkout pages. Eligibility depends on the buyer's country and is not documented for the Sandbox. Check it in rehearsal.
+- [ ] **PayPal.** Have a PayPal Sandbox buyer account ready and signed in on the presenting computer's browser. The console shows only the PayPal and Pay Later buttons. The Pay Later label can still appear in another language, and that label comes from PayPal. Check it in rehearsal.
+- [ ] **Pay Later.** Every storefront page can show a slim Pay Later message from PayPal, under the menu bar. The home page has its own banner instead. The Pay Later button sits beside PayPal on the device, basket and checkout pages, only when PayPal says it is eligible for the buyer. PayPal's eligibility for Sandbox buyers is not documented, so check it in rehearsal.
 - [ ] **Subscription plans (optional).** The **Braintree Subscription** preset appears only if a plan exists in a currency with a recurring route. Check **Subscription plan coverage** on **Readiness check**.
 - [ ] **Fraud Protection Advanced (optional).** Turn on **Premium Fraud Management Tools** (gear icon, then **Fraud Management**). Enable one premium tool at a time. Only the two fraud presets need it. If you do not enable it, skip those two presets.
 - [ ] **Dispute test early.** Disputes can take time to appear. Run the chargeback dispute preset early in the session.
@@ -35,12 +35,13 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 
 [ ] npm start runs; the console prints "Start here (demo hub): .../demo"
 [ ] Readiness check: Merchant accounts, Routing set-up, Payment methods, Subscription plans and Notifications are as you expect
-[ ] Storefront: device page loads; PayPal and Pay Later messages appear
+[ ] Storefront: device page loads; the Pay Later message appears under the menu bar (PayPal decides whether it shows)
 [ ] Storefront: device -> Add to basket -> Basket -> Checkout -> payment step (stop before Place order)
 [ ] Run a payment: first preset loads; Check where it goes shows Goes to and a reason
 [ ] One approved card payment completes; the proof shows "Confirmed: Braintree processed this as planned"
 [ ] Bank check preset: "No challenge" with the card for that result completes; "Challenge" shows the Sandbox page (or note the result)
 [ ] PayPal payment completes with a Sandbox buyer (fresh approval)
+[ ] PayPal outcomes: Declined by PayPal and Rejected by Braintree each checked once in this Sandbox (see sandbox test data)
 [ ] Recurring preset: first payment saves the card; Run next billing cycle works
 [ ] Decline and rejection presets stop with a plain message and nothing approved
 [ ] No merchant account preset: run button disabled, and the notice says nothing is sent to Braintree
@@ -66,15 +67,15 @@ Each step below lists **Ends on**, the screen or link where the step finishes. I
 
 ### 1. Shopper checkout in the storefront (about 3 minutes)
 
-**Ends on:** checkout payment in the storefront, before Place order. This step leaves the console.
+**Ends on:** the storefront checkout, before Place order. This step leaves the console.
 
 **Open:** Start here, then **Open a device in the storefront**. That opens the iPhone device page (`/devices/iphone-16-pro`). It is the primary button on the hub.
 
 **Click:** **Add to basket**, then the basket icon at the top right (it has no visible text, so say "the basket"), **Checkout**, **Continue as guest**, enter a shipping address, **Continue to payment**.
 
-**Say:** "Shoppers pay on the store's own checkout. Card fields, PayPal and Pay Later messages appear on the product and checkout pages. Wallets appear where the device and browser allow."
+**Say:** "Shoppers pay on the store's own checkout, by card or PayPal. Every page can show a Pay Later message from PayPal, and the device, basket and checkout pages offer a Pay Later button beside PayPal. Wallets appear where the device and browser allow."
 
-**Notice:** the card fields are Braintree's secure fields. The text under them reads "Your card details are encrypted and securely processed by Braintree." Apple Pay appears in Safari on Apple devices, on a secure (HTTPS) address. On `localhost` the wallet area shows a note instead of an Apple Pay button. Google Pay appears in supported browsers when it is enabled for this store.
+**Notice:** on a 1280 x 720 screen the PayPal and Pay Later buttons sit just below the fold, so scroll to them. The card fields are Braintree's secure fields. The text under them reads "Your card details are encrypted and securely processed by Braintree." Apple Pay appears in Safari on Apple devices, on a secure (HTTPS) address. On `localhost` the wallet area shows a note instead of an Apple Pay button. Google Pay appears in supported browsers when it is enabled for this store. The Pay Later message and button are PayPal's own, and the demo writes no Pay Later copy. If the button's label is in another language, say that PayPal sets it.
 
 **Do not:** place a real order. Storefront card sales use the store's own Sandbox account. They are not routed by the console's rules, and they do not appear in Activity or Disputes.
 
@@ -82,7 +83,7 @@ Each step below lists **Ends on**, the screen or link where the step finishes. I
 
 ### 2. Routing across merchant accounts (about 3 minutes)
 
-**Ends on:** Activity, **Open this payment in Activity**.
+**Ends on:** Activity, on the payment's row.
 
 **Open:** **Run a payment** in the top menu (on screens narrower than 1116 px, under **Menu**). In the presenter bar this is **Merchant console**, which opens Run a payment.
 
@@ -98,9 +99,9 @@ Each step below lists **Ends on**, the screen or link where the step finishes. I
 
 ### 3. Bank check on routes that require it (about 3 minutes)
 
-**Ends on:** Activity, **Open this payment in Activity**, when the bank check passes. If the hub shows no button for this step, this Sandbox has no bank check route. Say so and skip to step 4.
+**Ends on:** Activity, on the payment's row, when the bank check passes. If the hub shows no button for this step, this Sandbox has no bank check route. Say so and skip to step 4.
 
-**Open:** **Run a payment with a bank check** on the hub, or the preset named "<currency> purchase with a bank check". Its subtitle reads "Strong Customer Authentication (3D Secure 2)".
+**Open:** **Run a payment with a bank check** on the hub, or the preset named "<currency> purchase with a bank check". Its subtitle reads "Strong Customer Authentication (3D Secure 2)". In this Sandbox the hub's step 3 uses the euro route, because EUR is the currency whose route requires a bank check. Say the payment is in euros.
 
 **Click:** select **Check where it goes**. In the **3D Secure 2 bank check** panel, the badge reads **Required for this payment**. Under **Bank check result to test**, choose **No challenge**, **Challenge** or **Fails**. Then type the card for that result:
 
@@ -109,6 +110,8 @@ Each step below lists **Ends on**, the screen or link where the step finishes. I
 - **Fails:** `4000 0000 0000 2925` (fails without a challenge) or `4000 0000 0000 2370` (fails after a challenge)
 
 Then select **Check card and pay**. If a Sandbox page asks for a code, enter `1234`.
+
+**Fails and 2925 are different.** Choosing **Fails** always stops in the console, and nothing is sent to Braintree. Typing `4000 0000 0000 2925` with **No challenge** on an optional route (the GBP one-time preset) does reach Braintree, which rejected it in the Sandbox run. The console then shows **Different from the plan**. Mark this result **check in rehearsal**.
 
 **Say:** "Each route sets whether a bank check is required or optional. Here it is required, so the payment waits for the bank's answer. The proof shows what Braintree returned."
 
@@ -120,21 +123,23 @@ Then select **Check card and pay**. If a Sandbox page asks for a code, enter `12
 
 **Do not:** say liability has moved unless the proof says so. Do not say the bank will approve a payment or grant an exemption.
 
-### 4. PayPal in the same console (about 3 minutes)
+### 4. PayPal and Pay Later in the same console (about 3 minutes)
 
-**Ends on:** Activity, **Open this payment in Activity**.
+**Ends on:** Activity, on the payment's row.
 
 **Open:** **Run a PayPal payment** on the hub, or the preset named "<currency> PayPal purchase" on Run a payment. If the hub shows a note instead, there is no PayPal route in this Sandbox. Show the Pay Later message on the storefront device page from step 1 instead.
 
-**Click:** under **How the customer pays**, select **PayPal**. Then approve the payment in the PayPal Sandbox window with a Sandbox buyer account.
+**Click:** under **How the customer pays**, select **PayPal**. On a 1280 x 720 screen the PayPal panel is below the fold, so scroll to it. The panel shows the PayPal button and, on a one-time payment, the Pay Later button beside it, with a Pay Later message under them. Approve the payment in the PayPal Sandbox window with a Sandbox buyer account.
 
-**Say:** "The buyer approves the payment in a PayPal Sandbox window. The result is routed like a card payment."
+**Say:** "The buyer approves the payment in a PayPal Sandbox window, with Pay Later beside PayPal. The result is routed like a card payment."
 
-**Notice:** the PayPal window is Sandbox PayPal, and Merchant & Co. does not see the buyer's sign-in details. Each payment needs a fresh approval.
+**Notice:** the PayPal window is Sandbox PayPal, and Merchant & Co. does not see the buyer's sign-in details. Each payment needs a fresh approval. The console asks PayPal for UK labels in the Sandbox only. The Pay Later message and button are PayPal's own. Saved PayPal (the recurring preset) does not offer Pay Later.
+
+**Check in rehearsal:** under **More options**, **Simulate the result** offers **Approved**, **Declined by PayPal** and **Rejected by Braintree**. Run the decline and the rejection once in your Sandbox before you present them. Braintree's documentation does not confirm either amount for PayPal in this Sandbox. A mocked-flow probe matched the rejection as documented, but that is not this browser flow, and nothing confirms the PayPal decline yet. If Braintree approves a payment you planned to fail, the proof reads **Different from the plan**. Say so, and do not claim the decline. See [PayPal outcomes and Pay Later](sandbox-test-data.md#paypal-outcomes-and-pay-later).
 
 **Braintree products:** PayPal Checkout, Pay Later messaging.
 
-**Do not:** reuse an earlier approval. If the console says "That PayPal approval belongs to an earlier check", check the payment again and approve in the new PayPal window. If the window closes, the console says "PayPal was closed before approval. No payment was sent."
+**Do not:** reuse an earlier approval. If the console says "That PayPal approval belongs to an earlier check", check the payment again and approve in the new PayPal window. If the window closes, the console says "PayPal was closed before approval. No payment was sent." Do not write Pay Later offers or terms of your own.
 
 ### 5. Recurring revenue (about 3 minutes)
 
@@ -146,7 +151,7 @@ Then select **Check card and pay**. If a Sandbox page asks for a code, enter `12
 
 **Optional, Braintree Subscription:** if the hub shows **Start a Braintree subscription**, or the preset "<currency> Braintree Subscription" is listed, show the difference: Braintree runs the schedule. Select **Check subscription status**. Select **Cancel subscription** only if you have rehearsed it, and confirm the prompt. These controls stay on the page for this session, so do them before you reload. After a cancel, the page offers **Run a payment**.
 
-**Optional, leaves the console:** the storefront's billing models at `/basic`, such as setup fee and recurring payments, or automatic top-ups. Use them only if asked.
+**Optional, leaves the console:** the storefront's billing models at `/basic`, such as setup fee and recurring payments, or automatic top-ups. Use them only if asked. The plan and billing pages show PayPal's general Pay Later message but no Pay Later button. PayPal says "Reference Transaction and Recurring Payment integrations aren't eligible for Pay Later products."
 
 **Say:** "The customer agrees once. The business then charges the saved card again on its own schedule, without the customer present."
 
@@ -160,7 +165,7 @@ The one-off charge from the saved card cannot be refunded or voided in **Activit
 
 ### 6. Payment operations (about 3 minutes)
 
-**Ends on:** Activity, **Capture this payment in Activity**.
+**Ends on:** Activity, ready to capture.
 
 **Open:** **Authorise now, capture later** on the hub, or the preset named "<currency> authorise now, capture later". Its subtitle reads "Holds the funds until you capture them in Activity."
 
@@ -180,7 +185,7 @@ Then select **Open reports** and go to **Reports**. Under **Show payments from**
 
 ### 7. Chargeback disputes (about 3 minutes)
 
-**Ends on:** Disputes, **Open disputes**.
+**Ends on:** Disputes.
 
 **Open:** **Run a chargeback dispute** on the hub, or the preset named "<currency> chargeback dispute" (subtitle: "Settled sale, then an open Sandbox dispute"). If the hub says "No dispute test route in this Sandbox.", skip this step.
 
@@ -198,7 +203,7 @@ Then select **Open reports** and go to **Reports**. Under **Show payments from**
 
 ### 8. Safe failure handling (about 2 minutes)
 
-**Ends on:** the result on Run a payment, with **Run the approved purchase**.
+**Ends on:** the result in Run a payment, with **Run the approved purchase** as the next step.
 
 **Open:** **Try a declined payment** on the hub, which opens the "<currency> bank decline" preset. The runner also has "<currency> Braintree rejection" and "<currency> no merchant account".
 
@@ -241,6 +246,7 @@ The switch in the header has two buttons, **Business** and **Technical** (its gr
 | "The secure card fields could not load. Refresh the page and try again." | Refresh the page. If it fails again, check the connection and the Sandbox credentials, then try once more before you move on |
 | "PayPal is not available in this browser." or "The PayPal Sandbox button could not start." | Allow pop-ups for this site, or use Chrome. Refresh and try again. If it still fails, skip PayPal and say so |
 | "PayPal was closed before approval. No payment was sent." | Select PayPal again. Closing the window is safe |
+| "Different from the plan" on a PayPal decline or rejection | Braintree approved a payment you planned to fail. Say so, do not retry, and check the transaction in the Sandbox Control Panel first |
 | "The bank check was cancelled or did not finish. No payment was sent." | Try again with the same card |
 | "The bank check passed, but you selected Fails. ..." | The console stops and no payment is sent. Use the failure test card for the result you chose, then try again |
 | "Do not retry until you have checked the Braintree Sandbox Control Panel, then check the payment again." | Do not retry. Open the transaction in the Control Panel, then check the payment again |
@@ -262,6 +268,7 @@ The switch in the header has two buttons, **Business** and **Technical** (its gr
 - **Webhooks.** Do not claim reachability from configuration or from a past notification.
 - **Fraud decisions.** Fraud results come from Braintree's Sandbox test cards, and the premium tools must be enabled. Do not present them as live fraud decisions.
 - **Apple Pay.** Do not show a payment on a device you have not tested.
+- **Pay Later.** The message and button come from PayPal. Do not write Pay Later terms, offers or eligibility, and do not promise Pay Later for a particular buyer or amount. Pay Later is not offered on saved PayPal.
 - **Results and figures.** Do not quote conversion uplift, fee rates or interchange savings. The demo does not measure them.
 
 ## Resetting between presentations

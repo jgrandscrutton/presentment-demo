@@ -300,3 +300,29 @@ test('the route decision exposes the raw routing text as a technical field and p
   assert.equal(payload.technicalReason, 'Matched by merchant policy');
   assert.equal(payload.trace[0].merchantAccountId, 'account-gbp');
 });
+
+test('a Braintree result that differs from the plan names the outcome with the runner labels', () => {
+  const { unexpectedOutcomeMessage } = require('../lib/payments/one-time-observation');
+  assert.equal(
+    unexpectedOutcomeMessage({ actual: 'gateway_rejected', expected: 'approved', paymentMethod: 'card', paymentApproved: false }),
+    'Braintree rejected this payment (Rejected by Braintree), but the plan was Approved.'
+  );
+  assert.equal(
+    unexpectedOutcomeMessage({ actual: 'processor_declined', expected: 'approved', paymentMethod: 'paypal', paymentApproved: false }),
+    'Braintree declined this payment (Declined by PayPal), but the plan was Approved.'
+  );
+  assert.equal(
+    unexpectedOutcomeMessage({ actual: 'processor_declined', expected: 'approved', paymentMethod: 'card', paymentApproved: false }),
+    'Braintree declined this payment (Declined by the bank), but the plan was Approved.'
+  );
+  assert.equal(
+    unexpectedOutcomeMessage({ actual: 'approved', expected: 'gateway_rejected', paymentMethod: 'paypal', paymentApproved: true }),
+    'Braintree approved this payment, but the plan was Rejected by Braintree. Do not retry this transaction.'
+  );
+  for (const message of [
+    unexpectedOutcomeMessage({ actual: 'gateway_rejected', expected: 'processor_declined', paymentMethod: 'paypal', paymentApproved: false }),
+    unexpectedOutcomeMessage({ actual: 'failed', expected: 'approved', paymentMethod: 'card', paymentApproved: false }),
+  ]) {
+    assert.doesNotMatch(message, /gateway|processor|_|\bfailed\b/);
+  }
+});

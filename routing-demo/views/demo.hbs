@@ -69,7 +69,7 @@
           <h3 id="checkout-title">Payment details</h3>
           <p class="panel-intro"><span id="preset-summary">{{#if initialSubtitle}}{{initialSubtitle}}{{else}}Routing picks the merchant account automatically.{{/if}}</span> <span id="preset-chip" class="preset-chip"{{#unless initialChip}} hidden{{/unless}}>{{initialChip}}</span></p>
 
-          <form id="demo-payment-form" novalidate data-home-href="{{homePresetHref}}">
+          <form id="demo-payment-form" novalidate data-home-href="{{homePresetHref}}" data-buyer-country="{{buyerCountry}}">
             <input type="hidden" id="scenario-id" value="{{initialScenarioId}}">
             <fieldset class="payment-type-chooser">
               <legend>Payment type</legend>
@@ -264,13 +264,16 @@
                 Type this card for the result you chose: <code id="three-d-secure-card-number">4000 0000 0000 2701</code>, expiry <code>01/29</code>, any 3-digit security code. The card you type decides the bank check.
                 <button id="copy-three-d-secure-card" class="copy-card-button" type="button">Copy card number</button>
               </p>
-              <p id="three-d-secure-status" class="three-d-secure-status" role="status" aria-live="polite">Ready. The bank check runs when you pay.</p>
+              <p id="three-d-secure-status" class="three-d-secure-status" role="status" aria-live="polite">Bank check status appears here.</p>
+              <p id="three-d-secure-raw-status" class="three-d-secure-raw-status" data-audience="technical" hidden>Braintree status: <code id="three-d-secure-raw-status-code"></code></p>
             </section>
 
             <section id="paypal-fields" class="paypal-fields" aria-labelledby="paypal-fields-title" hidden>
               <h4 id="paypal-fields-title">Pay with PayPal Sandbox</h4>
               <p id="paypal-flow-copy" class="paypal-flow-copy">Approve the payment in the PayPal window. PayPal sign-in details never reach Merchant &amp; Co.</p>
               <div id="paypal-button" class="paypal-button" aria-live="polite"></div>
+              <div id="paypal-paylater-button" class="paypal-button paypal-paylater-button" hidden></div>
+              <div id="paypal-messages" class="paypal-messages" hidden></div>
               <p class="paypal-sandbox-hint">Use a PayPal Sandbox buyer account. Closing the PayPal window is safe, and you can try again.</p>
             </section>
 
@@ -371,6 +374,7 @@
             <div id="three-d-secure-result-rows" class="proof-result-rows" hidden>
               <div data-audience="technical"><dt>Applies to</dt><dd id="three-d-secure-scope-proof">This payment</dd></div>
               <div><dt>Bank check result</dt><dd id="three-d-secure-status-proof">Not performed</dd></div>
+              <div id="three-d-secure-raw-proof-row" data-audience="technical" hidden><dt>Braintree status</dt><dd id="three-d-secure-raw-proof">—</dd></div>
               <div id="vault-check-proof-row" hidden><dt>Card checked when saved</dt><dd id="vault-check-proof">—</dd></div>
               <div id="exemption-proof-row" hidden><dt>Low-value exemption</dt><dd id="exemption-proof">—</dd></div>
               <div data-audience="technical"><dt>Fraud chargeback liability could move to the bank</dt><dd id="liability-shift-possible-proof">—</dd></div>

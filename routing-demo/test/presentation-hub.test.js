@@ -305,6 +305,33 @@ test('the first step states the Apple Pay condition in plain Business copy, with
   assert.doesNotMatch(step.endsOn, /localhost/);
 });
 
+test('each step ends on a named screen and place, never on a button label', () => {
+  const expected = {
+    'shopper-checkout': 'the storefront checkout, before Place order',
+    'smart-routing': "Activity, on the payment's row",
+    'strong-customer-authentication': "Activity, on the payment's row",
+    'paypal-through-braintree': "Activity, on the payment's row",
+    'recurring-revenue': 'Run a payment, on the recurring actions',
+    'payment-operations': 'Activity, ready to capture',
+    'disputes-and-webhooks': 'Disputes',
+    'safe-failure-handling': 'the result in Run a payment',
+  };
+  for (const step of STORY_STEPS) {
+    assert.equal(step.endsOn, expected[step.id], step.id);
+    assert.doesNotMatch(step.endsOn, /Open this payment|Open disputes|Capture this payment|Run the approved purchase/, step.id);
+    assert.doesNotMatch(step.endsOn, /:/, `${step.id} has no colon`);
+  }
+});
+
+test('the PayPal step says Pay Later sits beside PayPal, and lists Pay Later messaging as a product', () => {
+  const step = STORY_STEPS.find((candidate) => candidate.id === 'paypal-through-braintree');
+  assert.equal(step.title, 'PayPal and Pay Later in the same console');
+  assert.match(step.value, /Pay Later beside PayPal/);
+  assert.match(step.value, /routed like a card payment/);
+  assert.deepEqual([...step.products], ['PayPal Checkout', 'Pay Later messaging']);
+  assert.doesNotMatch(step.value, /Pay Later (now|today|instantly|for free)|interest-free/i);
+});
+
 test('GET /demo renders the hub with two doors, the eight steps, the close line and the coverage map', async () => {
   const router = createDemoRouter({ getCatalogService: () => HEALTHY });
   const hub = await invoke(routeHandler(router, 'get', '/'), { query: {} });

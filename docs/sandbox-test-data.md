@@ -8,7 +8,7 @@ Labels below are as shown on screen. "Technical only" means the detail shows onl
 
 - **Bank check cards.** Check that the 3D Secure settings on the merchant accounts used by the console work. The cards `4000 0000 0000 2701` and `4000 0000 0000 2503` must succeed, and the Sandbox "Purchase Authentication" page must load.
 - **Fraud presets are optional.** They need Fraud Protection Advanced enabled in the Sandbox Control Panel. Enable it, or skip the two fraud presets. Without it, the console says that no review decision came back.
-- **PayPal.** Have a PayPal Sandbox buyer account ready for the approval window.
+- **PayPal.** Have a PayPal Sandbox buyer account ready for the approval window. In rehearsal, run the PayPal decline and rejection once each, and check the Pay Later label.
 - **Disputes.** Run the chargeback dispute preset early, so the dispute is in the inbox before you need it.
 - **Reports.** Other people's traffic on the same merchant accounts is included in the numbers. Settled sales appear in the batch for the next settlement date, not straight away.
 
@@ -34,7 +34,8 @@ Notes:
 - The fraud presets appear only on an optional bank check route. Without Fraud Protection Advanced in the Sandbox, a fraud preset can still be approved, and the console then says no fraud review decision was returned.
 - If you choose **Fails** but Braintree authenticates the card in the fields, the console stops with "The bank check passed, but you selected Fails. Use the failure test card shown above, then try again. No payment was sent."
 - Any 3-digit security code works with the standard, dispute and bank check cards.
-- **Bank check failures:** **Fails** uses `4000 0000 0000 2925`, a failure with no challenge. `4000 0000 0000 2370` is a failure after a challenge. Braintree's 3D Secure testing page lists both. Use expiry month 01 with the year three years after the current year (01/29 in 2026).
+- **Bank check failures:** `4000 0000 0000 2925` is a failure with no challenge, and `4000 0000 0000 2370` is a failure after a challenge. Braintree's 3D Secure testing page lists both. Use expiry month 01 with the year three years after the current year (01/29 in 2026).
+- **Fails and 2925 are different.** Choosing **Fails** always stops in the console, and nothing is sent to Braintree. Typing `4000 0000 0000 2925` with **No challenge** on an optional route (for example the GBP one-time preset) does reach Braintree, which rejected it in the Sandbox run. The console then shows **Different from the plan**. Check this result in rehearsal.
 
 ### Other card values
 
@@ -59,8 +60,8 @@ Sandbox trigger amounts make a payment fail in a fixed, predictable way. They ar
 
 | Outcome | Two-decimal currency (for example GBP, EUR) | Zero-decimal currency (for example JPY) | Option in **Simulate the result** |
 | --- | --- | --- | --- |
-| Declined by the bank | 2001.00 | 2001 | Declined by the bank |
-| Rejected by Braintree | 5001.00 | 5001 | Rejected by Braintree |
+| Declined by the bank (cards) or Declined by PayPal (PayPal) | 2001.00 | 2001 | Declined by the bank, or Declined by PayPal with PayPal selected |
+| Rejected by Braintree (cards and PayPal) | 5001.00 | 5001 | Rejected by Braintree |
 
 - Each trigger outcome has its own preset, for the home currency: the **bank decline** and **Braintree rejection** presets. Their subtitles say "fixed Sandbox trigger amount".
 - **Simulate the result** sets the outcome. A trigger outcome needs its exact trigger amount, and the console refuses any other amount.
@@ -87,6 +88,7 @@ The console reads the routes from the connected Sandbox at start-up, and again w
 | USD | One-time | US Store – One-time | Optional |
 | USD | Recurring | US Store – Subscriptions | Optional |
 
+- **Hub step 3 uses the euro route in this Sandbox.** EUR is the currency whose route requires a bank check here, so step 3 is a euro payment. Say so. **Routing rules** chooses which account takes each route. It does not change the bank check setting, which comes from the routing policy file (EUR defaults to required, other currencies to optional). Change it there before the session, not on stage.
 - **Required** means the panel says "Required for this payment" and "The payment only goes ahead if the bank confirms the customer." **Optional** lets you untick **Run the bank check** to pay without it.
 - An unsupported currency (the first of JPY, CHF, SEK, NOK, PLN and CZK that your Sandbox does not include) gets a "no merchant account" preset, for example "JPY no merchant account". Its subtitle says "No merchant account takes this currency, so nothing is sent to Braintree." It stops before Braintree is called. In the Sandbox used for the rehearsal, which has GBP, EUR and USD accounts, that is JPY.
 - The USD split (one account for one-time payments, another for subscriptions) is the merchant's routing policy, not a Braintree limit.
@@ -104,10 +106,37 @@ The option is not offered on a required route, because a granted exemption leave
 ## PayPal Sandbox buyer
 
 - Use a PayPal Sandbox buyer account in the PayPal window.
-- The PayPal window can show extra buttons (for example SEPA or card) and Pay Later labels in the buyer's language. These come from the PayPal Sandbox settings, not from this demo. If a presenter is asked, say so.
 - Each PayPal payment needs a fresh approval. Do not reuse an earlier approval. If you do, the console says "That PayPal approval belongs to an earlier check, so nothing was sent. Check the payment again."
 - Closing the PayPal window is safe. The console says "PayPal was closed before approval. No payment was sent."
 - 3D Secure does not apply to PayPal.
+
+## PayPal outcomes and Pay Later
+
+### PayPal outcomes
+
+1. Choose the PayPal preset ("<currency> PayPal purchase") on **Run a payment**.
+2. Under **More options**, open **Simulate the result**, and choose **Declined by PayPal** or **Rejected by Braintree**. The PayPal window opens with that outcome's fixed trigger amount.
+3. Approve in the PayPal window with a PayPal Sandbox buyer.
+4. Read the proof. If Braintree returns the planned result, the proof says so, and no payment was approved. If Braintree approves a payment you planned to decline or reject, the proof reads **Different from the plan** and says not to retry.
+
+| PayPal option | Trigger amount (two-decimal currencies) | What Braintree's testing page lists | Status |
+| --- | --- | --- | --- |
+| Declined by PayPal | 2001.00 | Processor decline, 2000.00 to 2999.99, with no payment-type qualifier | Check in rehearsal |
+| Rejected by Braintree | 5001.00 | Gateway rejection (Application Incomplete), 5001.00, with no payment-type qualifier | Check in rehearsal |
+
+- Braintree's only PayPal-specific decline, 5001.01, is for the mocked PayPal flow. This Sandbox is linked to a real PayPal Sandbox, not the mocked flow, so it does not apply here.
+- Whether 2001.00 and 5001.00 give these results for PayPal in this Sandbox is not confirmed. Check both in rehearsal before you present them.
+- Zero-decimal currencies use 2001 and 5001, as for cards. Check them in rehearsal too.
+- **Technical note (probe, mocked flow).** A probe with a mocked PayPal nonce on the GBP account gave 5001.00 as Braintree documents it. It gave 2001.00 as a processor decline with a duplicate-order response, not a response equal to the amount, so the PayPal decline is not yet proven. A 10.00 decline also returned an unexplained result. This is not the browser flow, and these codes are not for presenter copy.
+- Saved PayPal (recurring) is approved only. **Simulate the result** is disabled for it.
+
+### Pay Later
+
+- **Where it shows.** On the storefront, a PayPal Pay Later message can appear on every page, under the menu bar. The home page has its own banner instead. The Pay Later button appears beside PayPal on one-time payments only: the device page, the basket and checkout. Plan and billing pages show PayPal's general Pay Later message but never a Pay Later button. PayPal says "Reference Transaction and Recurring Payment integrations aren't eligible for Pay Later products." (in each country section of https://developer.paypal.com/docs/checkout/pay-later/us/, checked in December 2026). Check in rehearsal that the message shows on those pages.
+- **In the console.** On **Run a payment**, one-time PayPal shows the PayPal and Pay Later buttons, with a Pay Later message under them. No SEPA or card buttons appear.
+- **Buyer country.** In a Sandbox configuration, the console and the storefront send `buyer-country=GB` to PayPal's SDK, so the labels read in English. PayPal says not to send this parameter in production. Check the label on the presenting computer in rehearsal.
+- **Eligibility.** The Pay Later button appears only when PayPal says it is eligible for the buyer. Saved PayPal (recurring) does not offer Pay Later, because PayPal does not allow Pay Later on reference-transaction and recurring integrations.
+- **Copy.** The message and the button come from PayPal. The demo writes no Pay Later copy of its own.
 
 ## Dispute outcome
 
@@ -126,6 +155,7 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | 3D Secure 2 bank check panel: result choices and card to use | Run a payment, under the card fields |
 | Trigger amount note | Run a payment, under the amount (Technical only) |
 | PayPal buyer note | Run a payment, **Pay with PayPal Sandbox** |
+| PayPal and Pay Later buttons, Pay Later message | Run a payment, **Pay with PayPal Sandbox**; storefront device, basket and checkout pages (message on every page) |
 | Test cards (summary) | Run a payment, **Presenter notes** (also in the Presenter menu) |
 | Routes, payment methods and bank check policy | Run a payment, **Your merchant accounts**; and the Readiness check |
 | Dispute list and actions | Disputes (`/demo/disputes`) |

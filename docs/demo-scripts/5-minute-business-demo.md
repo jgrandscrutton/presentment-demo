@@ -41,13 +41,13 @@ When the proof shows **Confirmed: Braintree processed this as planned**, say:
 
 ## 1:30 to 2:30: Bank check on a route that requires it
 
-Select the preset named "<currency> purchase with a bank check" (the currency with a route that requires a bank check). Select **Check where it goes**.
+Select the preset named "<currency> purchase with a bank check" (the currency with a route that requires a bank check; in this Sandbox that is EUR). Select **Check where it goes**.
 
 Point to **Bank check policy**, which shows **Required**, and to the badge **Required for this payment**.
 
 Say:
 
-> In this market the bank check is required for this account. The rule sits on the account, so it applies to every payment routed there.
+> On this route the bank check is required. The rule sits on the account, so it applies to every payment routed there.
 
 Under **Bank check result to test**, leave **No challenge** selected. Type `4000 0000 0000 2701` in the card field, not the standard test card, because a standard card can trigger a challenge on this route. Run the payment with **Check card and pay**. If a Sandbox page asks for a code, enter `1234`.
 
@@ -81,6 +81,7 @@ Then say:
 
 - **Disputes** (step 7): select **Run a chargeback dispute** on the hub, then **Check for disputes now** on Disputes. Explain that accept and evidence actions appear only for a sale made in this console.
 - **Declines** (step 8): select "<currency> bank decline". Say that a decline stops cleanly with a plain reason, and that nothing is approved.
+- **PayPal and Pay Later** (step 4): select **Run a PayPal payment** on the hub. Point to the Pay Later button beside PayPal, and say the buyer approves in a PayPal Sandbox window. Scroll to the buttons first: at 1280 x 720 they sit below the fold.
 
 ## If something goes wrong
 

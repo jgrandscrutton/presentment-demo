@@ -424,6 +424,9 @@ test('activity extends the existing endpoint with a bounded newest-per-dispute p
     amount: '10.00',
     currency: 'USD',
     linked: true,
+    saleEventId: 'transaction-root',
+    // The seeded sale carries no scenario id, so the name stays unknown.
+    saleScenarioId: null,
     actionable: false,
     source: 'signed_webhook',
     sample: false,

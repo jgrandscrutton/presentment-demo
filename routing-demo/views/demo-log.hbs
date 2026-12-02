@@ -89,6 +89,11 @@
                 <dl class="log-facts">
                   <div><dt>3D Secure</dt><dd>{{threeDSecureLabel}}</dd></div>
                 </dl>
+                {{#if threeDSecureStatusRaw}}
+                <dl class="log-facts" data-audience="technical">
+                  <div><dt>3D Secure status</dt><dd><code>{{threeDSecureStatusRaw}}</code></dd></div>
+                </dl>
+                {{/if}}
                 {{/if}}
                 {{#if currency}}
                 <dl class="log-facts" data-audience="technical">

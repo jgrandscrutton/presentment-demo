@@ -268,6 +268,8 @@ test('disputes page uses the consolidated safe webhook projection without a para
     amount: '10.00',
     currency: 'USD',
     linked: true,
+    saleEventId: 'root-event',
+    saleScenarioId: 'sandbox-dispute-usd',
     actionable: true,
     source: 'signed_webhook',
     sample: false,

@@ -637,3 +637,66 @@ test('fraud presets are marked optional, and the authorise-capture preset says i
   assert.equal(byId['cad-authorize-capture'].subtitle, 'Holds the funds until you capture them in Activity.');
   assert.equal(model.scenarios.at(-1).optional, true, 'the optional group stays last');
 });
+
+test('the console sends the PayPal buyer country only on Sandbox', () => {
+  const { buildDemoViewModel } = require('../routes/demo');
+  const unavailableCatalog = {
+    getState() {
+      throw new Error('discovery is unavailable in this test');
+    },
+  };
+  const saved = process.env.BRAINTREE_ENVIRONMENT;
+  try {
+    // An unset environment passes the startup check but is not a Sandbox signal.
+    delete process.env.BRAINTREE_ENVIRONMENT;
+    assert.equal(buildDemoViewModel(unavailableCatalog).buyerCountry, '');
+    process.env.BRAINTREE_ENVIRONMENT = '';
+    assert.equal(buildDemoViewModel(unavailableCatalog).buyerCountry, '');
+    process.env.BRAINTREE_ENVIRONMENT = 'sandbox';
+    assert.equal(buildDemoViewModel(unavailableCatalog).buyerCountry, 'GB');
+    process.env.BRAINTREE_ENVIRONMENT = 'production';
+    assert.equal(buildDemoViewModel(unavailableCatalog).buyerCountry, '');
+  } finally {
+    if (saved === undefined) delete process.env.BRAINTREE_ENVIRONMENT;
+    else process.env.BRAINTREE_ENVIRONMENT = saved;
+  }
+});
+
+test('the runner starts with a neutral bank-check line, not a readiness claim', () => {
+  const view = fs.readFileSync(
+    path.join(__dirname, '..', 'views', 'demo.hbs'),
+    'utf8'
+  );
+  const statusLine = view.match(/id="three-d-secure-status"[^>]*>([^<]*)</);
+  assert.ok(statusLine, 'the bank-check status line exists');
+  assert.doesNotMatch(statusLine[1], /^Ready/);
+  // The script sets the real line once the bank check is known.
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'scripts', 'demo.js'),
+    'utf8'
+  );
+  assert.match(script, /setThreeDSecureStatus\(readyBankCheckMessage\(\), 'ready'\)/);
+});
+
+test('the runner exposes the Pay Later message and button containers beside PayPal', () => {
+  const view = fs.readFileSync(
+    path.join(__dirname, '..', 'views', 'demo.hbs'),
+    'utf8'
+  );
+  assert.match(view, /id="paypal-paylater-button"[^>]*hidden/);
+  assert.match(view, /id="paypal-messages"[^>]*hidden/);
+});
+
+test('the raw 3D Secure status is a Technical-only line beside the plain bank check copy', () => {
+  const view = fs.readFileSync(
+    path.join(__dirname, '..', 'views', 'demo.hbs'),
+    'utf8'
+  );
+  const plain = view.indexOf('id="three-d-secure-status"');
+  const raw = view.indexOf('id="three-d-secure-raw-status"');
+  assert.ok(plain > 0 && raw > plain, 'the raw line follows the plain copy');
+  const rawTag = view.slice(raw - 40, view.indexOf('</p>', raw));
+  assert.match(rawTag, /data-audience="technical"/);
+  assert.match(rawTag, /hidden/);
+  assert.match(view, /id="three-d-secure-raw-status-code"/);
+});

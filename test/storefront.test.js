@@ -5,6 +5,8 @@ const session = require('express-session');
 const { quote } = require('../services/storefront-quote');
 const devices = require('../data/devices');
 const paymentRouter = require('../routes/storefront-payment');
+const braintree = require('braintree');
+const { buyerCountryFor } = require('../config/braintree-environment');
 
 const device = devices[0];
 const sales = [];
@@ -211,4 +213,245 @@ test('legacy billing pages redirect to the functional demo and retired payment e
   const request = browser();
   assert.equal((await request('/subscription')).location, '/basic?type=subscription');
   assert.equal((await request('/api/create-subscription', { nonce: 'anything' })).status, 410);
+});
+
+// Pay Later placements: one site-wide strip per page, home keeps its own banner, and no page shows two generic messages.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const storefrontScript = fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'storefront-payment.js'), 'utf8');
+const STRIP_PAGES = ['/devices', `/devices/${device.id}`, '/plans', '/plans/basic', '/plans/variable', '/plans/autotopup', '/basic', '/billing', '/webhook-activity', '/nope-not-a-page'];
+
+test('every storefront page except home shows exactly one Pay Later strip, and home keeps only its banner', async () => {
+  const request = browser();
+  for (const path of ['/', ...STRIP_PAGES]) {
+    const page = await request(path);
+    const strips = page.text.match(/data-paylater-strip/g) || [];
+    if (path === '/') {
+      assert.equal(strips.length, 0, 'home has no strip');
+      assert.equal((page.text.match(/class="paylater-banner"/g) || []).length, 1, 'home keeps its banner');
+    } else {
+      assert.equal(strips.length, 1, `${path} has one strip`);
+      assert.match(page.text, /<div class="paylater-strip" data-paylater-strip hidden>/, `${path} starts hidden`);
+    }
+  }
+});
+
+test('basket and checkout pages carry one strip plus their amount messages, and the empty basket has the strip alone', async () => {
+  const request = browser();
+  const empty = await request('/cart');
+  assert.equal((empty.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.doesNotMatch(empty.text, /data-storefront-payment/);
+  await request('/cart/add', { deviceId: device.id, storageIndex: 0 });
+  const basket = await request('/cart');
+  assert.equal((basket.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.match(basket.text, /data-paylater-amount="\d+\.\d{2}"/);
+  await request('/checkout/account', { email: 'buyer@example.test' });
+  const account = await request('/checkout');
+  assert.equal((account.text.match(/data-paylater-strip/g) || []).length, 1);
+  await request('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
+  const payment = await request('/checkout/payment');
+  assert.equal((payment.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.match(payment.text, /data-paylater-amount=/);
+  assert.equal((await request('/checkout/shipping')).status, 200);
+});
+
+test('the scripts load on every page; card and wallet scripts only on payment pages', async () => {
+  const request = browser();
+  for (const path of ['/', '/devices', '/plans', '/billing', '/webhook-activity', '/nope-not-a-page']) {
+    const page = await request(path);
+    assert.match(page.text, /js\/client\.min\.js/, path);
+    assert.match(page.text, /js\/paypal-checkout\.min\.js/, path);
+    assert.match(page.text, /\/scripts\/storefront-payment\.js/, path);
+  }
+  assert.doesNotMatch((await request('/')).text, /hosted-fields\.min\.js/);
+  assert.doesNotMatch((await request('/billing')).text, /hosted-fields\.min\.js/);
+  assert.match((await request('/devices/' + device.id)).text, /hosted-fields\.min\.js/);
+});
+
+test('pages without a payment container render no PayPal buttons', async () => {
+  const request = browser();
+  for (const path of ['/', '/devices', '/plans', '/billing', '/webhook-activity']) {
+    assert.doesNotMatch((await request(path)).text, /data-paypal-buttons/, path);
+  }
+});
+
+test('the Vault flow never asks for the Pay Later funding source, and the one-time flow does', () => {
+  assert.match(storefrontScript, /const sources = recurring \? \[paypal\.FUNDING\.PAYPAL\] : \[paypal\.FUNDING\.PAYPAL, paypal\.FUNDING\.PAYLATER\];/);
+  const vault = storefrontScript.match(/const sdkOptions = recurring\s*\?\s*(\{[^}]*\})/);
+  assert.ok(vault, 'the Vault options are declared');
+  assert.match(vault[1], /vault: true/);
+  assert.doesNotMatch(vault[1], /enable-funding|paylater/i);
+  const oneTime = storefrontScript.match(/: (\{ currency: 'GBP'[^}]*\})/);
+  assert.ok(oneTime, 'the one-time options are declared');
+  assert.match(oneTime[1], /components: 'buttons,messages'/);
+  assert.match(oneTime[1], /'enable-funding': 'paylater'/);
+});
+
+test('buyer-country is sent only when the server flags a Sandbox gateway', () => {
+  assert.equal((storefrontScript.match(/'buyer-country'/g) || []).length, 1, 'one place sets it');
+  assert.doesNotMatch(storefrontScript, /getConfiguration/, 'the script no longer reads the undocumented client configuration');
+  assert.match(storefrontScript, /const buyerCountry = document\.body\.dataset\.buyerCountry;/);
+  assert.match(storefrontScript, /loadPayPalSDK\(buyerCountry \? \{ \.\.\.sdkOptions, 'buyer-country': buyerCountry \} : sdkOptions\)/);
+});
+
+test('the buyer-country flag is GB for Sandbox and absent for any other environment', () => {
+  assert.equal(buyerCountryFor(braintree.Environment.Sandbox), 'GB');
+  assert.equal(buyerCountryFor(braintree.Environment.Production), undefined);
+  assert.equal(buyerCountryFor(undefined), undefined, 'an unset environment sends nothing');
+});
+
+test('the storefront body carries the buyer-country flag only in Sandbox', async () => {
+  const page = await browser()('/devices');
+  assert.match(page.text, /<body data-buyer-country="GB">/, 'the storefront gateway is Sandbox');
+});
+
+test('the strip reveals only when PayPal renders a message into it', () => {
+  assert.match(storefrontScript, /if \(shown\) element\.closest\('\[data-paylater-strip\]'\)\?\.removeAttribute\('hidden'\);/);
+});
+
+test('the strip message has a real width so PayPal text layout fits on one line, and collapses when empty', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.match(css, /\.paylater-strip \[data-paylater-site-message\] \{ width: min\(100%, 1000px\); margin: 0 auto; \}/);
+  assert.match(css, /\[hidden\] \{ display: none !important; \}/);
+  assert.match(storefrontScript, /else \{ element\.replaceChildren\(\); element\.hidden = true; \}/);
+});
+
+test('amount messages are rebuilt on amount change, never updated in place', () => {
+  assert.doesNotMatch(storefrontScript, /\.update\(/);
+  assert.match(storefrontScript, /Promise\.resolve\(previous\?\.close\?\.\(\)\)\.catch/, 'the old instance is closed without being awaited');
+  assert.match(storefrontScript, /messageAmounts\.get\(element\) !== element\.dataset\.paylaterAmount/);
+});
+
+test('the site-wide strip is not an amount message, so the device page amount is the first Pay Later message', async () => {
+  const page = await browser()(`/devices/${device.id}`);
+  const first = page.text.match(/<[^>]*data-paylater-message[^>]*>/)[0];
+  assert.match(first, /data-paylater-amount=/, 'storefront.js updates the first data-paylater-message');
+  assert.doesNotMatch(page.text, /data-paylater-message[^>]*data-paylater-site|data-paylater-site-message[^>]*data-paylater-message/);
+});
+
+test('every page has a storefront icon, so browsers stop requesting a missing favicon', async () => {
+  const page = await browser()('/');
+  assert.match(page.text, /<link rel="icon" href="data:image\/svg\+xml,/);
+});
+
+test('the order confirmation page shows exactly one Pay Later strip', async () => {
+  const request = browser();
+  await request('/cart/add', { deviceId: device.id });
+  const prepared = (await request('/api/storefront/quote', { kind: 'cart' })).json();
+  assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-approved' })).status, 200);
+  const confirmation = await request('/checkout/confirmation');
+  assert.equal(confirmation.status, 200);
+  assert.equal((confirmation.text.match(/data-paylater-strip/g) || []).length, 1);
+});
+
+// Runs the real storefront-payment.js message code against small DOM, observer and PayPal stubs (no PayPal call).
+function messageHarness({ render, close } = {}) {
+  const realSetTimeout = setTimeout;
+  const flush = (ms = 40) => new Promise(resolve => realSetTimeout(resolve, ms));
+  const observers = [], calls = [], closes = [];
+  const strip = { hidden: true, removeAttribute(name) { if (name === 'hidden') this.hidden = false; } };
+  const body = { dataset: { buyerCountry: 'GB' } };
+  const elements = [];
+  const notify = target => { for (const observer of observers) if (!observer.disconnected && observer.target === target) observer.callback([{ target }]); };
+  const insert = (target, child = {}) => { target.children.push(child); notify(target); };
+  class FakeObserver {
+    constructor(callback) { this.callback = callback; this.disconnected = false; observers.push(this); }
+    observe(target) { this.target = target; }
+    disconnect() { this.disconnected = true; }
+  }
+  const paypal = {
+    FUNDING: { PAYPAL: 'paypal', PAYLATER: 'paylater' },
+    Messages(options) {
+      calls.push(options);
+      const instance = {
+        render: target => (render ? render(target, insert) : (insert(target), Promise.resolve())),
+        close: () => { closes.push(options.amount); return close ? close() : Promise.resolve(); },
+      };
+      return instance;
+    },
+  };
+  const sandbox = {
+    console, Promise, MutationObserver: FakeObserver, paypal,
+    // Waits longer than MESSAGE_WAIT_MS (8 seconds) are shortened to 200ms so the tests run quickly.
+    setTimeout: (callback, ms) => realSetTimeout(callback, ms > 1000 ? 200 : ms),
+    clearTimeout,
+    fetch: async () => ({ ok: true, json: async () => ({ clientToken: 'test-token' }) }),
+    document: {
+      body,
+      querySelector: () => null,
+      querySelectorAll: selector => (selector.includes('data-paylater') ? elements : []),
+      createElement: () => ({ textContent: '', classList: { add() {}, remove() {} } }),
+    },
+    braintree: { client: { create: async () => ({}) }, paypalCheckout: { create: async () => ({ loadPayPalSDK: async () => {} }) } },
+  };
+  sandbox.window = sandbox;
+  const element = ({ amount, inStrip = false }) => ({
+    dataset: amount === undefined ? {} : { paylaterAmount: amount },
+    hidden: false,
+    children: [],
+    get childElementCount() { return this.children.length; },
+    replaceChildren(...nodes) { this.children.splice(0, this.children.length, ...nodes); },
+    closest: () => (inStrip ? strip : null),
+  });
+  return {
+    calls, closes, strip, insert,
+    async start(descriptions) {
+      elements.push(...descriptions.map(element));
+      vm.runInNewContext(storefrontScript, sandbox);
+      await flush();
+      return elements;
+    },
+    async setAmount(target, amount) {
+      target.dataset.paylaterAmount = amount;
+      for (const observer of observers) if (!observer.disconnected && observer.target === body) observer.callback([{ target }]);
+      await flush();
+    },
+    flush,
+  };
+}
+
+test('a device page amount is shown after a storage change, even when the old message never closes', async () => {
+  const harness = messageHarness({ close: () => new Promise(() => {}) });
+  const [message] = await harness.start([{ amount: '1199' }]);
+  assert.equal(message.children.length, 1);
+  await harness.setAmount(message, '1329');
+  assert.equal(harness.calls.at(-1).amount, 1329, 'a new message is rendered with the new amount');
+  assert.equal(message.children.length, 1, 'exactly one message is shown');
+  assert.equal(message.hidden, false);
+  assert.deepEqual(harness.closes, [1199], 'the old message is asked to close');
+});
+
+test('a throwing close never blocks the new amount', async () => {
+  const harness = messageHarness({ close: () => { throw new Error('already gone'); } });
+  const [message] = await harness.start([{ amount: '1199' }]);
+  await harness.setAmount(message, '1529');
+  assert.equal(harness.calls.at(-1).amount, 1529);
+  assert.equal(message.children.length, 1);
+  assert.equal(message.hidden, false);
+});
+
+test('a message whose frame lands after render resolves is still shown, and reveals its strip', async () => {
+  const harness = messageHarness({ render: (target, insert) => { setTimeout(() => insert(target), 30); return Promise.resolve(); } });
+  const [message] = await harness.start([{ inStrip: true }]);
+  await harness.flush(120);
+  assert.equal(message.children.length, 1, 'PayPal inserted its frame late');
+  assert.equal(message.hidden, false);
+  assert.equal(harness.strip.hidden, false, 'the strip reveals once a message is in it');
+});
+
+test('a message that never shows is hidden with no gap, and the strip stays hidden', async () => {
+  const harness = messageHarness({ render: () => Promise.resolve() });
+  const [message] = await harness.start([{ inStrip: true }]);
+  await harness.flush(400);
+  assert.equal(message.children.length, 0);
+  assert.equal(message.hidden, true);
+  assert.equal(harness.strip.hidden, true);
+});
+
+test('a render that throws leaves the element empty and hidden', async () => {
+  const harness = messageHarness({ render: () => Promise.reject(new Error('PayPal unavailable')) });
+  const [message] = await harness.start([{ amount: '699' }]);
+  assert.equal(message.children.length, 0);
+  assert.equal(message.hidden, true);
 });
