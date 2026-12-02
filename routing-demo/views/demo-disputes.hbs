@@ -1,0 +1,55 @@
+{{> console/head stylesheet="disputes" description="Disputes for sales made in the Braintree Sandbox demonstration, with checks that work without a public tunnel."}}
+<body class="routing-demo">
+  {{> console/header current="disputes" skipHref="#main" skipLabel="Skip to disputes"}}
+
+  <main id="main" class="disputes-page">
+    <section class="page-head" aria-labelledby="page-title">
+      <div class="page-head-text">
+        <h1 id="page-title">Disputes</h1>
+        <p class="page-lead">Chargebacks on this demo's sales. Accept them or send evidence from here.</p>
+      </div>
+    </section>
+
+    <section class="dispute-tools" aria-label="Dispute tools">
+      <button id="check-disputes-button" class="secondary-button" type="button" data-endpoint="/demo/disputes/check">Check for disputes now</button>
+      <form id="sample-webhook-form" class="dispute-sample-form" data-endpoint="/demo/disputes/sample-webhook">
+        <label for="sample-webhook-kind">Sample type</label>
+        <select id="sample-webhook-kind" name="kind">
+          <option value="dispute_opened">Dispute opened</option>
+          <option value="dispute_won">Dispute won</option>
+          <option value="dispute_lost">Dispute lost</option>
+          <option value="subscription_charged_successfully">Subscription payment taken</option>
+          <option value="subscription_charged_unsuccessfully">Subscription payment failed</option>
+          <option value="subscription_went_past_due">Subscription past due</option>
+        </select>
+        <button type="submit" class="secondary-button">Send sample notification</button>
+      </form>
+    </section>
+    <p class="dispute-tools-help">The check reads your recent sales and changes nothing in Braintree.</p>
+    <p id="check-disputes-status" class="dispute-tool-status" role="status" aria-live="polite"></p>
+    <p id="sample-webhook-status" class="dispute-tool-status" role="status" aria-live="polite"></p>
+    <!-- Action outcomes only. The card shows the same text, so this region is for screen readers. -->
+    <p id="dispute-action-status" class="visually-hidden" role="status" aria-live="polite"></p>
+
+    <section class="dispute-inbox" aria-labelledby="activity-title">
+      <div class="dispute-inbox-head">
+        <h2 id="activity-title">Inbox</h2>
+        <p class="dispute-polling">
+          <span id="polling-status" role="status" aria-live="polite">Checking for disputes…</span>
+          <span id="polling-checked"></span>
+        </p>
+      </div>
+
+      <div id="dispute-list" class="dispute-list"></div>
+      <p id="empty-disputes" class="empty-state" hidden>
+        No disputes yet. Check after a sale, or send a sample.
+        <span class="dispute-technical-note" data-audience="technical">To create a real dispute in the Sandbox, run a payment with the documented dispute test card.</span>
+      </p>
+    </section>
+  </main>
+
+  {{> console/footer}}
+
+  <script src="/scripts/demo-disputes.js" defer></script>
+</body>
+</html>

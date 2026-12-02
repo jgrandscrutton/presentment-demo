@@ -1,0 +1,75 @@
+'use strict';
+
+const { normalizeStatus } = require('../http');
+
+const OPEN_STATUS = 'open';
+
+function normalizeCurrency(value) {
+  const currency = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return /^[A-Z]{3}$/.test(currency) ? currency : null;
+}
+
+function disputeFrom(value) {
+  if (value?.dispute && typeof value.dispute === 'object') return value.dispute;
+  return value && typeof value === 'object' ? value : null;
+}
+
+function transactionDetailsFrom(dispute) {
+  if (dispute?.transactionDetails && typeof dispute.transactionDetails === 'object') {
+    return dispute.transactionDetails;
+  }
+  if (dispute?.transaction && typeof dispute.transaction === 'object') {
+    return dispute.transaction;
+  }
+  return null;
+}
+
+function safeDisputeSummary(dispute) {
+  const transaction = transactionDetailsFrom(dispute);
+  return {
+    id: typeof dispute?.id === 'string' ? dispute.id : null,
+    status: normalizeStatus(dispute?.status) || null,
+    kind: typeof dispute?.kind === 'string' ? dispute.kind : null,
+    reason: typeof dispute?.reason === 'string'
+      ? dispute.reason
+      : typeof dispute?.reasonCode === 'string'
+        ? dispute.reasonCode
+        : null,
+    amountDisputed:
+      typeof dispute?.amountDisputed === 'string' || typeof dispute?.amountDisputed === 'number'
+        ? String(dispute.amountDisputed)
+        : null,
+    currency: typeof dispute?.currencyIsoCode === 'string'
+      ? dispute.currencyIsoCode
+      : null,
+    merchantAccountId: typeof dispute?.merchantAccountId === 'string'
+      ? dispute.merchantAccountId
+      : typeof transaction?.merchantAccountId === 'string'
+        ? transaction.merchantAccountId
+        : null,
+    transactionId: typeof transaction?.id === 'string' ? transaction.id : null,
+    receivedDate: typeof dispute?.receivedDate === 'string' ? dispute.receivedDate : null,
+    replyByDate: typeof dispute?.replyByDate === 'string' ? dispute.replyByDate : null,
+  };
+}
+
+function actionState(dispute) {
+  const status = normalizeStatus(dispute?.status);
+  const open = status === OPEN_STATUS;
+  const unavailableReason = open
+    ? null
+    : 'Only open disputes can be accepted, receive evidence, or be finalised.';
+  return {
+    status,
+    accept: { allowed: open, reason: unavailableReason },
+    evidence: { allowed: open, reason: unavailableReason },
+    finalize: { allowed: open, reason: unavailableReason },
+  };
+}
+
+module.exports = {
+  actionState,
+  disputeFrom,
+  normalizeCurrency,
+  safeDisputeSummary,
+};

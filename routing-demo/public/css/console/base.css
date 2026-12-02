@@ -1,0 +1,870 @@
+/*
+ * Shared console base: reset, type scale, the console shell (header, footer,
+ * skip link), the page-head pattern, labels, status, surfaces and buttons.
+ * Page rules live in the page sheets (demo.css, log.css, disputes.css,
+ * reports.css, preflight.css, routes.css, start.css).
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-height) + var(--space-2));
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-primary);
+  font-size: var(--text-md);
+  line-height: 24px;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+[id] {
+  scroll-margin-top: calc(var(--header-height) + var(--space-2));
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--color-text);
+  font-family: var(--font-primary);
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--text-2xl);
+  line-height: 40px;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: var(--text-xl);
+  line-height: 32px;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: var(--text-md);
+  line-height: 24px;
+  font-weight: 600;
+}
+
+h4 {
+  font-size: var(--text-sm);
+  line-height: 20px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.skip-link {
+  background: var(--color-surface);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-weight: 600;
+  left: var(--space-2);
+  min-height: 44px;
+  padding: 10px var(--space-2);
+  position: absolute;
+  top: calc(-1 * var(--space-8));
+  z-index: 100;
+}
+
+.skip-link:focus {
+  top: var(--space-1);
+}
+
+/* Shared column: header, page content and footer share one width and gutter. */
+.site-header-inner,
+.console-footer-inner,
+.routing-demo main {
+  margin: 0 auto;
+  max-width: var(--page-max);
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
+  width: 100%;
+}
+
+/* ---- Console header: one row, sticky, 64px ---- */
+
+.site-header {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  height: var(--header-height);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.site-header-inner {
+  align-items: center;
+  display: flex;
+  gap: var(--space-2);
+  height: 100%;
+}
+
+.brand {
+  align-items: center;
+  color: var(--color-text);
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.logo-mark {
+  align-items: center;
+  background: var(--color-accent);
+  border-radius: 6px;
+  color: var(--color-on-accent);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.brand-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sandbox-tag {
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.console-nav {
+  min-width: 0;
+  position: relative;
+}
+
+.console-nav-list {
+  align-items: center;
+  display: flex;
+  gap: var(--space-0-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.console-nav a {
+  align-items: center;
+  color: var(--color-text-muted);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  min-height: 44px;
+  padding: 0 6px;
+  position: relative;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.console-nav a:hover {
+  color: var(--color-text);
+}
+
+.console-nav a[aria-current="page"] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.console-nav a[aria-current="page"]::after {
+  background: var(--color-accent);
+  border-radius: 1px;
+  bottom: 0;
+  content: "";
+  height: 2px;
+  left: 6px;
+  position: absolute;
+  right: 6px;
+}
+
+/* Narrow screens: the primary links live in a Menu disclosure. The summary is
+   hidden on wide screens, where the disclosure stays open. */
+.console-menu {
+  min-width: 0;
+}
+
+.console-menu > summary {
+  align-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  display: none;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  list-style: none;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+}
+
+.console-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.header-tools {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.header-storefront {
+  align-items: center;
+  color: var(--color-text);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+/* Presenter menu: a disclosure. Enter or Space opens it, Escape closes it. */
+.presenter-menu {
+  position: relative;
+}
+
+.presenter-menu > summary {
+  align-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  gap: var(--space-1);
+  list-style: none;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.presenter-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.presenter-menu > summary::after {
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  content: "";
+  height: 6px;
+  margin-top: -3px;
+  transform: rotate(45deg);
+  width: 6px;
+}
+
+.presenter-menu[open] > summary::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.presenter-menu.is-current > summary {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.presenter-menu-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  left: auto;
+  min-width: 232px;
+  padding: var(--space-1);
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 60;
+}
+
+.presenter-menu-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.presenter-menu:not([open]) > .presenter-menu-panel {
+  display: none;
+}
+
+.presenter-menu-panel a {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--color-text);
+  display: flex;
+  font-size: var(--text-sm);
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  text-decoration: none;
+}
+
+.presenter-menu-panel a:hover {
+  background: var(--color-tint);
+}
+
+.presenter-menu-panel a[aria-current="page"] {
+  font-weight: 600;
+}
+
+/* ---- Footer ---- */
+
+.console-footer {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  margin-top: var(--space-6);
+}
+
+.console-footer-inner {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  justify-content: space-between;
+  padding-bottom: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.console-footer a {
+  color: var(--color-accent);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* ---- Page head: H1, optional lead, right-aligned actions ---- */
+
+.page-head {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  justify-content: space-between;
+  padding: var(--space-3) 0 var(--space-2);
+}
+
+.page-head-text {
+  flex: 1 1 480px;
+  min-width: 0;
+}
+
+.page-lead {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: 24px;
+  margin-top: var(--space-1);
+  max-width: 72ch;
+}
+
+.page-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ---- Label: sentence case, muted, no uppercase or tracking ---- */
+
+.label {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 16px;
+}
+
+/* ---- Status: an aria-hidden glyph plus a text label. Colour marks state only. ---- */
+
+.status {
+  align-items: flex-start;
+  color: var(--color-text);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  gap: var(--space-1);
+  line-height: 20px;
+}
+
+.status-icon {
+  align-items: center;
+  color: var(--color-text-muted);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-weight: 700;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+.status--passed .status-icon {
+  color: var(--color-success);
+}
+
+.status--warning .status-icon {
+  color: var(--color-warning);
+}
+
+.status--failed .status-icon {
+  color: var(--color-danger);
+}
+
+/* ---- Surface: flat white panel, 1px border, 12px radius, no shadow ---- */
+
+.surface {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+/* ---- Buttons: one system, 44px minimum height, 16px semibold ---- */
+
+.primary-button,
+.secondary-button,
+.danger-button,
+.primary-link,
+.secondary-link,
+.tertiary-link {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  gap: var(--space-1);
+  justify-content: center;
+  line-height: 24px;
+  min-height: 44px;
+  padding: 10px var(--space-2);
+  text-align: center;
+  text-decoration: none;
+}
+
+.primary-button,
+.primary-link {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.primary-button:hover:not(:disabled),
+.primary-link:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+.secondary-button,
+.secondary-link {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.secondary-button:hover:not(:disabled),
+.secondary-link:hover {
+  background: var(--color-page);
+}
+
+.danger-button {
+  background: var(--color-surface);
+  border-color: var(--color-danger);
+  color: var(--color-danger-text);
+}
+
+.danger-button:hover:not(:disabled) {
+  background: var(--color-danger-tint);
+}
+
+.tertiary-link {
+  background: transparent;
+  color: var(--color-accent);
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled,
+.danger-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.routing-demo button[aria-busy="true"] {
+  cursor: wait;
+}
+
+/* ---- Numbers: tabular figures; right-aligned in tables ---- */
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Data table: muted 12px headings, 14px rows, hairline dividers ---- */
+
+.data-table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 20px;
+  width: 100%;
+}
+
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--color-border);
+  padding: 12px var(--space-2) 12px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.data-table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 16px;
+  padding-bottom: var(--space-1);
+  padding-top: 0;
+  white-space: nowrap;
+}
+
+.data-table th:last-child,
+.data-table td:last-child {
+  padding-right: 0;
+}
+
+.data-table .numeric {
+  text-align: right;
+}
+
+/* ---- Field: a label above its control ---- */
+
+.field {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+/* ---- Empty state and notice: one quiet message, no decoration ---- */
+
+.empty-state {
+  color: var(--color-text-muted);
+  padding: var(--space-4) 0;
+  text-align: left;
+}
+
+.empty-state strong {
+  color: var(--color-text);
+  display: block;
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin-bottom: var(--space-0-5);
+}
+
+.notice {
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  padding: var(--space-0-5) 0 var(--space-0-5) 12px;
+}
+
+.notice--success {
+  border-left-color: var(--color-success);
+}
+
+.notice--warning {
+  border-left-color: var(--color-warning);
+}
+
+.notice--failed {
+  border-left-color: var(--color-danger);
+}
+
+/* ---- Motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  /* 0s, not 0.01ms: nothing listens for transitionend, and the smoke audit
+     treats any non-zero duration as motion. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+  }
+}
+
+/* ---- Narrow screens: the primary links collapse into the Menu disclosure ----
+   The inline row needs 1,020px of content (brand, Sandbox tag, five links,
+   Storefront, Presenter and the switch, with 16px gaps). The page column is
+   1,072px at most, so the row fits with 52px spare from 1,120px up. From 1,116px
+   the content is 1,068px or more, so the row keeps at least 48px spare. The
+   breakpoint is 1,116px in base.css and in common.js (matchMedia). */
+
+@media (max-width: 1115px) {
+  :root {
+    --page-gutter: var(--space-2);
+  }
+
+  .site-header-inner {
+    gap: var(--space-2);
+  }
+
+  .console-menu {
+    position: relative;
+  }
+
+  .console-menu > summary {
+    display: inline-flex;
+  }
+
+  .console-menu:not([open]) > .console-nav-list {
+    display: none;
+  }
+
+  .console-menu[open] > .console-nav-list {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-overlay);
+    flex-direction: column;
+    align-items: stretch;
+    left: 0;
+    min-width: 220px;
+    padding: var(--space-1);
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    z-index: 60;
+  }
+
+  .console-menu[open] > .console-nav-list a {
+    min-height: 44px;
+    padding: 0 var(--space-2);
+    width: 100%;
+  }
+
+  .console-menu[open] > .console-nav-list a[aria-current="page"]::after {
+    left: var(--space-1);
+    right: auto;
+    width: 3px;
+    bottom: auto;
+    top: 50%;
+    height: 20px;
+    transform: translateY(-50%);
+  }
+}
+
+@media (max-width: 719px) {
+  /* Phones keep one row. Below 360px the row may still scroll sideways as a
+     last resort; from 360px up it fits (see the 519px and 479px steps). The
+     dropdowns are fixed, so the scroll container does not clip them. */
+  .site-header-inner {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .site-header-inner > * {
+    flex-shrink: 0;
+  }
+
+  .site-header-inner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .console-menu[open] > .console-nav-list,
+  .presenter-menu-panel {
+    position: fixed;
+    top: calc(var(--header-height) + var(--space-1));
+  }
+
+  .console-menu[open] > .console-nav-list {
+    left: var(--page-gutter);
+  }
+
+  .presenter-menu-panel {
+    right: var(--page-gutter);
+  }
+
+  .sandbox-tag {
+    display: none;
+  }
+
+  .header-storefront {
+    display: none;
+  }
+
+  .site-header-inner {
+    gap: var(--space-1);
+  }
+
+  .header-tools {
+    gap: var(--space-1);
+  }
+
+  .console-menu > summary {
+    padding: 0 var(--space-1);
+  }
+
+  .page-head {
+    padding-top: var(--space-2);
+  }
+
+  .console-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* The icon shows only in the small-phone step below. */
+.presenter-menu-icon {
+  display: none;
+  height: 16px;
+  width: 16px;
+}
+
+/* Phones: the brand name is visually hidden but stays in the DOM, so the link
+   keeps the accessible name "Merchant & Co." and the M mark stays visible. */
+@media (max-width: 519px) {
+  .brand {
+    justify-content: center;
+    min-width: 44px;
+  }
+
+  .brand-name {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
+/* Small phones: the Presenter summary becomes a 44px icon. Its label stays in
+   the DOM, visually hidden, so the summary keeps the accessible name "Presenter". */
+@media (max-width: 479px) {
+  .console-menu > summary {
+    padding: 0 6px;
+  }
+
+  .presenter-menu-icon {
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .presenter-menu > summary {
+    gap: var(--space-0-5);
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 6px;
+  }
+
+  .presenter-menu-label {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
+/* Wide screens: the navigation is always visible and the Menu summary is hidden. */
+@media (min-width: 1116px) {
+  .console-menu > summary {
+    display: none;
+  }
+
+  .console-menu > .console-nav-list {
+    display: flex;
+  }
+}
+
+/* ---- Form controls: one select and one invalid state, shared by every page ---- */
+
+/* 46px: the height the runner and route editor selects have always had. Pages that
+   need another height override min-height in their own sheet. */
+select {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  min-height: 46px;
+  padding: 0 12px;
+  width: 100%;
+}
+
+.routing-demo input:user-invalid,
+.routing-demo select:user-invalid {
+  border-color: var(--color-danger);
+}

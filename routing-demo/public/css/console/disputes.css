@@ -1,0 +1,325 @@
+/* Disputes page. Shared pieces (page head, buttons, status, empty state) come from base.css. */
+
+/* ---- Tool row: a quiet check and a labelled sample, on one line where there is room ---- */
+
+.dispute-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* text-wrap: pretty stops a short last word, such as "sample.", sitting alone on a line. */
+.dispute-tools-help,
+#empty-disputes,
+.action-status {
+  text-wrap: pretty;
+}
+
+.dispute-tools-help {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: var(--space-1) 0 0;
+}
+
+.dispute-sample-form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-1);
+}
+
+.dispute-sample-form label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.routing-demo .dispute-sample-form select {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  height: 44px;
+  min-height: 44px;
+  min-width: 220px;
+  padding: 0 var(--space-1);
+  width: auto;
+}
+
+/* Tool status is a .status line: the glyph comes from .status-icon (aria-hidden), the text is the label. */
+.dispute-tool-status {
+  color: var(--color-text-muted);
+  display: flex;
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.dispute-tool-status:not(:empty) {
+  margin-top: var(--space-1);
+}
+
+.dispute-tool-status[data-state="error"] {
+  color: var(--color-danger-text);
+}
+
+/* ---- Inbox: a flat list with hairline dividers, not boxed cards ---- */
+
+.dispute-inbox {
+  margin-top: var(--space-3);
+}
+
+.dispute-inbox-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-2);
+  justify-content: space-between;
+}
+
+.dispute-inbox-head h2 {
+  font-size: var(--text-lg);
+  line-height: 28px;
+}
+
+.dispute-polling {
+  color: var(--color-text-muted);
+  column-gap: var(--space-1);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+/* The checked time is one unit with its separator, so it never wraps alone. */
+#polling-checked {
+  white-space: nowrap;
+}
+
+#polling-checked:not(:empty)::before {
+  content: '·';
+  margin-right: var(--space-1);
+}
+
+.dispute-list {
+  border-bottom: 1px solid var(--color-border);
+  margin-top: var(--space-1);
+}
+
+.dispute-card {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.dispute-summary {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.dispute-summary h3 {
+  margin: 0;
+}
+
+.dispute-title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-1);
+}
+
+.dispute-sample-tag {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 16px;
+  padding: 2px var(--space-0-5);
+  white-space: nowrap;
+}
+
+.dispute-meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin-top: var(--space-0-5);
+}
+
+.dispute-figures {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  text-align: right;
+}
+
+.dispute-amount {
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+/* ---- Actions: quiet secondary buttons; a one-line reason sits beside them ---- */
+
+.dispute-actions {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.action-status {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.action-status[data-state="error"] {
+  color: var(--color-danger-text);
+}
+
+.action-status[data-state="success"] {
+  color: var(--color-text);
+}
+
+.dispute-evidence summary {
+  align-items: center;
+  color: var(--color-accent);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  min-height: 44px;
+  width: max-content;
+}
+
+.evidence-form {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 640px;
+  padding-bottom: var(--space-1);
+}
+
+.evidence-form label {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.evidence-form textarea {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: 24px;
+  min-height: 88px;
+  padding: 12px;
+  resize: vertical;
+  width: 100%;
+}
+
+.evidence-form textarea:disabled {
+  background: var(--color-page);
+  color: var(--color-text-muted);
+}
+
+.evidence-form .secondary-button {
+  justify-self: start;
+}
+
+/* ---- Technical view only: raw identifiers and codes ---- */
+
+.dispute-technical {
+  border-top: 1px dashed var(--color-border-strong);
+  display: grid;
+  gap: var(--space-1) var(--space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding-top: var(--space-2);
+}
+
+.dispute-technical dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.dispute-technical dd {
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dispute-technical-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+/* ---- Responsive: the tool row wraps and the technical grid narrows ---- */
+
+@media (max-width: 719px) {
+  .dispute-technical {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dispute-figures {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+@media (max-width: 520px) {
+  /* Phone: each tool is a full-width row, with the sample label stacked above its select. */
+  .dispute-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dispute-tools > * {
+    width: 100%;
+  }
+
+  .dispute-sample-form {
+    display: grid;
+    gap: var(--space-0-5);
+  }
+
+  .dispute-sample-form select,
+  .dispute-sample-form button {
+    width: 100%;
+  }
+
+  .routing-demo .dispute-sample-form select {
+    min-width: 0;
+  }
+
+  /* The inbox heading sits above its status, and the checked time gets its own line. */
+  .dispute-inbox-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dispute-polling {
+    display: grid;
+  }
+
+  #polling-checked:not(:empty)::before {
+    content: none;
+  }
+
+  .dispute-technical {
+    grid-template-columns: 1fr;
+  }
+}

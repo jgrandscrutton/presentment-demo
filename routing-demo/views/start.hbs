@@ -1,0 +1,79 @@
+{{> console/head stylesheet="start" description="Start here: a plain-English tour of the Merchant & Co. Braintree demonstration, with links to each part."}}
+<body class="routing-demo">
+  {{> console/header current="start" skipHref="#main" skipLabel="Skip to the story"}}
+
+  <main id="main" class="start-page">
+    <section class="page-head" aria-labelledby="page-title">
+      <div class="page-head-text">
+        <h1 id="page-title">{{valueProposition}}</h1>
+        <p class="page-lead">Nine steps, in order. Each one opens the screen that shows it.</p>
+      </div>
+      <div class="page-actions">
+        {{#each doors}}
+          {{#if leavesConsole}}
+          <a class="secondary-button" href="{{href}}">{{linkLabel}}<span class="visually-hidden"> (leaves the console)</span></a>
+          {{else}}
+          <a class="primary-button" href="{{href}}">{{linkLabel}}</a>
+          {{/if}}
+        {{/each}}
+      </div>
+    </section>
+
+    {{#unless catalogAvailable}}
+      <aside class="start-notice" role="status" aria-labelledby="notice-title">
+        <h2 id="notice-title">Merchant account discovery is unavailable</h2>
+        <p>{{discoveryError}} Route and payment steps are paused until the gateway answers. You can still open the storefront, or check what is ready.</p>
+        <a class="secondary-link" href="/demo/preflight">Open the readiness check</a>
+      </aside>
+    {{/unless}}
+
+    <section class="start-story" aria-labelledby="story-title">
+      <h2 id="story-title">The story</h2>
+      <ol class="beat-list">
+        {{#each beats}}
+          <li class="beat-card" id="beat-{{id}}">
+            <span class="beat-number" aria-hidden="true">{{number}}</span>
+            <div class="beat-body">
+              <h3>{{title}}</h3>
+              <p class="beat-value">{{value}}</p>
+              {{#if products.length}}
+              <p class="beat-products">Shows: {{#each products}}{{#unless @first}}, {{/unless}}{{this}}{{/each}}</p>
+              {{/if}}
+              {{#if link.note}}
+              <p class="beat-note" data-audience="technical">{{link.note}}</p>
+              {{/if}}
+            </div>
+            <a class="beat-link" href="{{link.href}}">{{link.label}}</a>
+          </li>
+        {{/each}}
+      </ol>
+    </section>
+
+    <details class="start-coverage">
+      <summary>All Braintree products in this demo</summary>
+      <div class="coverage-grid">
+        <section class="coverage-shown" aria-labelledby="shown-title">
+          <h3 id="shown-title">Shown in this demo</h3>
+          <ul class="product-chips">
+            {{#each coverage.shown}}<li>{{this}}</li>{{/each}}
+          </ul>
+        </section>
+        <section class="coverage-also" aria-labelledby="also-title">
+          <h3 id="also-title">Also available with Braintree</h3>
+          <ul class="coverage-list">
+            {{#each coverage.alsoAvailable}}
+              <li>
+                <strong>{{name}}</strong>
+                <span class="coverage-availability">{{availability}}</span>
+                <span class="coverage-reason">{{reason}}</span>
+              </li>
+            {{/each}}
+          </ul>
+        </section>
+      </div>
+    </details>
+  </main>
+
+  {{> console/footer}}
+</body>
+</html>

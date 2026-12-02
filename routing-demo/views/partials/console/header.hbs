@@ -1,0 +1,44 @@
+<a class="skip-link" href="{{skipHref}}">{{skipLabel}}</a>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="brand" href="/demo">
+      <span class="logo-mark" aria-hidden="true">M</span>
+      <span class="brand-name">Merchant &amp; Co.</span>
+    </a>
+    <span class="sandbox-tag">Sandbox</span>
+
+    <nav class="console-nav" aria-label="Console sections">
+      <details class="console-menu" open>
+        <summary>Menu</summary>
+        <ul class="console-nav-list">
+          <li><a href="/demo"{{#if (eq current "start")}} aria-current="page"{{/if}}>Start here</a></li>
+          <li><a href="/demo/payments"{{#if (eq current "payments")}} aria-current="page"{{/if}}>Run a payment</a></li>
+          <li><a href="/demo/log"{{#if (eq current "log")}} aria-current="page"{{/if}}>Activity</a></li>
+          <li><a href="/demo/disputes"{{#if (eq current "disputes")}} aria-current="page"{{/if}}>Disputes</a></li>
+          <li><a href="/demo/reports"{{#if (eq current "reports")}} aria-current="page"{{/if}}>Reports</a></li>
+        </ul>
+      </details>
+    </nav>
+
+    <div class="header-tools">
+      <a class="header-storefront" href="/">Storefront<span class="visually-hidden"> (leaves the console)</span></a>
+
+      <details class="presenter-menu{{#if (eq current "preflight")}} is-current{{/if}}{{#if (eq current "routes")}} is-current{{/if}}">
+        <summary><svg class="presenter-menu-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1.5" y="2" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 11v3M5 14h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="presenter-menu-label">Presenter</span></summary>
+        <div class="presenter-menu-panel">
+          <ul>
+            <li><a href="/demo/preflight"{{#if (eq current "preflight")}} aria-current="page"{{/if}}>Readiness check</a></li>
+            <li><a href="/demo/routes"{{#if (eq current "routes")}} aria-current="page"{{/if}}>Routing rules</a></li>
+            <li><a href="/demo/preflight#reset-demo">Reset demo</a></li>
+            <li><a href="/demo/payments#presenter-notes">Presenter notes</a></li>
+          </ul>
+        </div>
+      </details>
+
+      <div class="audience-switch" role="group" aria-label="Detail level">
+        <button type="button" class="audience-option" data-audience-option="business" aria-pressed="true">Business</button>
+        <button type="button" class="audience-option" data-audience-option="technical" aria-pressed="false">Technical</button>
+      </div>
+    </div>
+  </div>
+</header>

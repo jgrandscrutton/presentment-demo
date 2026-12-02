@@ -9,6 +9,20 @@
   </div>
 </section>
 
+{{!-- PayLater Messaging --}}
+<div
+    class="container">
+  <div
+    style="margin-top:10px"
+    data-paylater-message
+    data-pp-style-layout="flex"
+    data-pp-style-ratio="20x1"
+    data-pp-style-color="white"
+    {{!-- data-paylater-amount="ENTER_VALUE_HERE" --}}
+    data-pp-language="">
+  </div>
+</div>
+
 {{!-- Filter bar --}}
 <div style="background:#fff;border-bottom:1px solid #E0E8F0;position:sticky;top:68px;z-index:90">
   <div class="container" style="display:flex;align-items:center;gap:10px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap">
@@ -33,7 +47,7 @@
 </div>
 
 {{!-- Device grid --}}
-<section class="section">
+<section class="section" data-storefront-messaging>
   <div class="container">
     {{#if devices.length}}
     <p style="color:var(--pp-muted);font-size:0.875rem;margin-bottom:24px">Showing {{devices.length}} device{{#if (gt devices.length 1)}}s{{/if}}</p>
@@ -62,8 +76,15 @@
           <div class="product-card-footer">
             <div>
               <div class="product-price-sub" style="margin-bottom:2px">From</div>
-              <div class="product-price">{{@root.currencySymbol}}{{upfrontPrice}}</div>
-              <div class="product-price-sub">One-time price</div>
+              <div class="product-price">£{{upfrontPrice}}</div>
+              <div
+                  data-paylater-message
+                  data-pp-style-layout="text"
+                  data-pp-style-logo-type="primary"
+                  data-pp-style-text-color="black"
+                  data-paylater-amount="{{upfrontPrice}}"
+                  data-pp-language="">
+              </div>
             </div>
           </div>
         </div>

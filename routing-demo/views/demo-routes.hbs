@@ -1,0 +1,206 @@
+{{> console/head stylesheet="routes" description="Protected presenter controls for the Braintree Sandbox routing rules."}}
+<body class="routing-demo">
+  {{> console/header current="routes" skipHref="#main" skipLabel="Skip to routing rules"}}
+
+  {{#if loginMode}}
+    <main id="main">
+      <section class="page-head" aria-labelledby="page-title">
+        <div class="page-head-text">
+          <h1 id="page-title">Routing rules</h1>
+          {{#if passcodeConfigured}}
+            <p class="page-lead">Sign in with the presenter passcode. You stay signed in for up to 8 hours from sign-in.</p>
+          {{/if}}
+        </div>
+      </section>
+
+      {{#if problem}}
+        <div class="route-message is-error" role="alert">
+          <span class="status-icon" aria-hidden="true">✕</span>
+          <div>
+            <strong>{{problem.headline}}</strong>
+            <span>{{problem.message}}</span>
+            <span data-audience="technical"><code>{{problem.code}}</code>{{#if problem.technicalDetail}} {{problem.technicalDetail}}{{/if}}</span>
+          </div>
+        </div>
+      {{/if}}
+
+      {{#if passcodeConfigured}}
+        <form class="route-login-form" action="/demo/routes/login" method="post">
+          <input type="hidden" name="_csrf" value="{{csrfToken}}">
+          <label for="presenter-passcode">Presenter passcode</label>
+          <input id="presenter-passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
+          <button class="primary-button" type="submit">Open routing rules</button>
+        </form>
+        <p class="route-technical-note" data-audience="technical">The passcode is never shown in the browser or stored with the routing rules. The tool can assign active Sandbox merchant accounts to one-time and recurring routes. It cannot accept credentials, create merchant accounts or change account capabilities.</p>
+      {{else}}
+        <div class="route-message is-warning" role="status">
+          <span class="status-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>Routing rules are switched off</strong>
+            <span>Ask the person who set up this demo to switch them on before the presentation.</span>
+            <span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE</code> in the local environment, then restart the demo. No default passcode exists.</span>
+          </div>
+        </div>
+        <a class="secondary-link route-next" href="/demo/preflight">Open the readiness check</a>
+      {{/if}}
+    </main>
+  {{else}}
+    <main id="main">
+      <section class="page-head" aria-labelledby="page-title">
+        <div class="page-head-text">
+          <h1 id="page-title">Routing rules</h1>
+          <p class="page-lead">Choose which active merchant account takes each currency and payment type.</p>
+        </div>
+        <div class="page-actions">
+          <span class="route-session">Signed in for up to 8 hours</span>
+          <form action="/demo/routes/logout" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <button class="secondary-button" type="submit">Lock controls</button>
+          </form>
+        </div>
+      </section>
+
+      <p class="route-status">
+        {{#if catalogAvailable}}
+          <span class="status status--passed"><span class="status-icon" aria-hidden="true">✓</span>{{catalogStatusLabel}}</span>
+        {{else}}
+          <span class="status status--failed"><span class="status-icon" aria-hidden="true">✕</span>{{catalogStatusLabel}}</span>
+        {{/if}}
+        <span>{{policyStatusLabel}}</span>
+        <span>{{lastChecked}}</span>
+        <span data-audience="technical">Gateway merchant ID <code>{{gatewayMerchantId}}</code></span>
+        <span data-audience="technical">Policy status <code>{{policyStatus}}</code></span>
+      </p>
+
+      {{#if notice}}
+        <div class="route-message is-success" role="status" aria-live="polite">
+          <span class="status-icon" aria-hidden="true">✓</span>
+          <div>
+            <strong>{{notice.title}}</strong>
+            <span>{{notice.message}}</span>
+          </div>
+        </div>
+      {{/if}}
+      {{#if problem}}
+        <div class="route-message is-error" role="alert">
+          <span class="status-icon" aria-hidden="true">✕</span>
+          <div>
+            <strong>{{problem.headline}}</strong>
+            <span>{{problem.message}}</span>
+            <span data-audience="technical"><code>{{problem.code}}</code>{{#if problem.technicalDetail}} {{problem.technicalDetail}}{{/if}}</span>
+          </div>
+        </div>
+      {{/if}}
+
+      {{#if catalogAvailable}}
+        {{#if hasRoutes}}
+          <form class="route-policy-form surface" action="/demo/routes/save" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <table class="data-table route-table">
+              <caption class="visually-hidden">Routes by currency</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Currency</th>
+                  <th scope="col">One-time payments</th>
+                  <th scope="col">Recurring billing</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{#each routeGroups}}
+                  <tr>
+                    <th scope="row" class="route-currency">{{currency}}</th>
+                    {{#each routes}}
+                      <td data-label="{{paymentTypeLabel}}">
+                        <label class="visually-hidden" for="{{fieldName}}">{{../currency}} {{paymentTypeLabel}}</label>
+                        <select id="{{fieldName}}" name="{{fieldName}}">
+                          <option value="" {{#if isUnassigned}}selected{{/if}}>Not assigned</option>
+                          {{#each options}}
+                            <option value="{{merchantAccountId}}" {{#if selected}}selected{{/if}}>{{label}}{{#if isDefault}} (default){{/if}}</option>
+                          {{/each}}
+                        </select>
+                        {{#if currentAccountId}}
+                          <span class="route-current" data-audience="technical">Saved <code>{{currentAccountId}}</code></span>
+                        {{/if}}
+                      </td>
+                    {{/each}}
+                  </tr>
+                {{/each}}
+              </tbody>
+            </table>
+
+            <div class="route-save-bar">
+              <p>
+                <strong>Applies to payments made after you save.</strong>
+                <span>If a save fails, the previous routing stays in place.</span>
+              </p>
+              <button class="primary-button" type="submit">Check and save routes</button>
+            </div>
+          </form>
+        {{else}}
+          <div class="route-message is-warning" role="status">
+            <span class="status-icon" aria-hidden="true">!</span>
+            <div>
+              <strong>No active currencies yet</strong>
+              <span>Refresh the readiness check before editing the routing rules.</span>
+            </div>
+          </div>
+        {{/if}}
+      {{else}}
+        <div class="route-message is-warning" role="status">
+          <span class="status-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>Editing is unavailable</strong>
+            <span>Open the readiness check and refresh the merchant account details first.</span>
+          </div>
+        </div>
+      {{/if}}
+
+      <details class="route-accounts">
+        <summary>Eligible accounts</summary>
+        <table class="data-table">
+          <caption class="visually-hidden">Eligible merchant accounts</caption>
+          <thead>
+            <tr>
+              <th scope="col">Account</th>
+              <th scope="col">Status</th>
+              <th scope="col">Payment methods</th>
+              <th scope="col">Card 3D Secure</th>
+              <th scope="col">Used for</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each accounts}}
+              <tr>
+                <th scope="row">
+                  {{currency}} · {{label}}{{#if isDefault}} (default){{/if}}
+                  <span data-audience="technical"><code>{{merchantAccountId}}</code></span>
+                </th>
+                <td data-label="Status">{{status}}</td>
+                <td data-label="Payment methods">{{paymentMethodLabel}}</td>
+                <td data-label="Card 3D Secure">{{threeDSecureLabel}}</td>
+                <td data-label="Used for">{{roleLabel}}</td>
+              </tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </details>
+
+      <section class="route-restore-section" id="restore" aria-labelledby="route-restore-title">
+        <h2 id="route-restore-title">Restore starting routing</h2>
+        <p>The first save keeps a copy of the routing that was already in place. Restoring puts that starting set-up back. It does not change anything in Braintree.</p>
+        {{#if baselineAvailable}}
+          <form action="/demo/routes/restore" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <label class="route-confirm"><input type="checkbox" name="confirmRestore" value="restore-starting-policy" required> I understand this replaces the current routing rules.</label>
+            <button class="danger-button" type="submit">Restore starting routing</button>
+          </form>
+        {{else}}
+          <p class="route-restore-unavailable"><strong>No starting set-up saved yet.</strong> It will be saved automatically the first time you save a route change.</p>
+        {{/if}}
+      </section>
+    </main>
+  {{/if}}
+
+  {{> console/footer}}
+</body>
+</html>

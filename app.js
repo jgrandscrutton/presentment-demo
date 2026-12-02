@@ -1,149 +1,72 @@
-'use strict';
-
-const cookieParser = require('cookie-parser');
 const express = require('express');
 const exphbs = require('express-handlebars');
+const path = require('path');
+const cookieParser = require('cookie-parser');
 const logger = require('morgan');
-const path = require('node:path');
-const environment = require('./config/environment');
+const session = require('express-session');
+const { randomUUID } = require('node:crypto');
+const { store, billing } = require('./config/payment-runtime');
+const { createRoutingDemoApp } = require('./routing-demo');
+// The console's presenter bar partial is shared with the storefront layout.
+const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
 
-const { getRuntimeCatalogService } = require('./lib/catalog/runtime');
-// Storefront gateway configuration is needed only when its API is used.
-const apiRouter = (req, res, next) => require('./routes/api')(req, res, next);
-const basicRouter = require('./routes/basic');
-const demoApiRouter = require('./routes/demo-api');
-const demoDisputesRouter = require('./routes/demo-disputes');
-const demoLogRouter = require('./routes/demo-log');
-const demoPreflightRouter = require('./routes/demo-preflight');
-const demoRoutesRouter = require('./routes/demo-routes');
-const demoOperationsRouter = require('./routes/demo-operations');
-const demoRecurringApiRouter = require('./routes/demo-recurring-api');
-const demoRouter = require('./routes/demo');
 const storeRouter = require('./routes/store');
-const { createWebhookRouter } = require('./routes/demo-webhooks');
-const storefrontWebhookStore = require('./services/webhook-store');
+const basicRouter = require('./routes/basic')
+const apiRouter = require('./routes/api');
 
-function buildHealthStatus(catalogService = getRuntimeCatalogService()) {
-  const state = catalogService.getState();
-  const accounts = state.status === 'ok' && Array.isArray(state.accounts)
-    ? state.accounts
-    : [];
+const app = express();
 
-  return {
-    status: 'up',
-    environment: 'sandbox',
-    checks: {
-      server: 'up',
-      merchantAccountDiscovery: state.status,
-      braintreeConnectivity: 'not_checked',
-    },
-    gatewayMerchantId: state.gatewayMerchantId || null,
-    discoveredAt: state.discoveredAt || null,
-    configuredMerchantAccounts: accounts.length,
-    activeMerchantAccounts: accounts.filter((account) => account.status === 'active').length,
-    currencies: [...new Set(accounts.map((account) => account.currency))].sort(),
-  };
-}
+app.set('views', path.join(__dirname, 'views'));
+app.engine('hbs', exphbs.engine({ 
+  extname: '.hbs',
+  defaultLayout: 'main',
+  partialsDir: [
+    path.join(__dirname, 'views', 'partials'),
+    { dir: CONSOLE_PARTIALS_DIRECTORY, namespace: 'console' },
+  ],
+  helpers: {
+    eq: (a, b) => a === b,
+    gt: (a, b) => a > b,
+    incremented: n => n + 1,
+    decremented: n => Math.max(0, n - 1),
+    itemTotal: (price, quantity) => (price * quantity).toFixed(2),
+    or: (left, right) => Boolean(left || right),
+  }
+}));
+app.set('view engine', 'hbs');
 
-function createApp({
-  catalogService,
-  routers = {},
-  requestLogger = logger('dev'),
-} = {}) {
-  const app = express();
-  const healthCatalog = () => catalogService || getRuntimeCatalogService();
-  const currencyPart = new Intl.NumberFormat('en-GB', {
-    style: 'currency', currency: environment.braintree.currency, currencyDisplay: 'narrowSymbol',
-  }).formatToParts(0).find((part) => part.type === 'currency');
-  app.locals.currency = environment.braintree.currency;
-  app.locals.currencySymbol = currencyPart?.value || environment.braintree.currency;
+app.use(logger('dev'));
+// Merchant console (/demo, /api/demo, /health): parsed, guarded and answered
+// entirely inside its own sub-app, before the storefront's parsers and session,
+// so console requests never create or reuse shopper sessions.
+app.use(createRoutingDemoApp());
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
+app.use(cookieParser());
+app.use(express.static(path.join(__dirname, 'public')));
+app.use(session({
+  secret: process.env.SESSION_SECRET || store.secret(),
+  store: store.sessions,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 60 * 60 * 1000 },
+}));
+app.use((req, res, next) => {
+  req.session.billingOwner ||= randomUUID();
+  res.locals.cartCount = (req.session.cart || []).reduce((sum, item) => sum + item.quantity, 0);
+  next();
+});
 
-  app.set('views', path.join(__dirname, 'views'));
-  app.engine('hbs', exphbs.engine({
-    extname: '.hbs',
-    defaultLayout: 'store',
-    helpers: {
-      eq: (a, b) => a === b,
-      gt: (a, b) => a > b,
-    },
-  }));
-  app.set('view engine', 'hbs');
-
-  if (requestLogger) app.use(requestLogger);
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: false }));
-  app.use(cookieParser());
-  app.use(express.static(path.join(__dirname, 'public')));
-
-  app.get('/health', (req, res) => {
-    res.json(buildHealthStatus(healthCatalog()));
-  });
-
-  app.use('/demo/log', routers.demoLog || demoLogRouter);
-  app.use('/demo/disputes', routers.demoDisputes || demoDisputesRouter);
-  app.use('/demo/preflight', routers.demoPreflight || demoPreflightRouter);
-  app.use('/demo/routes', routers.demoRoutes || demoRoutesRouter);
-  app.use('/demo', routers.demo || demoRouter);
-  app.use('/', routers.store || storeRouter);
-  app.use('/basic', routers.basic || basicRouter);
-  app.use(
-    '/api/demo/transactions',
-    routers.demoOperations || demoOperationsRouter
-  );
-  app.use(
-    '/api/demo/recurring',
-    routers.demoRecurringApi || demoRecurringApiRouter
-  );
-  app.use('/api/demo', routers.demoApi || demoApiRouter);
-  const webhookActivity = createWebhookRouter({
-    getAdditionalActivity: () => storefrontWebhookStore.list(),
-  });
-  app.use('/api/webhooks', (req, res, next) => {
-    if (req.method === 'GET' && req.path === '/activity') return webhookActivity(req, res, next);
-    return next();
-  });
-  app.use('/api', routers.api || apiRouter);
-
-  app.use((req, res) => {
-    if (req.path === '/api' || req.path.startsWith('/api/')) {
-      return res.status(404).json({ success: false, error: 'API endpoint not found.' });
-    }
-    return res.status(404).send('Page not found.');
-  });
-
-  app.use((error, req, res, next) => {
-    if (res.headersSent) return next(error);
-    if (error?.code === 'CATALOG_UNAVAILABLE') {
-      if (req.path.startsWith('/api/')) {
-        return res.status(503).json({
-          success: false,
-          error: {
-            code: 'CATALOG_UNAVAILABLE',
-            message: 'Gateway unavailable. Refresh merchant accounts before continuing.',
-          },
-        });
-      }
-      return res
-        .status(503)
-        .type('text/plain')
-        .send('Gateway unavailable. Refresh merchant accounts from the routing demo.');
-    }
-    return next(error);
-  });
-
-  app.use((error, req, res, _next) => {
-    const status = error.statusCode || 500;
-    if (status >= 500) console.error(error);
-    res.status(status).json({ success: false,
-      error: status >= 500 ? 'Braintree request failed.' : error.message });
-  });
-
-  app.buildHealthStatus = () => buildHealthStatus(healthCatalog());
-  return app;
-}
-
-const app = createApp();
-app.createApp = createApp;
-app.buildHealthStatusFor = buildHealthStatus;
+app.use('/api/storefront', require('./routes/storefront-payment')(require('./config/braintree'), { store, billing }));
+app.use('/api/billing', require('./routes/billing')({ store, billing }));
+app.get('/billing', (req, res) => res.render('billing', { title: 'Your billing', billingDashboard: true }));
+app.use('/checkout', require('./routes/checkout'));
+app.use('/cart', require('./routes/cart'));
+app.use('/devices', require('./routes/devices'));
+app.use('/plans', require('./routes/plans'));
+app.use('/', require('./routes/index'));
+app.use('/', storeRouter);
+app.use('/basic', basicRouter);
+app.use('/api', apiRouter)
 
 module.exports = app;

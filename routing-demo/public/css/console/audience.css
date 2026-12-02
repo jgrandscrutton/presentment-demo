@@ -1,0 +1,63 @@
+/*
+ * Business / Technical view. Business is the default. Technical detail (raw
+ * merchant-account IDs, decision traces, redacted JSON, event IDs) stays in
+ * the DOM and is hidden with CSS, so tests and assistive tools still see it.
+ */
+html:not([data-audience="technical"]) [data-audience="technical"] {
+  display: none !important;
+}
+
+/* A flat segmented control: a grey track with a white selected chip. */
+.audience-switch {
+  background: var(--color-tint);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px;
+}
+
+.audience-option {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+}
+
+.audience-option:hover {
+  color: var(--color-text);
+}
+
+.audience-option[aria-pressed="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.audience-option:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 719px) {
+  .audience-option {
+    padding: 0 var(--space-1);
+  }
+}
+
+/* Small phones: the 44px-wide options keep their label room, with less side padding. */
+@media (max-width: 479px) {
+  .audience-option {
+    padding: 0 var(--space-0-5);
+  }
+}
