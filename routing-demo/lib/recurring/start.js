@@ -233,7 +233,10 @@ async function runRecurringStart({
           throw new ApiProblem(503, error.code, error.message, { retrySafe: true });
         }
         if (error?.code === 'PLAN_NOT_FOUND' || error?.code === 'PLAN_ROUTE_MISMATCH') {
-          throw new ApiProblem(422, error.code, error.message, { retrySafe: true });
+          throw new ApiProblem(422, error.code, error.message, {
+            retrySafe: true,
+            technicalDetail: error.technicalDetail,
+          });
         }
         throw new ApiProblem(
           400,

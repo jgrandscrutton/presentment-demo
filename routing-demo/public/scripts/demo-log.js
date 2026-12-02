@@ -30,6 +30,21 @@
     failed: 'Failed',
   });
 
+  // Whole-amount money text for the maximum a presenter may enter.
+  function formatMaximum(amount, currency) {
+    const numeric = Number(amount);
+    if (!currency || !Number.isFinite(numeric)) return `${amount} ${currency || ''}`.trim();
+    try {
+      return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(numeric);
+    } catch {
+      return `${amount} ${currency}`;
+    }
+  }
+
+  function sentenceCase(text) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
   function plainLiveStatus(rawStatus) {
     const key = String(rawStatus || '').trim().toLowerCase();
     if (key === '') return 'Unknown';
@@ -100,7 +115,7 @@
         input.dataset.maximumAmount = state.maximumAmount;
       }
       if (maximumCopy && state.maximumAmount) {
-        maximumCopy.textContent = `Maximum now: ${state.maximumAmount} ${payload.transaction?.currencyIsoCode || ''}`;
+        maximumCopy.textContent = `Maximum now: ${formatMaximum(state.maximumAmount, payload.transaction?.currencyIsoCode)}`;
       }
     }
 
@@ -108,7 +123,7 @@
     if (noActions) noActions.hidden = allowedCount !== 0;
     setStatus(
       entry,
-      `Live status: ${plainLiveStatus(payload.transaction?.status)} · ${allowedCount} action${allowedCount === 1 ? '' : 's'} available`,
+      `Live status: ${plainLiveStatus(payload.transaction?.status)}. ${allowedCount} action${allowedCount === 1 ? '' : 's'} available.`,
       allowedCount > 0 ? 'success' : ''
     );
     if (payload.transaction?.status) {
@@ -196,7 +211,7 @@
       const warning = payload.audit?.persisted === false
         ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
         : '';
-      setStatus(entry, `${action} succeeded.${warning}`, warning ? 'error' : 'success');
+      setStatus(entry, `${sentenceCase(action)} succeeded.${warning}`, warning ? 'error' : 'success');
       if (warning) return;
       window.location.reload();
     } catch (error) {
@@ -232,21 +247,21 @@
     const confirmation = resetButton.dataset.resetConfirmation;
     const endpoint = resetButton.dataset.resetEndpoint;
     if (!confirmation || !endpoint) {
-      setResetStatus('Local reset is unavailable. Nothing changed.', 'error');
+      setResetStatus('Clearing the activity history is unavailable. Nothing changed.', 'error');
       return;
     }
 
     const confirmed = typeof window.confirm === 'function' && window.confirm(
-      'Reset only this demo’s local audit history? This clears the visible event trail. It does not delete or change any Braintree transactions, subscriptions, customers, payment methods, or disputes.'
+      'Clear only this demo’s local activity history? This clears the visible event trail. It does not delete or change any Braintree transactions, subscriptions, customers, payment methods, or disputes.'
     );
     if (!confirmed) {
-      setResetStatus('Reset cancelled. Nothing changed.', 'neutral');
+      setResetStatus('Clearing cancelled. Nothing changed.', 'neutral');
       return;
     }
 
     resetButton.disabled = true;
     resetPanel.setAttribute('aria-busy', 'true');
-    setResetStatus('Clearing local demo history…', 'busy');
+    setResetStatus('Clearing the activity history…', 'busy');
     try {
       const { response, payload, readable } = await requestJson(endpoint, {
         method: 'POST',
@@ -260,7 +275,7 @@
         const resetError = new Error(
           readable && payload.error?.message
             ? payload.error.message
-            : 'Local demo history could not be cleared. Nothing in Braintree was changed.'
+            : 'The activity history could not be cleared. Nothing in Braintree was changed.'
         );
         resetError.safeResetMessage = true;
         throw resetError;
@@ -289,7 +304,7 @@
       setResetStatus(
         error?.safeResetMessage
           ? error.message
-          : 'Local demo history could not be cleared. Nothing in Braintree was changed.',
+          : 'The activity history could not be cleared. Nothing in Braintree was changed.',
         'error'
       );
     }
@@ -315,7 +330,14 @@
   function openLinkedEntry() {
     const hash = typeof window.location?.hash === 'string' ? window.location.hash : '';
     if (!hash.startsWith('#event-') || typeof document.getElementById !== 'function') return;
-    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    // A malformed fragment (for example #event-%E0) must not throw here.
+    let id;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+    const target = document.getElementById(id);
     if (!target) {
       showLinkedEventHidden(hash);
       return;
@@ -340,17 +362,30 @@
     location.assign(`${location.pathname || '/demo/log'}?${query}${hash}`);
   }
 
-  // Without a linked event, open the newest payment so the presenter lands on
-  // a full proof trail. Rows are rendered newest-first, so the first match wins.
-  // Opening fires the row's toggle listener, which loads live status only when
-  // the row is operable.
-  function openNewestPayment() {
-    const hash = typeof window.location?.hash === 'string' ? window.location.hash : '';
-    if (hash.startsWith('#event-') || typeof document.querySelector !== 'function') return;
-    const newest = document.querySelector('.transaction-log-entry[data-payment-row="true"]');
-    if (newest && newest.tagName === 'DETAILS') newest.open = true;
+  // The Gateway filter is a Technical view control, hidden in Business view.
+  // A hidden choice must not silently filter the rows a presenter is looking
+  // at, so Business view leaves it out of the request (the default applies).
+  // The disabled select is re-enabled on pageshow: a back-forward cache restore
+  // keeps the page's DOM, so without this the Technical view would show a
+  // disabled Gateway filter.
+  function leaveOutHiddenGateway() {
+    const form = document.querySelector('.log-filters');
+    if (!form || typeof form.addEventListener !== 'function') return;
+    form.addEventListener('submit', () => {
+      const gateway = form.querySelector('select[name="gateway"]');
+      const technical = document.documentElement?.getAttribute('data-audience') === 'technical';
+      if (gateway && !technical) gateway.disabled = true;
+    });
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('pageshow', () => {
+        const gateway = form.querySelector('select[name="gateway"]');
+        if (gateway) gateway.disabled = false;
+      });
+    }
   }
 
+  // Wire the Gateway filter first, so nothing that happens while opening a
+  // linked row can leave it unwired.
+  leaveOutHiddenGateway();
   openLinkedEntry();
-  openNewestPayment();
 })();

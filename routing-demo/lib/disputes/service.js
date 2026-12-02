@@ -40,7 +40,7 @@ function validateActionInput(action, rawBody) {
       throw new ApiProblem(
         400,
         'CONFIRMATION_REQUIRED',
-        `Explicit confirmation is required before ${action === 'accept' ? 'accepting' : 'finalizing'} a dispute.`
+        `Explicit confirmation is required before ${action === 'accept' ? 'accepting' : 'finalising'} a dispute.`
       );
     }
     return {};

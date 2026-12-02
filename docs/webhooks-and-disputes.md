@@ -1,14 +1,16 @@
 # Disputes and webhooks
 
-The **Disputes** page (`/demo/disputes`) shows disputes for sales made in this demo. A dispute can reach the page in three ways. Only one of them is a live notification from Braintree that needs a public address, and that one is optional for a presentation.
+The **Disputes** page (`/demo/disputes`) is the inbox of disputes this demo has recorded. A dispute can reach it in three ways. Only one of them is a live notification from Braintree that needs a public address, and that one is optional for a presentation.
+
+Only disputes on sales made in this demo can be acted on. Everything else is read-only. "Technical only" details show when **Detail level** is set to **Technical**.
 
 ## The three ways disputes appear
 
-| Route | Button or source | Where it comes from | Label on the page | Can you act on it? |
+| Route | Button or source | Where it comes from | How it shows | Can you act on it? |
 | --- | --- | --- | --- | --- |
-| 1. Disputes API check | **Check for disputes now** | The console asks Braintree directly about the most recent sales in this demo | "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
-| 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | "Signed webhook" | Yes, on the same condition |
-| 3. Sample notification | **Send a sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
+| 1. Disputes API check | **Check for disputes now** | The console asks Braintree directly about the most recent sales in this demo | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
+| 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | Technical only: Source "Signed webhook" | Yes, on the same condition |
+| 3. Sample | **Send sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A **Sample** tag on the card. Technical only: Source "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
 
 ### 1. Check for disputes now
 
@@ -27,11 +29,11 @@ Notification kinds the console accepts:
 - `dispute_opened`, `dispute_won`, `dispute_lost`
 - `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`
 
-Other kinds are ignored and logged as unsupported.
+Dispute kinds appear on the Disputes page and in Activity. Subscription kinds appear in Activity only. Other kinds are ignored and logged as unsupported.
 
 ### 3. Sample notifications
 
-Use **Send a sample notification** when a tunnel is not available. Choose one of these in the **Notification** list:
+Use **Send sample notification** when a tunnel is not available. Choose one of these in the **Sample type** list:
 
 - Dispute opened
 - Dispute won
@@ -40,19 +42,21 @@ Use **Send a sample notification** when a tunnel is not available. Choose one of
 - Subscription payment failed
 - Subscription past due
 
-The sample is signed locally by the Braintree SDK and recorded as if Braintree had sent it. It is labelled as a sample. Its ID does not exist in Braintree, so it cannot be checked, accepted, evidenced or finalised. Say so if asked. A sample proves that the console parses and records notifications. It does not prove that Braintree can reach this computer.
+The sample is signed locally by the Braintree SDK and recorded as if Braintree had sent it. Its card carries a **Sample** tag. Its ID does not exist in Braintree, so it cannot be checked, accepted, evidenced or finalised. Say so if asked. A sample proves that the console parses and records notifications. It does not prove that Braintree can reach this computer.
 
 ## When a dispute can be acted on
 
-The console offers **Accept dispute**, **Add text evidence** and **Finalise evidence** only when all of these are true:
+**Accept dispute**, **Finalise evidence** and **Add text evidence** are offered only when all of these are true:
 
-- the dispute is linked to a sale made in this demo, and
+- the dispute is linked to a sale made in this demo,
 - it is not a sample, and
-- it is open.
+- it is open at Braintree. The console checks this live before each action.
 
-For any other dispute, the page shows "This dispute is not linked to a verified sale made in this demo, so it is read-only."
+If a dispute is not open, its buttons are disabled and the card says "Read-only: this dispute is" followed by its status. For a dispute that is not linked to a sale, the card says "Not linked to a sale made in this demo, so it is read-only." For a sample, it says "Sample only. It was signed locally for this demo, so it cannot be checked or actioned."
 
-Accept and finalise ask you to confirm first. Accept concedes the disputed amount and cannot be undone. Finalise submits the evidence to the bank. Text evidence is limited to 4,000 characters, and the console does not show or store it. Braintree's Sandbox accepts `compelling_evidence` or `losing_evidence` as test text. See [sandbox-test-data.md](sandbox-test-data.md#dispute-outcome) for the dispute test card.
+**Accept dispute** and **Finalise evidence** ask you to confirm first. Accepting concedes the disputed amount and cannot be undone. Finalising sends the added evidence to the bank.
+
+To add evidence, open **Add text evidence**, type the text and select **Submit evidence**. Evidence text is limited to 4,000 characters, and the console does not keep it in the activity history. In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` loses it. See [sandbox-test-data.md](sandbox-test-data.md#dispute-outcome) for the dispute test card.
 
 Dispute actions always run from this computer, through the console's own pages.
 
@@ -82,17 +86,17 @@ Skip this section if you are using **Check for disputes now** and sample notific
 - Only `POST /api/webhooks/braintree`. Every other path returns 404.
 - The request must be form-encoded (`application/x-www-form-urlencoded`) and contain exactly two fields, `bt_signature` and `bt_payload`. Otherwise it returns 400 or 415.
 - The signature is checked with the Braintree SDK. An invalid signature returns 400. A notification that cannot be parsed returns 502.
-- The receiver does not show a page and does not serve the activity feed. Notifications it accepts appear in the console's Disputes page and Activity.
+- The receiver does not show a page and does not serve the activity feed. Dispute notifications it accepts appear on the Disputes page and in Activity. Subscription notifications appear in Activity.
 
 ## Safety notes
 
 - **The receiver listens on loopback only** (`127.0.0.1`). The tunnel is the only route to it from outside.
-- **The console refuses tunnelled requests that send forwarding headers.** Requests that come through a tunnel such as ngrok or cloudflared carry forwarding headers, or a Host name that is not `localhost`, and are refused. A relay that sends neither (raw `ssh -R` port forwarding, or a misconfigured proxy) is not refused, so never point one at the console's port. Keep the console on `localhost`. A tunnel to the storefront for Apple Pay keeps refunds, captures and dispute actions private only when it sends those headers. See [presenting-over-https.md](presenting-over-https.md).
+- **The console refuses tunnelled requests that send forwarding headers.** Requests that come through a tunnel such as ngrok or cloudflared carry forwarding headers, or a Host name that is not `localhost`, and are refused. A relay that sends neither (for example a proxy that rewrites the Host header to `localhost` and adds no forwarding headers) is not refused, so never point one at the console's port. Keep the console on `localhost`. A tunnel to the storefront for Apple Pay keeps refunds, captures and dispute actions private only when it sends those headers. See [presenting-over-https.md](presenting-over-https.md).
 - **Samples are never actionable.** They are labelled, read-only, and cannot be sent to Braintree.
 - **Stop the tunnel after the presentation.** Remove the webhook destination from the Control Panel if you no longer need it. Stopping the receiver does not change Braintree.
-- **Do not show raw notification payloads or signatures on screen.** The console does not display them. Keep any raw Control Panel webhook logs out of the room.
+- **Do not show raw notification payloads or signatures on screen.** The console shows only redacted details. Keep any raw Control Panel webhook logs out of the room.
 - **Retries.** Braintree's retry schedule is not documented in the sources used here. Do not promise a redelivery time.
 
 ## Disputes outside the demo
 
-Disputes on sales not made in this demo still appear in the inbox when Braintree sends them, but they are read-only. This keeps the presenter's actions limited to the sales the demo made.
+Disputes on sales not made in this demo still appear in the inbox when Braintree sends them. They show as "Not linked to a sale" and are read-only. This keeps the presenter's actions limited to the sales the demo made.

@@ -27,22 +27,26 @@ class PlanCatalogUnavailableError extends CatalogUnavailableError {
   }
 }
 
+// The message is plain English for the room; the raw plan ID travels as
+// technicalDetail and is shown only in the Technical view.
 class PlanNotFoundError extends Error {
   constructor(planId) {
-    super(`Subscription plan ${planId} is not available in the current catalog.`);
+    super('That subscription plan is not available any more. Refresh the page and choose a plan again.');
     this.name = 'PlanNotFoundError';
     this.code = 'PLAN_NOT_FOUND';
     this.planId = planId;
+    this.technicalDetail = `Subscription plan ${planId} is not in the current catalog.`;
   }
 }
 
 class PlanRouteMismatchError extends Error {
   constructor(planId, currency) {
-    super(`Subscription plan ${planId} is not available for the ${currency} recurring route.`);
+    super('That subscription plan is not available for this route.');
     this.name = 'PlanRouteMismatchError';
     this.code = 'PLAN_ROUTE_MISMATCH';
     this.planId = planId;
     this.currency = currency;
+    this.technicalDetail = `Subscription plan ${planId} is not available for the ${currency} recurring route.`;
   }
 }
 

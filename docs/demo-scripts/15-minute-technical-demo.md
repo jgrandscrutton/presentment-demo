@@ -6,15 +6,15 @@ Before the session, run through the rehearsal checklist in [presenter-guide.md](
 
 ## Before the audience joins
 
-- Start the app with `npm start`. Open **Readiness check** (`/demo/preflight`) and check the accounts, plans and notification state.
+- Start the app with `npm start`. Open **Readiness check** (`/demo/preflight`, from the **Presenter** menu) and check the accounts, plans and notification state.
 - Open **Run a payment** (`/demo/payments`) on `localhost`.
-- If you will edit routes, sign in on **Routing rules** (`/demo/routes`) in a separate tab before the session, so the passcode is not typed on screen.
-- Turn on **Technical view** only when you reach the proof section. Turn it back to **Business view** for the business questions.
+- If you will edit routes, sign in on **Routing rules** (`/demo/routes`, from the **Presenter** menu) in a separate tab before the session, so the passcode is not typed on screen.
+- Turn on **Technical** (in the header, under **Detail level**) only when you reach the proof section. Turn it back to **Business** for the business questions.
 - Have the Braintree Sandbox Control Panel open in another window, not on the shared screen.
 
 ## 0:00 to 1:30: Architecture and trust boundary
 
-Open **Start here** and point to the two doors. Then open **Run a payment**.
+Open **Start here** and point to the two buttons at the top, **Open the storefront** and **Run a payment**. Then select **Run a payment**.
 
 Say:
 
@@ -24,13 +24,13 @@ Point to the **Payment** and **Goes to** boxes in **Routing and proof**.
 
 ## 1:30 to 3:00: Readiness and honest state
 
-Open **Readiness check**.
+Open **Readiness check** from the **Presenter** menu.
 
-Point to **Merchant accounts**, **Routing set-up**, **Payment methods**, **Subscription plans** and **Notifications from Braintree**.
+Point to the checks **Merchant accounts**, **Routing set-up**, **Payment methods**, **Subscription plans** and **Notifications**, then to the **Notifications from Braintree** section.
 
 Say:
 
-> Discovery is read-only. Refresh only reads accounts and plans. Notifications are reported as they are: a past notification does not prove that the address works today.
+> Discovery is read-only. **Refresh merchant account details** only reads accounts and plans. Notifications are reported as they are: a past notification does not prove that the address works today.
 
 Point to **Review account warnings** if it appears on the Readiness check (the runner's warning box is **Things to check**). Explain any warning rather than hiding it.
 
@@ -58,7 +58,7 @@ Switch to **Technical view**. Open:
 - **Request the browser sent (sensitive data removed)**: the intent, not the account.
 - **Braintree's response (sensitive data removed)**: the returned transaction.
 
-Under **Expected vs returned by Braintree**, read the rows. A row reads "Confirmed: Braintree processed this as planned" when Braintree returned what the server expected, and "Mismatch" when it did not.
+Under **What Braintree returned**, read the rows. A row reads "Confirmed: Braintree processed this as planned" when Braintree returned what the server expected, and "Mismatch" when it did not.
 
 Say:
 
@@ -66,7 +66,7 @@ Say:
 
 ## 6:15 to 7:30: Same route, different payment method
 
-Select the "PayPal one-time purchase · <currency>" preset. Show that the **Goes to** account is the same as the card route for the same currency and payment type.
+Select the "<currency> PayPal purchase" preset. Show that the **Goes to** account is the same as the card route for the same currency and payment type.
 
 Say:
 
@@ -76,21 +76,21 @@ Approve in the PayPal Sandbox window with a Sandbox buyer. Note that each approv
 
 ## 7:30 to 9:45: Recurring models and vault boundaries
 
-Select "<currency> recurring billing · you run the schedule", then run the first payment. This saves the card (vault) and takes the first charge.
+Select "<currency> recurring billing", then run the first payment. This saves the card (vault) and takes the first charge.
 
-In the saved-payment panel, select **Run next billing cycle**. Point to **Sent to Braintree as** and its **Technical value**. The first recurring charge is sent as customer-initiated first recurring, and later cycles as merchant-initiated recurring.
+In the saved-payment panel, select **Run next billing cycle**. Point to **Sent to Braintree as** and its **Technical value**. The first payment shows as "First payment of a recurring series (customer present)", and repeat cycles as "Repeat recurring charge (merchant-initiated)". The technical values are `recurring_first` and `recurring`.
 
-Then select **Charge a one-time payment with this card** and point out that the one-time charge goes to the one-time account.
+Then select **Charge a one-time payment with this card** and point out that the one-off charge is routed by its own rule, using the same saved card.
 
-If a "Braintree Subscription" preset is listed, show the difference: Braintree runs the schedule. Use **Check subscription status**. Cancel only if rehearsed, and confirm the prompt.
+If a "<currency> Braintree Subscription" preset is listed, show the difference: Braintree runs the schedule. Use **Check subscription status**. Cancel only if rehearsed, and confirm the prompt.
 
 Say:
 
-> A vaulted card can serve several accounts, but the server decides which account each charge goes to. Model A keeps the schedule in our system. Model B hands the schedule to Braintree.
+> A vaulted card can serve several accounts, but the server decides which account each charge goes to. "You run the billing schedule" keeps the schedule in our system. "Braintree runs the billing schedule" hands it to Braintree.
 
 ## 9:45 to 12:00: Required bank check and a safe failure
 
-Select "<currency> one-time purchase with a bank check" (the required route, EUR in this build). Select **Check where it goes** and point to **Bank check policy**, **Applies to** and **Bank check result**.
+Select "<currency> purchase with 3D Secure" (the required route, EUR in this build). Select **Check where it goes** and point to **Bank check policy**, **Applies to** (Technical view) and **Bank check result**.
 
 Run with **No challenge**. After success, point to **Fraud chargeback liability moved to the bank** and **Fraud chargeback liability could move to the bank**. The second is what the bank check allows. The first is what Braintree returned.
 
@@ -104,7 +104,7 @@ If the card fields are not set up for the failure path, say so and move on.
 
 ## 12:00 to 13:15: Expected failures and the dispute and webhook boundary
 
-Select "<currency> bank decline · test amount" and "<currency> Braintree rejection · test amount". Point to **Expected to be declined by the bank** and **Expected to be rejected by Braintree**. Explain that the amounts are fixed Sandbox triggers (2001.00 and 5001.00 in two-decimal currencies).
+Select "<currency> bank decline" and "<currency> Braintree rejection". In **More options**, **Simulate the result** shows **Declined by the bank (test amount)** or **Rejected by Braintree (test amount)**. Explain that the amounts are fixed Sandbox triggers (2001.00 and 5001.00 in two-decimal currencies).
 
 Open **Disputes**. Select **Check for disputes now**. Explain the three sources: the Disputes API check, a signed webhook (if a tunnel is configured), and a sample notification.
 
@@ -126,7 +126,7 @@ Say:
 
 ## 14:30 to 15:00: Reset boundary and close
 
-Open **Readiness check**, go to **Reset demo**. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
+Open **Presenter**, then **Reset demo**. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
 
 Close:
 
@@ -135,8 +135,8 @@ Close:
 ## Questions you may get
 
 - **Which Braintree calls does the console make?** Discovery of merchant accounts and plans (read-only), client tokens for the resolved account, sales, vault and customer calls for recurring billing, subscription calls, transaction lookup and post-payment actions, the Disputes API search, and reporting searches. The Readiness check says which are read-only.
-- **Can the console reach a live merchant account?** No. It is Sandbox-only. If `BRAINTREE_ENVIRONMENT` is set to anything other than `sandbox`, the console shows its gateway-unavailable state and makes no payment calls.
-- **Is the console reachable from the internet?** No. It answers only on the presenting computer. It refuses requests that come through a tunnel which sends forwarding headers (ngrok and cloudflared do), so a tunnel to the storefront for Apple Pay keeps the console private. A relay that sends no such headers can still reach it, which is why the console is shown from `localhost` only.
+- **Can the console reach a live merchant account?** No. It is Sandbox-only. If `BRAINTREE_ENVIRONMENT` is set to anything other than `sandbox`, the console shows its unavailable state and does not create a gateway client.
+- **Is the console reachable from the internet?** Not by default. It answers on the presenting computer (`localhost`). It refuses requests that come through a tunnel which sends forwarding headers (ngrok and cloudflared do). A relay that sends no such headers can still reach it, so expose only the storefront port through a tunnel, never the console's port.
 - **What about PCI scope?** Card numbers go into Braintree's Hosted Fields. Ask the team's compliance contact for the formal scope statement. This demo does not make that claim.
 - **Is Drop-in used?** No. The demo uses Hosted Fields and the Braintree JavaScript client.
 - **Where is the code?** See the root README for the layout, and [routing-demo/README.md](../../routing-demo/README.md) for the console's modules, endpoints and invariants.

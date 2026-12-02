@@ -519,5 +519,10 @@ test('browser dispute UI polls without reload, preserves drafts, and uses textCo
   assert.doesNotMatch(script, /location\.reload/);
   assert.match(script, /window\.confirm/);
   assert.match(view, /aria-live="polite"/);
-  assert.match(view, /Dispute actions always run from this computer/);
+  assert.match(view, /Chargebacks on this demo's sales\. Accept them or send evidence from here\.</);
+  // One page-level live region for action outcomes. The card status line stays non-live.
+  assert.match(view, /<p id="dispute-action-status"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.doesNotMatch(view, /<div id="dispute-list"[^>]*aria-live/);
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'disputes.css'), 'utf8');
+  assert.doesNotMatch(css, /dispute-tool-status\[data-state="(?:success|error)"\]::before/);
 });

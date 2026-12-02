@@ -220,7 +220,7 @@ test('demo template presents dynamic discovery metadata, demo FX labels, and raw
     assert.match(html, new RegExp(`<code>${accountEntry.merchantAccountId}</code>`));
   }
 
-  assert.match(html, /Send every payment to the right merchant account/);
+  assert.match(html, /Each payment goes to the merchant account routing picks, and Braintree confirms it\./);
   assert.match(html, /id="payment-method-chooser"/);
   assert.match(html, /name="paymentMethod" value="card"/);
   assert.match(html, /name="paymentMethod" value="paypal"/);
@@ -274,8 +274,10 @@ test('demo template keeps the routing workflow focused and keyboard discoverable
     html,
     /<body[^>]*>\s*<a class="skip-link" href="#runner">Skip to the payment runner<\/a>/
   );
-  assert.match(html, /<h1 id="page-title">Send every payment to the right merchant account — and prove it\.<\/h1>/);
-  assert.match(html, /<h2 id="runner-title">Run a payment<\/h2>/);
+  assert.match(html, /<h1 id="page-title">Run a payment<\/h1>/);
+  assert.doesNotMatch(html, /class="demo-hero"|hero-meta|hero-actions/);
+  // The runner heading is screen-reader only: the page h1 is the visible title.
+  assert.match(html, /<h2 id="runner-title" class="visually-hidden">Run a payment<\/h2>/);
   assert.match(html, /<h3>Choose a payment<\/h3>/);
   assert.match(html, /aria-current="page"[^>]*>Run a payment<\/a>/);
   assert.match(html, /<h2 id="registry-title">Your merchant accounts<\/h2>/);
@@ -289,7 +291,7 @@ test('routing demo stylesheet exposes clean, accessible interaction contracts', 
     .map((name) => fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', name), 'utf8'))
     .join('\n');
 
-  assert.match(css, /--color-focus:\s*#3b82f6;/);
+  assert.match(css, /--color-focus-ring:\s*#2563eb;/);
   assert.match(css, /--color-accent:\s*#2563eb;/);
   assert.match(css, /--color-success:\s*#16a34a;/);
   assert.match(css, /--color-danger:\s*#dc2626;/);
@@ -492,8 +494,11 @@ test('runner presets lead with the home purchase and label what each one needs',
 
   const html = await render(model);
   assert.match(html, /class="scenario-preset is-selected"[^>]*data-scenario-id="gbp-one-time"/);
-  assert.match(html, /<span class="preset-badge preset-badge-required">3D Secure required<\/span>/);
-  assert.match(html, /<span class="preset-badge preset-badge-plan">Plan available<\/span>/);
+  // The one exception per preset travels as a chip, shown beside the selected summary.
+  assert.match(html, /data-scenario-id="eur-sca"[^>]*data-chip="3D Secure required"/);
+  assert.match(html, /data-scenario-id="gbp-subscription"[^>]*data-chip="Plan available"/);
+  assert.match(html, /id="preset-summary"/);
+  assert.doesNotMatch(html, /class="preset-badge|preset-meta|preset-badges/);
   assert.match(html, /data-payment-method="paypal"/);
   assert.match(html, /data-plan-id="gbp-monthly"/);
 });
@@ -515,4 +520,58 @@ test('runner copy keeps the business view free of engineering jargon and Stage l
   assert.match(html, /id="copy-dispute-card"/);
   assert.match(html, /id="copy-three-d-secure-card"/);
   assert.match(html, /id="expected-returned"[^>]*hidden/);
+});
+
+test('runner step numbers are hidden from assistive tech, so the completed tick is not read aloud', async () => {
+  const model = buildDemoViewModel(serviceWith());
+  const html = await render(model);
+  const steps = ['choose', 'preview', 'pay', 'verify'];
+  for (const [index, step] of steps.entries()) {
+    assert.match(html, new RegExp(`<li[^>]*data-runner-step="${step}"[^>]*><span aria-hidden="true">${index + 1}</span>`));
+  }
+  assert.doesNotMatch(html, /<span>[1-4]<\/span><div><strong>/);
+});
+
+test('runner fields are named by visible labels, and status glyphs are markup, not CSS content', async () => {
+  const model = buildDemoViewModel(serviceWith());
+  const html = await render(model);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'demo.css'), 'utf8');
+
+  // The Amount label holds only "Amount"; the prefix and FX guidance are linked, not part of the name.
+  assert.match(html, /<label for="amount">Amount<\/label>/);
+  assert.match(html, /<span id="currency-prefix" aria-hidden="true">/);
+  assert.match(html, /<input id="amount"[^>]*aria-describedby="amount-guidance"/);
+  assert.match(html, /<small id="amount-guidance" class="amount-guidance">/);
+
+  // Hosted-field containers are named groups; the dead aria-labels are gone.
+  for (const field of ['card-number', 'expiration-date', 'cvv']) {
+    assert.match(html, new RegExp(`<div id="${field}" class="hosted-field" role="group" aria-labelledby="${field}-label">`));
+    assert.match(html, new RegExp(`id="${field}-label"`));
+  }
+  assert.doesNotMatch(html, /class="hosted-field" aria-label=/);
+
+  // Each active account shows its status glyph in markup, aria-hidden.
+  assert.match(html, /<span class="status-glyph" aria-hidden="true">✓<\/span> Active/);
+  assert.match(html, /<span id="inspector-state-glyph"[^>]*aria-hidden="true"/);
+
+  // The glyph is no longer generated by CSS, so screen readers cannot read it out.
+  assert.doesNotMatch(css, /\.inspector-state[^{]*::before\s*\{[^}]*content:/);
+  assert.doesNotMatch(css, /\.account-status[^{]*::before\s*\{[^}]*content:/);
+
+  // The checkout status can take focus after a payment ends.
+  assert.match(html, /id="checkout-status"[^>]*tabindex="-1"/);
+});
+
+test('the runner words a rejected or ignored routing policy the same way as the other pages', () => {
+  for (const [policyStatus, expected] of [
+    ['applied', 'Your routing rules are in use'],
+    ['none', 'Automatic routing only'],
+    ['rejected', 'Routing rules need review'],
+    ['ignored', 'Routing rules need review'],
+  ]) {
+    const service = serviceWith();
+    const state = service.getState();
+    service.getState = () => ({ ...state, policyStatus });
+    assert.equal(buildDemoViewModel(service).policyStatusLabel, expected, policyStatus);
+  }
 });

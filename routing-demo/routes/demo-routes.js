@@ -281,6 +281,10 @@ function cookieValue(header) {
   return null;
 }
 
+function remoteAccessAllowed(environment = process.env) {
+  return String(environment.ROUTING_DEMO_ALLOW_REMOTE || '').trim().toLowerCase() === 'true';
+}
+
 function cookieAttributes(value, { maxAgeSeconds, secure }) {
   const attributes = [
     `${COOKIE_NAME}=${value}`,
@@ -328,8 +332,8 @@ function displayTimestamp(value) {
 }
 
 function policyStatusLabel(status) {
-  if (status === 'applied') return 'Saved routing rules in use';
-  if (typeof status !== 'string' || status === 'not_loaded') return 'Routing rules not loaded';
+  if (status === 'applied') return 'Your routing rules are in use';
+  if (typeof status !== 'string' || ['not_loaded', 'none'].includes(status)) return 'Automatic routing only';
   return 'Routing rules need review';
 }
 
@@ -392,17 +396,13 @@ function buildRouteMappingViewModel(
     catalogStatusLabel: catalogAvailable
       ? 'Merchant accounts ready'
       : 'Merchant accounts unavailable',
-    catalogStatusClass: catalogAvailable ? 'is-ready' : 'is-blocked',
-    catalogMessage: catalogAvailable
-      ? 'Only active merchant accounts from the connected Sandbox can be selected.'
-      : 'Refresh the readiness check before editing routes.',
     gatewayMerchantId:
       typeof state?.gatewayMerchantId === 'string'
         ? state.gatewayMerchantId
         : 'Not configured',
-    discoveredAt:
+    lastChecked:
       typeof state?.discoveredAt === 'string'
-        ? displayTimestamp(state.discoveredAt)
+        ? `Checked ${displayTimestamp(state.discoveredAt)}`
         : 'Not yet checked',
     policyStatus: typeof state?.policyStatus === 'string' ? state.policyStatus : 'not_loaded',
     policyStatusLabel: policyStatusLabel(state?.policyStatus),
@@ -531,6 +531,16 @@ function createDemoRoutesRouter({
 
   router.use(securityHeaders);
 
+  // Secure follows the connection. A request that reaches the console through
+  // an HTTPS proxy arrives over plain HTTP on the socket, so X-Forwarded-Proto
+  // counts too, but only with ROUTING_DEMO_ALLOW_REMOTE on (otherwise the
+  // local-only guard refuses forwarded requests before they get here).
+  function cookieSecure(req) {
+    if (req.secure === true) return true;
+    const forwarded = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    return remoteAccessAllowed(environment) && forwarded === 'https';
+  }
+
   function writeCookie(req, res, { auth, iat, csrf }, maxAgeMs) {
     const at = now();
     const value = sealPresenterState(signingKey(), {
@@ -542,13 +552,14 @@ function createDemoRoutesRouter({
     });
     res.setHeader('Set-Cookie', cookieAttributes(value, {
       maxAgeSeconds: Math.round(maxAgeMs / 1000),
-      secure: req.secure === true,
+      secure: cookieSecure(req),
     }));
   }
 
   // Every request gets a verified presenter state. Signed-in requests renew
-  // the 8-hour window; everything else receives a pre-login cookie that
-  // carries only the CSRF token, so the login form is protected too.
+  // the cookie, but the sign-in time still caps the session at 8 hours;
+  // everything else receives a pre-login cookie that carries only the CSRF
+  // token, so the login form is protected too.
   router.use((req, res, next) => {
     const current = passcode
       ? openPresenterState(signingKey(), cookieValue(req.headers.cookie), now())
@@ -683,7 +694,7 @@ function createDemoRoutesRouter({
   router.post('/logout', requireAuthentication, requireCsrf, (req, res) => {
     res.setHeader('Set-Cookie', cookieAttributes('', {
       maxAgeSeconds: 0,
-      secure: req.secure === true,
+      secure: cookieSecure(req),
     }));
     return res.redirect(303, '/demo/routes');
   });

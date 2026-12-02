@@ -58,7 +58,7 @@ function actionState(dispute) {
   const open = status === OPEN_STATUS;
   const unavailableReason = open
     ? null
-    : 'Only open disputes can be accepted, receive evidence, or be finalized.';
+    : 'Only open disputes can be accepted, receive evidence, or be finalised.';
   return {
     status,
     accept: { allowed: open, reason: unavailableReason },

@@ -1,175 +1,186 @@
-/* Payments across accounts (read-only report). Text is at least 12px. */
+/*
+ * Payments across accounts (read-only report). The header, page head, labels,
+ * status, buttons and data-table come from base.css. This sheet only sets the
+ * filter beside the page head, the one figure, the flat sections and notes.
+ */
+
 .reports-page {
   display: grid;
-  gap: 28px;
+  gap: var(--space-3);
   margin: 0 auto;
-  max-width: 1180px;
-  padding: 40px 24px 72px;
+  max-width: var(--page-max);
+  padding: 0 var(--page-gutter) var(--space-6);
 }
-.reports-hero h1 {
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  margin: 6px 0 12px;
+
+/* The one filter row sits in the page head, beside the title. */
+.reports-page > .page-head {
+  padding-bottom: 0;
 }
-.reports-hero p:last-child {
-  color: var(--muted);
-  max-width: 760px;
-  line-height: 1.6;
-}
-.reports-controls .reports-window {
-  align-items: end;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  display: grid;
-  gap: 16px;
-  grid-template-columns: 1fr auto auto;
-  padding: 20px 22px;
-}
-.reports-window h2 {
-  font-size: 1.05rem;
-  margin: 0 0 4px;
-}
-.reports-window p {
-  color: var(--muted);
+
+.reports-filter {
+  align-items: flex-end;
   margin: 0;
-  font-size: 13px;
 }
-.reports-window label {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
+
+.reports-filter select {
+  min-height: 48px;
+  min-width: 220px;
 }
-.reports-window select {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  font: inherit;
-  min-height: 44px;
-  padding: 0 12px;
+
+/* One figure: a payment count, never a sum across currencies. */
+.reports-figure {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: 40px;
+  margin: 0;
 }
+
+.reports-figure-value {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin-right: var(--space-0-5);
+}
+
+.reports-range {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .reports-section {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 20px;
   display: grid;
-  gap: 16px;
-  padding: 24px;
+  gap: var(--space-2);
 }
-.reports-heading {
-  align-items: end;
+
+.reports-section-head {
+  align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-0-5) var(--space-3);
   justify-content: space-between;
 }
-.reports-heading h2 {
-  font-size: 1.35rem;
-  margin: 4px 0 0;
+
+.reports-caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
 }
-.reports-heading p:not(.section-kicker) {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
-}
-.reports-note {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
-}
+
 .reports-table-wrap {
   overflow-x: auto;
 }
-.reports-table {
-  border-collapse: collapse;
-  font-size: 14px;
-  width: 100%;
+
+/* Tables scroll sideways on tablets and phones; the cue says so. */
+.reports-scroll-cue {
+  display: none;
 }
-.reports-table th,
-.reports-table td {
-  border-bottom: 1px solid var(--line);
-  padding: 12px 10px;
-  text-align: left;
-  vertical-align: top;
+
+.reports-table tbody th {
+  font-weight: 400;
 }
-.reports-table thead th {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
-}
-.reports-table .numeric {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.reports-table code {
+
+.reports-account {
+  color: var(--color-text);
   display: block;
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 4px;
-  word-break: break-all;
+  font-weight: 600;
 }
-.reports-status {
-  border-radius: 999px;
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 3px 10px;
-  background: var(--blue-50);
-  color: var(--blue-800);
+
+.reports-subtle {
+  color: var(--color-text-muted);
+  display: block;
 }
-.reports-status.is-completed {
-  background: var(--green-bg);
-  color: var(--green);
+
+.reports-table code {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  margin-top: var(--space-0-5);
+  overflow-wrap: anywhere;
 }
-.reports-status.is-failed {
-  background: var(--orange-bg);
-  color: var(--orange);
+
+.reports-table strong {
+  font-weight: 600;
 }
-.reports-state {
-  border: 1px dashed var(--line);
-  border-radius: 16px;
-  color: var(--muted);
+
+.reports-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+.reports-empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0;
+  padding: var(--space-1) 0;
+}
+
+.reports-empty.is-failed {
+  color: var(--color-danger-text);
+}
+
+.reports-notice {
   display: grid;
-  gap: 6px;
-  padding: 18px;
+  gap: var(--space-0-5);
 }
-.reports-state strong {
-  color: var(--ink);
-}
-.reports-state.is-failed {
-  border-color: var(--orange);
-  color: var(--ink);
-}
-.reports-state p,
-.reports-state code {
-  font-size: 13px;
+
+.reports-notice p {
   margin: 0;
 }
+
 .reports-technical {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
+
+.reports-technical summary {
+  align-items: center;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: flex;
+  min-height: 44px;
+}
+
 .reports-technical pre {
-  background: var(--blue-950);
-  border-radius: 14px;
-  color: #e7f2ff;
-  font-size: 12px;
+  background: var(--color-tint);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-xs);
   max-height: 320px;
   overflow: auto;
-  padding: 14px;
+  padding: var(--space-2);
 }
+
 .reports-boundary {
-  background: var(--blue-50);
-  border-radius: 16px;
-  display: grid;
-  gap: 4px;
-  padding: 16px 18px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  padding-top: var(--space-2);
 }
-.reports-boundary span {
-  color: var(--muted);
-  font-size: 13px;
+
+.reports-boundary strong {
+  color: var(--color-text);
+  display: block;
+  font-weight: 600;
 }
+
+@media (max-width: 1023px) {
+  .reports-scroll-cue {
+    color: var(--color-text-muted);
+    display: block;
+    font-size: var(--text-xs);
+    line-height: 16px;
+    margin: 0;
+  }
+}
+
 @media (max-width: 760px) {
-  .reports-controls .reports-window {
-    grid-template-columns: 1fr;
+  .reports-filter select {
+    min-width: 0;
+    width: 100%;
   }
 }

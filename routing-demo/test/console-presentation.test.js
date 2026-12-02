@@ -171,6 +171,24 @@ test('the console header offers both views as buttons with pressed state', () =>
   assert.match(css, /html:not\(\[data-audience="technical"\]\) \[data-audience="technical"\]\s*{\s*display: none/);
 });
 
+test('the header collapses into the Menu below one width, the same width the disclosure script uses', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  const script = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'console', 'common.js'), 'utf8');
+  assert.match(css, /@media \(max-width: 1115px\) \{/, 'the Menu disclosure applies up to 1115px');
+  assert.match(css, /@media \(min-width: 1116px\) \{\s*\.console-menu > summary \{\s*display: none/, 'the inline row starts at 1116px');
+  assert.match(script, /matchMedia\(WIDE_QUERY\)/);
+  assert.match(script, /WIDE_QUERY = '\(min-width: 1116px\)'/, 'common.js opens the Menu at the same width as the CSS');
+});
+
+test('the phone header keeps the brand and Presenter names for assistive tech when visually hidden', () => {
+  const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  assert.match(header, /<span class="brand-name">Merchant &amp; Co\.<\/span>/);
+  assert.match(header, /<span class="presenter-menu-label">Presenter<\/span>/);
+  assert.match(css, /@media \(max-width: 519px\) \{[\s\S]*?\.brand-name \{[^}]*position: absolute/);
+  assert.match(css, /@media \(max-width: 479px\) \{[\s\S]*?\.presenter-menu-label \{[^}]*position: absolute/);
+});
+
 test('the navigation has the agreed sections and no in-console link to the old runner path', () => {
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
   for (const label of ['Start here', 'Run a payment', 'Activity', 'Disputes', 'Readiness check', 'Routing rules']) {
@@ -227,4 +245,142 @@ test('the storefront engine renders the presenter bar partial with its links and
   assert.doesNotMatch(remote, /href="\/demo/);
   assert.match(remote, /href="\/">Storefront/);
   assert.match(remote, /runs on the presenting computer/);
+});
+
+// A minimal DOM for the header disclosures: the primary Menu (a details
+// element that is open on wide screens), the Presenter menu, and a control
+// outside both. It records listeners so the tests can fire them directly.
+function consoleChromeHarness({ wide }) {
+  const listeners = {};
+  const changeListeners = [];
+  const state = { focused: null };
+  const element = (classes, children = []) => {
+    const node = {
+      attrs: {},
+      children,
+      summary: null,
+      classList: { contains: (name) => classes.includes(name) },
+      hasAttribute: (name) => Object.hasOwn(node.attrs, name),
+      setAttribute: (name, value) => { node.attrs[name] = String(value); },
+      getAttribute: (name) => (Object.hasOwn(node.attrs, name) ? node.attrs[name] : null),
+      removeAttribute: (name) => { delete node.attrs[name]; },
+      contains: (other) => other === node || children.some((child) => child.contains(other)),
+      querySelector: (selector) => (selector === 'summary' ? node.summary : null),
+      focus: () => { state.focused = node; },
+    };
+    return node;
+  };
+
+  const consoleSummary = element([]);
+  const consoleMenu = element(['console-menu'], [consoleSummary]);
+  consoleMenu.summary = consoleSummary;
+  consoleMenu.setAttribute('open', '');
+
+  const presenterSummary = element([]);
+  const presenterLink = element([]);
+  const presenterPanel = element(['presenter-menu-panel'], [presenterLink]);
+  const presenterMenu = element(['presenter-menu'], [presenterSummary, presenterPanel]);
+  presenterMenu.summary = presenterSummary;
+
+  const outside = element([]);
+
+  const doc = {
+    documentElement: {
+      setAttribute() {},
+      getAttribute: () => null,
+      classList: { add() {}, remove() {}, contains: () => false },
+    },
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    querySelector: (selector) => (selector === '.console-menu' ? consoleMenu : null),
+    querySelectorAll: (selector) => {
+      if (selector === '.presenter-menu[open], .console-menu[open]') {
+        return [consoleMenu, presenterMenu].filter((node) => node.hasAttribute('open'));
+      }
+      return [];
+    },
+  };
+
+  const query = {
+    matches: wide,
+    addEventListener(type, fn) { if (type === 'change') changeListeners.push(fn); },
+  };
+  loadCommonScript({ document: doc, matchMedia: () => query });
+  for (const fn of listeners.DOMContentLoaded || []) fn();
+
+  return {
+    consoleMenu,
+    consoleSummary,
+    presenterMenu,
+    presenterLink,
+    outside,
+    state,
+    query,
+    fire(type, event) {
+      for (const fn of listeners[type] || []) fn(event);
+    },
+    changeWidth(matches) {
+      query.matches = matches;
+      for (const fn of changeListeners) fn();
+    },
+  };
+}
+
+test('the header Menu closes on Escape below 1116px and returns focus to its summary', () => {
+  const h = consoleChromeHarness({ wide: false });
+  assert.equal(h.consoleMenu.hasAttribute('open'), false, 'the narrow Menu starts closed');
+
+  h.consoleMenu.setAttribute('open', '');
+  h.fire('keydown', { key: 'Escape' });
+  assert.equal(h.consoleMenu.hasAttribute('open'), false);
+  assert.equal(h.state.focused, h.consoleSummary, 'focus goes back to the Menu summary');
+});
+
+test('the Presenter menu closes on Escape at any width and returns focus to its summary', () => {
+  for (const wide of [false, true]) {
+    const h = consoleChromeHarness({ wide });
+    h.presenterMenu.setAttribute('open', '');
+    h.fire('keydown', { key: 'Escape' });
+    assert.equal(h.presenterMenu.hasAttribute('open'), false, `Presenter closes (wide: ${wide})`);
+    assert.equal(h.state.focused, h.presenterMenu.summary);
+  }
+});
+
+test('a click outside closes the narrow Menu, and a click inside the Presenter panel keeps it open', () => {
+  const h = consoleChromeHarness({ wide: false });
+  h.consoleMenu.setAttribute('open', '');
+  h.presenterMenu.setAttribute('open', '');
+
+  h.fire('click', { target: h.presenterLink });
+  assert.equal(h.presenterMenu.hasAttribute('open'), true, 'a click inside the Presenter panel keeps it open');
+  assert.equal(h.consoleMenu.hasAttribute('open'), false, 'any other click closes the narrow Menu');
+
+  h.fire('click', { target: h.outside });
+  assert.equal(h.presenterMenu.hasAttribute('open'), false, 'an outside click closes the Presenter menu');
+});
+
+test('the wide header keeps the Menu open on outside clicks and Escape', () => {
+  const h = consoleChromeHarness({ wide: true });
+  assert.equal(h.consoleMenu.hasAttribute('open'), true, 'the wide Menu starts open');
+
+  h.fire('click', { target: h.outside });
+  h.fire('keydown', { key: 'Escape' });
+  assert.equal(h.consoleMenu.hasAttribute('open'), true, 'the inline row never closes on its own');
+  assert.equal(h.state.focused, null, 'Escape does not move focus off the inline row');
+});
+
+test('crossing the 1116px breakpoint closes the Menu when narrow and opens it when wide', () => {
+  const h = consoleChromeHarness({ wide: true });
+  h.changeWidth(false);
+  assert.equal(h.consoleMenu.hasAttribute('open'), false, 'narrow closes the Menu');
+
+  h.changeWidth(true);
+  assert.equal(h.consoleMenu.hasAttribute('open'), true, 'wide opens the Menu');
+});
+
+test('the Presenter menu list has no bullets, and the open Menu marker sits inside the link padding', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  assert.match(css, /\.presenter-menu-panel ul \{\s*list-style: none;\s*margin: 0;\s*padding: 0;\s*\}/);
+  const marker = css.match(/\.console-menu\[open\] > \.console-nav-list a\[aria-current="page"\]::after \{([^}]*)\}/);
+  assert.ok(marker, 'the open Menu marker rule exists');
+  assert.match(marker[1], /left: var\(--space-1\);/, 'the 3px marker sits at 8px, clear of the 16px text inset');
 });

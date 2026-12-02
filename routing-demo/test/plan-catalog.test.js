@@ -84,6 +84,23 @@ test('assertPlanForRoute distinguishes missing plans from currency mismatches', 
   );
 });
 
+test('plan route errors read plainly and keep the raw plan ID as technical detail only', () => {
+  const service = makeService();
+  return service.refresh().then(() => {
+    for (const [planId, currency] of [['missing-plan', 'USD'], ['usd-monthly', 'EUR']]) {
+      let thrown;
+      try {
+        service.assertPlanForRoute(planId, currency);
+      } catch (error) {
+        thrown = error;
+      }
+      assert.ok(thrown, `${planId} ${currency} throws`);
+      assert.doesNotMatch(thrown.message, new RegExp(planId), 'the Business message names no plan');
+      assert.match(thrown.technicalDetail, new RegExp(planId));
+    }
+  });
+});
+
 test('malformed and unroutable plans are excluded without failing account routing', async () => {
   const service = makeService({
     discoverPlans: async () => ({

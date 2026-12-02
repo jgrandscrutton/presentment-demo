@@ -281,9 +281,9 @@ function threeDSecureSummary(event) {
 
   if (transactionAuthenticated === false) {
     const scopeLabel = evidenceScope === 'subscription_transaction'
-      ? 'Subscription transaction'
+      ? 'Recurring charge'
       : evidenceScope === 'vaulted_one_time_transaction'
-        ? 'Vaulted one-time transaction'
+        ? 'One-off charge on a saved card'
         : '3D Secure evidence';
     return {
       label: `${scopeLabel} · Transaction not authenticated`,
@@ -301,9 +301,61 @@ function threeDSecureSummary(event) {
   };
 }
 
+// Presentation only: a short glyph-and-label state for the status component.
+// Colour never carries the meaning alone; the label and glyph always render.
+const PASSED_STATUSES = new Set([
+  'settled', 'settling', 'submitted_for_settlement', 'submitted_for_partial_settlement',
+  'partially_settled', 'refunded', 'partially_refunded',
+]);
+const FAILED_STATUSES = new Set([
+  'failed', 'processor_declined', 'gateway_rejected', 'settlement_declined', 'authorization_expired',
+]);
+const TONE_ICONS = Object.freeze({ passed: '✓', failed: '✕', neutral: '–' });
+
+function statusTone(value) {
+  const key = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (PASSED_STATUSES.has(key)) return 'passed';
+  if (FAILED_STATUSES.has(key)) return 'failed';
+  return 'neutral';
+}
+
+function verificationTone(verified) {
+  if (verified === true) return 'passed';
+  if (verified === false) return 'failed';
+  return 'neutral';
+}
+
+// The full 3D Secure sentence stays in the expanded row. The table shows the
+// outcome: the scope or policy segment is skipped, so a failed check keeps its
+// failure wording (the red colour is only a secondary cue).
+const SCOPED_THREE_D_SECURE_LABELS = [
+  'Required', 'Optional', 'Policy not recorded', 'Saved card set-up',
+  'Recurring charge', 'One-off charge on a saved card',
+];
+
+function threeDSecureShortLabel(label) {
+  const text = String(label || '').trim();
+  if (text === '') return 'Not recorded';
+  if (text.startsWith('Saved payment')) return 'No bank check';
+  if (text.endsWith('Transaction not authenticated')) return 'Not authenticated';
+  const parts = text.split(' · ');
+  if (parts.length >= 3 && SCOPED_THREE_D_SECURE_LABELS.includes(parts[0])) {
+    return parts[1];
+  }
+  return parts[0];
+}
+
+
 function isSampleRecord(event) {
   return event.sample === true;
 }
+
+// Dispute steps read the same as the Disputes page ("Finalise evidence").
+const DISPUTE_ACTION_LABELS = Object.freeze({
+  accept: 'Dispute accepted',
+  evidence: 'Evidence added',
+  finalize: 'Evidence finalised',
+});
 
 function eventTypeLabel(event) {
   if (event.type === 'webhook') {
@@ -321,7 +373,7 @@ function eventTypeLabel(event) {
     vault: 'Vault verification',
     subscription: 'Subscription',
     subscription_action: `Subscription · ${humanise(event.action) || 'Operation'}`,
-    dispute_action: `Dispute · ${humanise(event.action) || 'Operation'}`,
+    dispute_action: DISPUTE_ACTION_LABELS[event.action] || `Dispute · ${humanise(event.action) || 'Operation'}`,
   };
 
   return labels[event.type] || humanise(event.type) || 'Recorded event';
@@ -474,22 +526,24 @@ function buildDemoLogViewModel({
       statusRaw,
       paymentMethodLabel: paymentMethodLabel(event.paymentMethodType),
       threeDSecureLabel: threeDSecure.label,
+      threeDSecureRecorded: threeDSecure.label !== 'Not recorded',
       threeDSecureClass: threeDSecure.className,
       verificationLabel: event.verified === true
         ? 'Verified'
         : event.verified === false
           ? 'Not verified'
           : 'Not applicable',
-      verificationClass: event.verified === true
-        ? 'is-verified'
-        : event.verified === false
-          ? 'is-failed'
-          : 'is-neutral',
+      verificationTone: verificationTone(event.verified),
+      verificationIcon: TONE_ICONS[verificationTone(event.verified)],
+      statusTone: statusTone(statusRaw),
+      statusIcon: TONE_ICONS[statusTone(statusRaw)],
+      threeDSecureShortLabel: threeDSecureShortLabel(threeDSecure.label),
       canOperate,
-      isPaymentRow: event.type === 'transaction',
-      operationHeading: isTransactionRecord && !sample
+      operationHeading: canOperate
         ? 'Live transaction controls'
-        : 'Recorded event',
+        : isTransactionRecord && !sample
+          ? 'Transaction details'
+          : 'Recorded event',
       operationReason: canOperate
         ? 'Checking live Braintree status…'
         : sample
@@ -507,7 +561,7 @@ function buildDemoLogViewModel({
                     : !isCurrentGateway
                       ? 'Historical and legacy gateway events are read-only.'
                       : !activeAccountIds.has(accountId)
-                        ? 'The original merchant account is not active in the current catalog.'
+                        ? 'This account is no longer in use, so this payment is read-only.'
                         : 'The original route was not verified.',
       isFollowUp: Boolean(event.relatedEventId),
       inspectorJson: JSON.stringify(event, null, 2),
@@ -561,8 +615,8 @@ function buildDemoLogViewModel({
     }),
   ];
   const viewOptions = [
-    option(VIEW_PAYMENTS, 'Payments, lifecycle, disputes and webhooks', viewFilter),
-    option(VIEW_ALL, 'All events including route decisions', viewFilter),
+    option(VIEW_PAYMENTS, 'Payments, disputes and webhooks', viewFilter),
+    option(VIEW_ALL, 'Include route decisions', viewFilter),
   ];
   const hiddenNote = viewFilter === VIEW_PAYMENTS && hiddenCount > 0
     ? `${hiddenCount} route ${hiddenCount === 1 ? 'decision' : 'decisions'} hidden in this view`
@@ -583,6 +637,7 @@ function buildDemoLogViewModel({
     accountOptions,
     rows,
     hasRows: rows.length > 0,
+    nothingRecorded: allEvents.length === 0,
     visibleCount: rows.length,
     totalCount: inView.length,
     hiddenCount,
@@ -621,7 +676,7 @@ function createDemoLogRouter({
         success: false,
         error: {
           code: 'RESET_JSON_REQUIRED',
-          message: 'Local demo reset accepts only an explicit JSON request.',
+          message: 'Clearing the activity history accepts only an explicit JSON request.',
         },
       });
     }
@@ -633,7 +688,7 @@ function createDemoLogRouter({
         success: false,
         error: {
           code: 'RESET_CONFIRMATION_REQUIRED',
-          message: 'Confirm the local-only reset from the transaction log before continuing.',
+          message: 'Confirm the local-only clear from the Activity page before continuing.',
         },
       });
     }
@@ -642,7 +697,7 @@ function createDemoLogRouter({
         success: false,
         error: {
           code: 'RESET_UNAVAILABLE',
-          message: 'Local demo history cannot be reset right now. Nothing in Braintree was changed.',
+          message: 'The activity history cannot be cleared right now. Nothing in Braintree was changed.',
         },
       });
     }

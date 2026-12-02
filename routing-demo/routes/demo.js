@@ -56,7 +56,10 @@ const CATALOG_STATUS_LABELS = Object.freeze({
 
 const POLICY_STATUS_LABELS = Object.freeze({
   applied: 'Your routing rules are in use',
+  none: 'Automatic routing only',
   not_loaded: 'Automatic routing only',
+  ignored: 'Routing rules need review',
+  rejected: 'Routing rules need review',
 });
 
 // Short badges for each preset. Card routes say what the bank check is; the
@@ -123,7 +126,7 @@ function buildCurrencyOption(currency, unsupported = false) {
     code: currency,
     name: currencyDisplayName(currency),
     label: unsupported
-      ? `${currency} — not supported (safe stop)`
+      ? `${currency} — no merchant account`
       : `${currency} — ${currencyDisplayName(currency)}`,
     symbol: getCurrencySymbol(currency),
     minimum: range.minimum,
@@ -145,6 +148,10 @@ function buildCurrencyOption(currency, unsupported = false) {
   };
 }
 
+// Shown beside the account status as an aria-hidden glyph, so screen readers
+// hear only the status words.
+const ACCOUNT_STATUS_GLYPHS = Object.freeze({ active: '✓', pending: '!', suspended: '!' });
+
 function toAccountView(account) {
   const paymentTypes = Array.isArray(account.paymentTypes)
     ? account.paymentTypes
@@ -157,6 +164,7 @@ function toAccountView(account) {
     ...account,
     statusClass: `status-${String(account.status || 'unknown').replace(/[^a-z0-9_-]/gi, '-')}`,
     statusLabel: account.status === 'active' ? 'Active' : String(account.status || 'Unknown').replace(/_/g, ' '),
+    statusGlyph: ACCOUNT_STATUS_GLYPHS[account.status] || '',
     paymentTypes: paymentTypes.map((paymentType) => {
       const source = account.paymentTypeSources?.[paymentType] || account.roleSource;
       return {
@@ -297,7 +305,6 @@ function baseViewModel(state) {
     initialMaximum: '1999.99',
     initialStep: '0.01',
     demoFxLabel: DEMO_FX_METADATA.label,
-    demoFxDisclaimer: DEMO_FX_METADATA.disclaimer,
   };
 }
 
@@ -339,31 +346,38 @@ function buildDemoViewModel(
     const catalog = catalogService.getPublicMerchantAccounts();
     const accounts = catalog.map(toAccountView);
     const scenarios = [...buildDemoScenarios(catalog, { plans: state.plans })].map((scenario) => {
-      let outcomeLabel = 'Expected to be approved';
+      let outcomeLabel = 'Approved';
       let outcomeClass = 'approved';
 
       if (scenario.unsupported) {
         outcomeLabel = 'Stops before Braintree';
         outcomeClass = 'stop';
       } else if (scenario.disputeScenario) {
-        outcomeLabel = 'Expected to open a dispute';
+        outcomeLabel = 'Opens a dispute';
         outcomeClass = 'dispute';
       } else if (scenario.fraudScenario === 'review') {
-        outcomeLabel = 'Expected to be approved, flagged for review';
+        outcomeLabel = 'Approved, flagged for review';
         outcomeClass = 'approved';
       } else if (scenario.expectedOutcome === 'processor_declined') {
-        outcomeLabel = 'Expected to be declined by the bank';
+        outcomeLabel = 'Declined by the bank';
         outcomeClass = 'processor_declined';
       } else if (scenario.expectedOutcome === 'gateway_rejected') {
-        outcomeLabel = 'Expected to be rejected by Braintree';
+        outcomeLabel = 'Rejected by Braintree';
         outcomeClass = 'gateway_rejected';
       }
 
       const threeDSecurePolicy = routeThreeDSecurePolicy(scenario, catalog);
+      const badges = presetBadges({ ...scenario, threeDSecurePolicy });
       return {
         ...scenario,
         threeDSecurePolicy,
-        badges: presetBadges({ ...scenario, threeDSecurePolicy }),
+        badges,
+        // The one exception shown next to the selected preset. The 3D Secure
+        // "optional" badge is policy, not a prerequisite, so it stays out.
+        chipLabel: badges
+          .filter((badge) => badge.tone !== 'optional')
+          .map((badge) => badge.label)
+          .join(' · '),
         paymentMethod: scenario.paymentMethod || 'card',
         planId: scenario.planId || '',
         outcomeLabel,
@@ -452,6 +466,8 @@ function buildDemoViewModel(
         focusScenario?.transactionMode || 'submit_for_settlement',
       initialExpectedOutcome: focusScenario?.expectedOutcome || 'approved',
       initialRecurringModel: focusScenario?.recurringModel || 'merchant_managed',
+      initialSubtitle: focusScenario?.subtitle || '',
+      initialChip: focusScenario?.chipLabel || '',
       initialAmount:
         focusScenario?.amount || initialCurrencyOption?.demoAmount || '',
       initialCurrencySymbol: initialCurrencyOption?.symbol || initialCurrency || '—',

@@ -5,6 +5,7 @@
   const empty = document.getElementById('empty-disputes');
   const pollingStatus = document.getElementById('polling-status');
   const checkedTime = document.getElementById('polling-checked');
+  const actionStatus = document.getElementById('dispute-action-status');
   if (!list || !empty || !pollingStatus) return;
 
   let refreshInProgress = false;
@@ -57,18 +58,12 @@
     return { response, payload };
   }
 
-  function detail(label, value) {
+  // Technical-only rows. rawKey marks the value cell so a later poll can update it in place.
+  function detail(label, value, rawKey = null) {
     const wrapper = node('div');
-    wrapper.append(node('dt', '', label), node('dd', '', value || '—'));
-    return wrapper;
-  }
-
-  // Raw identifiers are shown only in the Technical view.
-  // rawKey marks the value cell so a later poll can update it in place.
-  function technicalDetail(label, value, rawKey = null) {
-    const wrapper = detail(label, value);
-    wrapper.setAttribute('data-audience', 'technical');
-    if (rawKey) wrapper.children[1].dataset[rawKey] = '';
+    const valueCell = node('dd', '', value || '—');
+    if (rawKey) valueCell.dataset[rawKey] = '';
+    wrapper.append(node('dt', '', label), valueCell);
     return wrapper;
   }
 
@@ -78,8 +73,7 @@
     sample: 'Sample (signed locally by the Braintree SDK)',
   });
 
-  // Plain names for Braintree statuses and reasons. The raw values stay in
-  // technical-only rows on each card.
+  // Plain names for Braintree statuses. Raw values stay in the Technical view.
   const STATUS_LABELS = Object.freeze({
     open: 'Open',
     disputed: 'Disputed',
@@ -88,6 +82,16 @@
     lost: 'Lost',
     accepted: 'Accepted',
   });
+  // Glyph plus label carries the meaning; colour only reinforces it.
+  const STATUS_TONES = Object.freeze({
+    open: { className: 'status--warning', glyph: '!' },
+    disputed: { className: 'status--warning', glyph: '!' },
+    under_review: { className: 'status--warning', glyph: '!' },
+    won: { className: 'status--passed', glyph: '✓' },
+    lost: { className: 'status--failed', glyph: '✕' },
+    accepted: { className: 'status--failed', glyph: '✕' },
+  });
+  const DEFAULT_TONE = Object.freeze({ className: '', glyph: '?' });
   const ACTION_NAMES = Object.freeze({
     accept: 'accept',
     evidence: 'evidence',
@@ -119,9 +123,49 @@
     return SOURCE_LABELS[dispute.source] || SOURCE_LABELS.signed_webhook;
   }
 
+  // A status badge is a glyph and a label. setStatusBadge updates it in place.
+  function statusBadge(status) {
+    const badge = node('span', 'status');
+    const icon = node('span', 'status-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    badge.append(icon, node('span'));
+    badge.dataset.disputeStatus = '';
+    setStatusBadge(badge, status);
+    return badge;
+  }
+
+  function setStatusBadge(badge, status) {
+    const key = String(status ?? '').trim().toLowerCase();
+    const tone = STATUS_TONES[key] || DEFAULT_TONE;
+    badge.className = tone.className ? `status ${tone.className}` : 'status';
+    badge.dataset.status = status || 'unknown';
+    badge.children[0].textContent = tone.glyph;
+    badge.children[1].textContent = plainStatus(status);
+  }
+
+  // Tool status uses the shared .status pattern: an aria-hidden glyph plus the
+  // text, so a screen reader hears the message and never the glyph.
+  const TOOL_STATUS_TONES = Object.freeze({
+    success: { className: 'status--passed', glyph: '✓' },
+    error: { className: 'status--failed', glyph: '✕' },
+  });
+
   function setPanelStatus(element, message, state = '') {
     if (!element) return;
-    element.textContent = message;
+    element.replaceChildren();
+    const tone = TOOL_STATUS_TONES[state];
+    if (!message) {
+      element.className = 'dispute-tool-status';
+      delete element.dataset.state;
+      return;
+    }
+    element.className = tone ? `dispute-tool-status status ${tone.className}` : 'dispute-tool-status status';
+    if (tone) {
+      const icon = node('span', 'status-icon', tone.glyph);
+      icon.setAttribute('aria-hidden', 'true');
+      element.append(icon);
+    }
+    element.append(node('span', '', message));
     if (state) element.dataset.state = state;
     else delete element.dataset.state;
   }
@@ -134,37 +178,107 @@
     else delete status.dataset.state;
   }
 
-  function setCardBusy(card, busy) {
-    for (const control of card.querySelectorAll('button, textarea')) {
-      control.disabled = busy;
+  // Per-card state: whether an action is running or locked, which actions
+  // Braintree last allowed, and the held result: the last action outcome, or a
+  // refused input, shown until the next action starts. Controls are derived from
+  // this, never set ad hoc.
+  const cardState = new WeakMap();
+
+  function stateOf(card) {
+    let state = cardState.get(card);
+    if (!state) {
+      state = { busy: false, locked: false, notice: null, allowed: {} };
+      cardState.set(card, state);
     }
+    return state;
+  }
+
+  // The page-level live region receives action outcomes only, never background
+  // ticks. The card's own status line is not live, so a poll cannot be announced.
+  // Clear before writing, so the same message is announced again.
+  function announceAction(card, message) {
+    if (!actionStatus) return;
+    const title = card.querySelector('[data-dispute-title]')?.textContent;
+    actionStatus.textContent = '';
+    actionStatus.textContent = title ? `${title}: ${message}` : message;
+  }
+
+  // Holds a result on the card. Polls and forced refreshes never overwrite it.
+  function holdResult(card, message, state) {
+    stateOf(card).notice = { message, state };
+    setCardStatus(card, message, state);
+  }
+
+  // Background writes to the card status line. They yield to a held result.
+  function showLiveStatus(card, message, state = '') {
+    if (stateOf(card).notice) return;
+    setCardStatus(card, message, state);
+  }
+
+  // A locked card (outcome unknown, or the local audit failed) stays locked until
+  // the page is reloaded. Its message is kept so no poll can overwrite it.
+  function lockCard(card, message, state) {
+    const cardStateValue = stateOf(card);
+    cardStateValue.busy = true;
+    cardStateValue.locked = true;
+    holdResult(card, message, state);
+    syncControls(card);
+  }
+
+  // Focus falls to the body when a focused control is disabled. It also counts as
+  // lost when it sits on a control in this card that is now disabled.
+  function focusWasLost(card) {
+    const active = document.activeElement;
+    if (!active || active === document.body) return true;
+    return card.contains(active) && active.disabled === true;
+  }
+
+  // A control that was focused when it was disabled gets focus back once it
+  // re-enables, unless the presenter has moved on to something else.
+  function returnFocusTo(control, hadFocus) {
+    if (!hadFocus) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === control) control.focus();
+  }
+
+  // Background refreshes never disable a control the presenter is using. If a
+  // control has to become unavailable while it is focused, it stays enabled and
+  // the server still refuses the action. Only an action in progress disables it.
+  function syncControls(card) {
+    const state = stateOf(card);
+    for (const control of card.querySelectorAll('[data-dispute-action]')) {
+      const enabled = !state.busy && state.allowed[control.dataset.disputeAction] === true;
+      if (!enabled && !state.busy && control === document.activeElement) continue;
+      control.disabled = !enabled;
+    }
+  }
+
+  function setCardBusy(card, busy) {
+    stateOf(card).busy = busy;
+    syncControls(card);
   }
 
   function applyActionState(card, payload) {
     const actions = payload.actions || {};
     const status = payload.dispute?.status || actions.status || 'unknown';
-    const statusBadge = card.querySelector('[data-dispute-status]');
-    if (statusBadge) {
-      statusBadge.textContent = plainStatus(status);
-      statusBadge.dataset.status = status;
-    }
+    const badge = card.querySelector('[data-dispute-status]');
+    if (badge) setStatusBadge(badge, status);
     const rawStatus = card.querySelector('[data-raw-status]');
     if (rawStatus) rawStatus.textContent = status;
 
+    const allowed = {};
     for (const action of ['accept', 'evidence', 'finalize']) {
-      const allowed = actions[action]?.allowed === true;
-      const controls = card.querySelectorAll(`[data-dispute-action="${action}"]`);
-      for (const control of controls) control.disabled = !allowed;
+      allowed[action] = actions[action]?.allowed === true;
     }
+    stateOf(card).allowed = allowed;
+    syncControls(card);
 
-    const available = ['accept', 'evidence', 'finalize'].some(
-      (action) => actions[action]?.allowed === true
-    );
-    setCardStatus(
+    const available = Object.values(allowed).some(Boolean);
+    showLiveStatus(
       card,
       available
-        ? `Live status: ${plainStatus(status)}. Actions are available for this open dispute.`
-        : `Live status: ${plainStatus(status)}. This dispute is read-only.`,
+        ? 'Actions are available for this open dispute.'
+        : `Read-only: this dispute is ${plainStatus(status).toLowerCase()}.`,
       available ? 'success' : ''
     );
   }
@@ -172,13 +286,15 @@
   async function refreshCardStatus(card, { force = false } = {}) {
     const eventId = card.dataset.eventId;
     if (!eventId || card.dataset.linked !== 'true' || actionsInProgress.has(eventId)) return;
+    // A locked card keeps its do-not-retry message; a poll must not re-enable or relabel it.
+    if (stateOf(card).locked) return;
     const cached = liveStatusCache.get(eventId);
     if (!force && cached && Date.now() - cached.checkedAt < LIVE_STATUS_TTL_MS) {
       applyActionState(card, cached.payload);
       return;
     }
-    setCardBusy(card, true);
-    setCardStatus(card, 'Checking live Braintree dispute status…');
+    // Text only: a background check must not disable or move any control.
+    showLiveStatus(card, 'Checking live Braintree dispute status…');
     try {
       const { response, payload } = await requestJson(
         `/demo/disputes/${encodeURIComponent(eventId)}/status`
@@ -189,13 +305,13 @@
       liveStatusCache.set(eventId, { checkedAt: Date.now(), payload });
       applyActionState(card, payload);
     } catch (error) {
-      setCardStatus(card, error.message, 'error');
+      showLiveStatus(card, error.message, 'error');
     }
   }
 
   async function performAction(card, action) {
     const eventId = card.dataset.eventId;
-    if (!eventId || actionsInProgress.has(eventId)) return;
+    if (!eventId || actionsInProgress.has(eventId) || stateOf(card).locked) return;
 
     let body;
     if (action === 'accept') {
@@ -207,17 +323,24 @@
     } else {
       const evidence = card.querySelector('[data-evidence-input]')?.value?.trim() || '';
       if (!evidence) {
-        setCardStatus(card, 'Enter text evidence before submitting.', 'error');
+        holdResult(card, 'Enter text evidence before submitting.', 'error');
         card.querySelector('[data-evidence-input]')?.focus();
         return;
       }
       body = { evidence };
     }
 
+    // The held result clears only once the action really starts. A cancelled
+    // confirmation or an empty draft leaves it in place.
+    stateOf(card).notice = null;
     actionsInProgress.add(eventId);
     liveStatusCache.delete(eventId);
     setCardBusy(card, true);
     setCardStatus(card, `${ACTION_PROGRESS[action] || 'Sending the action'}…`);
+    // lock: the outcome is unknown or the local audit failed, so no control may
+    // be re-enabled and the presenter must not retry from this page.
+    let lock = null;
+    let refreshAfter = false;
     try {
       const { response, payload } = await requestJson(
         `/demo/disputes/${encodeURIComponent(eventId)}/actions/${encodeURIComponent(action)}`,
@@ -229,31 +352,47 @@
       );
       if (!response.ok || payload.success !== true) {
         const message = payload.error?.message || `Braintree did not complete the ${ACTION_NAMES[action] || action}.`;
-        setCardStatus(card, message, 'error');
-        if (payload.retrySafe === false) return;
-        await refreshCardStatus(card, { force: true });
-        return;
+        if (payload.retrySafe === false) lock = { message, state: 'error' };
+        else {
+          // Held, so the forced status refresh below cannot replace the reason.
+          holdResult(card, message, 'error');
+          announceAction(card, message);
+          refreshAfter = true;
+        }
+      } else {
+        if (action === 'evidence') {
+          const input = card.querySelector('[data-evidence-input]');
+          if (input) input.value = '';
+        }
+        const warning = payload.audit?.persisted === false
+          ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
+          : '';
+        const message = `${ACTION_DONE[action] || 'Done.'}${warning}`;
+        liveStatusCache.set(eventId, { checkedAt: Date.now(), payload });
+        if (warning) lock = { message, state: 'error' };
+        else {
+          holdResult(card, ACTION_DONE[action] || 'Done.', 'success');
+          announceAction(card, ACTION_DONE[action] || 'Done.');
+          applyActionState(card, payload);
+        }
       }
-
-      if (action === 'evidence') {
-        const input = card.querySelector('[data-evidence-input]');
-        if (input) input.value = '';
-      }
-      const warning = payload.audit?.persisted === false
-        ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
-        : '';
-      setCardStatus(card, `${ACTION_DONE[action] || 'Done.'}${warning}`, warning ? 'error' : 'success');
-      liveStatusCache.set(eventId, { checkedAt: Date.now(), payload });
-      if (!warning) applyActionState(card, payload);
     } catch {
-      setCardStatus(
-        card,
-        'The connection ended before the action was confirmed. Do not retry; inspect the Sandbox Control Panel first.',
-        'error'
-      );
+      lock = {
+        message: 'The connection ended before the action was confirmed. Do not retry; inspect the Sandbox Control Panel first.',
+        state: 'error',
+      };
     } finally {
       actionsInProgress.delete(eventId);
     }
+    if (lock) {
+      lockCard(card, lock.message, lock.state);
+      announceAction(card, lock.message);
+    }
+    if (refreshAfter) await refreshCardStatus(card, { force: true });
+    if (!lock) setCardBusy(card, false);
+    // The focused control was disabled while the action ran, so focus is lost.
+    // Move it to the card's status line, which is focusable.
+    if (focusWasLost(card)) card.querySelector('[data-action-status]')?.focus();
   }
 
   function buildCard(dispute) {
@@ -263,87 +402,121 @@
     card.dataset.source = dispute.source || 'signed_webhook';
     // Sample disputes are never sent to the live status or action endpoints.
     card.dataset.linked = String(dispute.linked === true && !isSample);
+    // Only a linked dispute can be actioned. The server refuses the rest, so their
+    // cards get no action controls at all.
+    const canAct = card.dataset.linked === 'true';
 
-    const header = node('div', 'dispute-card-header');
-    const title = node('div');
-    const amountText = readableAmount(dispute.amount, dispute.currency);
-    title.append(
-      node('p', 'dispute-kicker', readableDate(dispute.receivedAt)),
-      node('h3', '', amountText === 'Not reported' ? 'Dispute' : `Dispute for ${amountText}`),
-      node('p', 'dispute-meta', plainText(dispute.disputeReason || dispute.webhookKind) || 'Reason not reported'),
-      node('p', 'dispute-source', sourceLabel(dispute))
+    // Stable per-dispute id, used to tie each control's accessible description to its card title.
+    const cardKey = String(dispute.eventId).replace(/[^A-Za-z0-9_-]/g, '');
+    const titleId = `dispute-title-${cardKey}`;
+    const describedBy = (element) => element.setAttribute('aria-describedby', titleId);
+
+    const summary = node('div', 'dispute-summary');
+    const info = node('div');
+    const reason = dispute.disputeReason || dispute.webhookKind;
+    const saleLine = dispute.linked ? 'Linked to a sale made in this demo' : 'Not linked to a sale';
+    const title = node('h3', '', reason ? plainText(reason) : 'Dispute');
+    title.id = titleId;
+    title.dataset.disputeTitle = '';
+    const titleRow = node('div', 'dispute-title-row');
+    titleRow.append(title);
+    // One small tag marks a sample; the sentence in the card status says the rest.
+    if (isSample) titleRow.append(node('span', 'dispute-sample-tag', 'Sample'));
+    info.append(
+      titleRow,
+      node('p', 'dispute-meta', `${readableDate(dispute.receivedAt)} · ${saleLine}`)
     );
-    const badge = node('span', 'dispute-status', plainStatus(dispute.disputeStatus));
-    badge.dataset.disputeStatus = '';
-    badge.dataset.status = dispute.disputeStatus || 'unknown';
-    header.append(title, badge);
-
-    const details = node('dl', 'dispute-details');
-    details.append(
-      detail('Amount', readableAmount(dispute.amount, dispute.currency)),
-      detail('Sale', dispute.linked ? 'Linked to a sale made in this demo' : 'Not linked'),
-      detail('Source', sourceLabel(dispute)),
-      technicalDetail('Transaction ID', dispute.transactionId || 'Not linked'),
-      technicalDetail('Merchant account ID', dispute.merchantAccountId || 'Not linked'),
-      technicalDetail('Notification type', dispute.webhookKind || 'Dispute event'),
-      technicalDetail('Dispute ID', dispute.disputeId || 'Not reported'),
-      technicalDetail('Reason code', dispute.disputeReason || 'Not reported'),
-      technicalDetail('Braintree status', dispute.disputeStatus || 'unknown', 'rawStatus')
+    const figures = node('div', 'dispute-figures');
+    figures.append(
+      node('p', 'numeric dispute-amount', readableAmount(dispute.amount, dispute.currency)),
+      statusBadge(dispute.disputeStatus)
     );
-    card.append(header, details);
+    summary.append(info, figures);
 
+    // A card without canAct gets no action controls at all: only the status sentence.
     const actions = node('div', 'dispute-actions');
     const status = node(
       'p',
       'action-status',
       isSample
-        ? 'Sample dispute. It was signed locally for the demonstration and does not exist in Braintree, so it cannot be checked or actioned.'
-        : dispute.linked
+        ? 'Sample only. It was signed locally for this demo, so it cannot be checked or actioned.'
+        : canAct
           ? 'Checking live Braintree dispute status…'
-          : 'This dispute is not linked to a verified sale made in this demo, so it is read-only.'
+          : 'Not linked to a sale made in this demo, so it is read-only.'
     );
     status.dataset.actionStatus = '';
+    // Not live: outcomes are announced by #dispute-action-status. Focusable so focus
+    // has somewhere to land when the action control it was on is disabled.
+    status.setAttribute('tabindex', '-1');
     actions.append(status);
 
-    const buttons = node('div', 'action-buttons');
-    const accept = node('button', 'danger', 'Accept dispute');
-    accept.type = 'button';
-    accept.disabled = true;
-    accept.dataset.disputeAction = 'accept';
-    accept.addEventListener('click', () => performAction(card, 'accept'));
-    const finalize = node('button', 'secondary', 'Finalise evidence');
-    finalize.type = 'button';
-    finalize.disabled = true;
-    finalize.dataset.disputeAction = 'finalize';
-    finalize.addEventListener('click', () => performAction(card, 'finalize'));
-    buttons.append(accept, finalize);
+    if (canAct) {
+      const buttons = node('div', 'action-buttons');
+      const accept = node('button', 'secondary-button', 'Accept dispute');
+      accept.type = 'button';
+      accept.dataset.disputeAction = 'accept';
+      accept.dataset.focusKey = 'accept';
+      describedBy(accept);
+      accept.addEventListener('click', () => performAction(card, 'accept'));
+      const finalize = node('button', 'secondary-button', 'Finalise evidence');
+      finalize.type = 'button';
+      finalize.dataset.disputeAction = 'finalize';
+      finalize.dataset.focusKey = 'finalize';
+      describedBy(finalize);
+      finalize.addEventListener('click', () => performAction(card, 'finalize'));
+      buttons.append(accept, finalize);
 
-    const evidenceForm = node('div', 'evidence-form');
-    const evidenceId = `evidence-${String(dispute.eventId).replace(/[^A-Za-z0-9_-]/g, '')}`;
-    const evidenceLabel = node('label', '', 'Text evidence');
-    evidenceLabel.htmlFor = evidenceId;
-    const textarea = node('textarea');
-    textarea.id = evidenceId;
-    textarea.maxLength = 4000;
-    textarea.placeholder = 'Sandbox examples: compelling_evidence or losing_evidence';
-    textarea.disabled = true;
-    textarea.dataset.evidenceInput = '';
-    textarea.dataset.disputeAction = 'evidence';
-    const submitEvidence = node('button', '', 'Add text evidence');
-    submitEvidence.type = 'button';
-    submitEvidence.disabled = true;
-    submitEvidence.dataset.disputeAction = 'evidence';
-    submitEvidence.addEventListener('click', () => performAction(card, 'evidence'));
-    evidenceForm.append(evidenceLabel, textarea, submitEvidence);
-    actions.append(buttons, evidenceForm);
-    card.append(actions);
+      const evidence = node('details', 'dispute-evidence');
+      const evidenceToggle = node('summary', '', 'Add text evidence');
+      evidenceToggle.dataset.focusKey = 'evidence-toggle';
+      const evidenceId = `evidence-${cardKey}`;
+      const evidenceForm = node('div', 'evidence-form');
+      const evidenceLabel = node('label', '', 'Evidence text');
+      evidenceLabel.htmlFor = evidenceId;
+      const textarea = node('textarea');
+      textarea.id = evidenceId;
+      textarea.maxLength = 4000;
+      textarea.placeholder = 'Describe the evidence in a sentence or two';
+      textarea.dataset.evidenceInput = '';
+      textarea.dataset.disputeAction = 'evidence';
+      textarea.dataset.focusKey = 'evidence-text';
+      describedBy(textarea);
+      const note = node('p', 'dispute-technical-note', 'Sandbox examples: compelling_evidence or losing_evidence');
+      note.setAttribute('data-audience', 'technical');
+      const submitEvidence = node('button', 'secondary-button', 'Submit evidence');
+      submitEvidence.type = 'button';
+      submitEvidence.dataset.disputeAction = 'evidence';
+      submitEvidence.dataset.focusKey = 'submit-evidence';
+      describedBy(submitEvidence);
+      submitEvidence.addEventListener('click', () => performAction(card, 'evidence'));
+      evidenceForm.append(evidenceLabel, textarea, note, submitEvidence);
+      evidence.append(evidenceToggle, evidenceForm);
 
+      actions.insertBefore(buttons, status);
+      actions.append(evidence);
+    }
+
+    const technical = node('dl', 'dispute-technical');
+    technical.setAttribute('data-audience', 'technical');
+    technical.append(
+      detail('Source', sourceLabel(dispute)),
+      detail('Transaction ID', dispute.transactionId || 'Not linked'),
+      detail('Merchant account ID', dispute.merchantAccountId || 'Not linked'),
+      detail('Notification type', dispute.webhookKind || 'Dispute event'),
+      detail('Dispute ID', dispute.disputeId || 'Not reported'),
+      detail('Reason code', dispute.disputeReason || 'Not reported'),
+      detail('Braintree status', dispute.disputeStatus || 'unknown', 'rawStatus')
+    );
+
+    card.append(summary, actions, technical);
+    syncControls(card);
     return card;
   }
 
   // Cards are kept between polls. A card is rebuilt only when its dispute has
-  // changed, and then its evidence draft and keyboard focus are carried over, so
-  // a poll never wipes what the presenter is typing or moves their focus.
+  // changed. The rebuilt card then inherits the control state, the evidence
+  // draft, any open evidence panel and keyboard focus, so a poll never disables
+  // or drops what the presenter is using.
   const cardsByEventId = new Map();
   let lastPollingText = null;
 
@@ -357,23 +530,68 @@
     return JSON.stringify(dispute);
   }
 
-  function carryOverDraftAndFocus(previousCard, nextCard) {
+  function carryOverDraft(previousCard, nextCard) {
+    const previous = stateOf(previousCard);
+    cardState.set(nextCard, {
+      busy: previous.busy,
+      locked: previous.locked,
+      notice: previous.notice,
+      allowed: { ...previous.allowed },
+    });
+    syncControls(nextCard);
+    if (previous.notice) setCardStatus(nextCard, previous.notice.message, previous.notice.state);
+
     const draftEvidence = previousCard.querySelector('[data-evidence-input]');
     const nextInput = nextCard.querySelector('[data-evidence-input]');
     if (draftEvidence && nextInput && draftEvidence.value) {
       nextInput.value = draftEvidence.value;
     }
+    const previousEvidence = previousCard.querySelector('details');
+    const nextEvidence = nextCard.querySelector('details');
+    if (previousEvidence?.open && nextEvidence) nextEvidence.open = true;
+  }
+
+  // Focus is captured before a rebuilt card replaces the old one and restored
+  // after the new card is in the document (a detached element cannot take focus).
+  function captureFocus(card) {
     const focused = document.activeElement;
-    if (!focused || !previousCard.contains(focused) || !focused.dataset?.disputeAction) return;
-    const replacement = Array.from(
-      nextCard.querySelectorAll(`[data-dispute-action="${focused.dataset.disputeAction}"]`)
-    ).find((candidate) => candidate.tagName === focused.tagName);
-    if (replacement && typeof replacement.focus === 'function') replacement.focus();
+    if (!focused || !card.contains(focused) || !focused.dataset?.focusKey) return null;
+    return {
+      key: focused.dataset.focusKey,
+      selectionStart: focused.selectionStart,
+      selectionEnd: focused.selectionEnd,
+    };
+  }
+
+  function restoreFocus(card, saved) {
+    if (!saved) return;
+    const target = card.querySelector(`[data-focus-key="${saved.key}"]`);
+    if (!target) return;
+    // The control the presenter is on stays enabled, as it did on the old card,
+    // unless an action is running.
+    if (target.disabled && !stateOf(card).busy) target.disabled = false;
+    if (typeof target.focus === 'function') target.focus();
+    if (typeof saved.selectionStart === 'number' && typeof target.setSelectionRange === 'function') {
+      target.setSelectionRange(saved.selectionStart, saved.selectionEnd);
+    }
+  }
+
+  // Keeps every card that is still in the inbox where it is, so focus inside
+  // it survives. Only stale cards are removed and only misplaced cards move.
+  function reconcileList(ordered) {
+    const keep = new Set(ordered);
+    for (const child of [...list.children]) {
+      if (!keep.has(child)) child.remove();
+    }
+    ordered.forEach((card, index) => {
+      if (list.children[index] !== card) list.insertBefore(card, list.children[index] || null);
+    });
   }
 
   function syncDisputeCards(disputes) {
     const ordered = [];
     const seen = new Set();
+    let focusToRestore = null;
     for (const dispute of disputes) {
       seen.add(dispute.eventId);
       const key = disputeKey(dispute);
@@ -383,17 +601,19 @@
         continue;
       }
       const card = buildCard(dispute);
-      if (previous) carryOverDraftAndFocus(previous.card, card);
+      if (previous) {
+        const saved = captureFocus(previous.card);
+        if (saved) focusToRestore = { card, saved };
+        carryOverDraft(previous.card, card);
+      }
       cardsByEventId.set(dispute.eventId, { key, card });
       ordered.push(card);
     }
     for (const eventId of [...cardsByEventId.keys()]) {
       if (!seen.has(eventId)) cardsByEventId.delete(eventId);
     }
-    const current = [...list.children];
-    const unchanged = current.length === ordered.length &&
-      current.every((card, index) => card === ordered[index]);
-    if (!unchanged) list.replaceChildren(...ordered);
+    reconcileList(ordered);
+    if (focusToRestore) restoreFocus(focusToRestore.card, focusToRestore.saved);
     for (const card of ordered) refreshCardStatus(card);
   }
 
@@ -417,9 +637,7 @@
         if (!visibleEventIds.has(eventId)) liveStatusCache.delete(eventId);
       }
       syncDisputeCards(payload.disputes);
-      setPollingStatus(payload.disputes.length === 0
-        ? 'No disputes yet. Check for disputes now, or wait for a signed Braintree notification.'
-        : `${payload.disputes.length} dispute${payload.disputes.length === 1 ? '' : 's'} in the inbox.`);
+      setPollingStatus(`${payload.disputes.length} dispute${payload.disputes.length === 1 ? '' : 's'}`);
       if (checkedTime) {
         checkedTime.textContent = `Last checked ${new Date().toLocaleTimeString('en-GB')}`;
       }
@@ -445,6 +663,7 @@
   const checkButton = document.getElementById('check-disputes-button');
   const checkStatus = document.getElementById('check-disputes-status');
   checkButton?.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === checkButton;
     checkButton.disabled = true;
     setPanelStatus(checkStatus, 'Asking Braintree about your recent sales…');
     try {
@@ -462,6 +681,7 @@
       setPanelStatus(checkStatus, error.message, 'error');
     } finally {
       checkButton.disabled = false;
+      returnFocusTo(checkButton, hadFocus);
     }
   });
 
@@ -471,6 +691,7 @@
   sampleForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const submit = sampleForm.querySelector('button[type="submit"]');
+    const hadFocus = Boolean(submit) && document.activeElement === submit;
     if (submit) submit.disabled = true;
     const label = sampleKind?.selectedOptions?.[0]?.textContent || 'Sample notification';
     setPanelStatus(sampleStatus, 'Signing a sample notification…');
@@ -486,7 +707,7 @@
       setPanelStatus(
         sampleStatus,
         payload.recorded
-          ? `Recorded: ${label}. It is labelled Sample (signed locally by the Braintree SDK) and cannot be actioned.`
+          ? `Recorded: ${label}. It is marked as a sample.`
           : 'The sample was signed but not recorded. Try again.',
         payload.recorded ? 'success' : 'error'
       );
@@ -494,7 +715,10 @@
     } catch (error) {
       setPanelStatus(sampleStatus, error.message, 'error');
     } finally {
-      if (submit) submit.disabled = false;
+      if (submit) {
+        submit.disabled = false;
+        returnFocusTo(submit, hadFocus);
+      }
     }
   });
 

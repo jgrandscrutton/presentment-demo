@@ -137,8 +137,9 @@ function requestHostname(req) {
 /**
  * True when the request was made on this computer: loopback socket, loopback
  * Host header (which also defeats DNS rebinding) and no proxy/tunnel headers.
- * A tunnel to the storefront (for example for Apple Pay over HTTPS) therefore
- * never exposes the console's payment, refund or dispute controls.
+ * A tunnel to the storefront (for example for Apple Pay over HTTPS) does not
+ * expose the console's payment, refund or dispute controls when it adds a
+ * forwarding header. A tunnel that adds none is covered by the limit below.
  *
  * Limit: this trusts what the client and any relay send. A relay that adds none
  * of the forwarding headers and keeps a loopback Host (a raw TCP tunnel, ssh -R,
@@ -157,9 +158,34 @@ function remoteConsoleAllowed(environment = process.env) {
   return String(environment.ROUTING_DEMO_ALLOW_REMOTE || '').trim().toLowerCase() === 'true';
 }
 
+function normaliseName(value) {
+  return String(value || '').trim().toLowerCase().replace(/\.$/, '');
+}
+
+/**
+ * With ROUTING_DEMO_ALLOW_REMOTE=true the console answers devices on the
+ * network, but only for Host values that are IP literals or names this
+ * computer answers to: localhost, HOST (when it is a name), this computer's
+ * name and its .local name. A DNS-rebinding page needs a name it controls, so
+ * any other name is refused.
+ */
+function hostAllowedForRemote(req, environment) {
+  const hostname = normaliseName(requestHostname(req));
+  if (hostname === '') return false;
+  if (net.isIP(hostname) !== 0) return true;
+  const machine = normaliseName(os.hostname());
+  const allowed = new Set(['localhost', normaliseName(environment.HOST)]);
+  if (machine !== '') {
+    allowed.add(machine);
+    allowed.add(`${machine}.local`);
+  }
+  return allowed.has(hostname);
+}
+
 // The one decision the guard, the presenter bar and the start-up banner share.
 function consoleReachable(req, environment = process.env) {
-  return remoteConsoleAllowed(environment) || isLocalRequest(req);
+  if (remoteConsoleAllowed(environment)) return hostAllowedForRemote(req, environment);
+  return isLocalRequest(req);
 }
 
 const LOCAL_ONLY_MESSAGE =
@@ -168,6 +194,21 @@ const LOCAL_ONLY_COPY = Object.freeze({
   heading: 'The merchant console runs on the presenting computer.',
   message: 'Open the merchant console on that computer at http://localhost. The storefront is still available here.',
 });
+// HOST set to one specific address means the console never listens on
+// localhost, so the default instruction would send the reader to a dead address.
+const LOCAL_ONLY_SINGLE_HOST_MESSAGE =
+  'The merchant console only runs on the presenting computer. Because HOST is set to a single address, restart the demo with HOST=0.0.0.0, then open http://localhost on that computer.';
+const LOCAL_ONLY_SINGLE_HOST_COPY = Object.freeze({
+  heading: 'The merchant console runs on the presenting computer.',
+  message: 'Because HOST is set to a single address, restart the demo with HOST=0.0.0.0, then open http://localhost on the presenting computer. The storefront is still available here.',
+});
+function localOnlyRefusal(environment = process.env) {
+  const host = String(environment.HOST || '').trim();
+  const singleHost = host !== '' && !isLoopbackHost(host) && !isWildcardHost(host);
+  return singleHost
+    ? { message: LOCAL_ONLY_SINGLE_HOST_MESSAGE, copy: LOCAL_ONLY_SINGLE_HOST_COPY }
+    : { message: LOCAL_ONLY_MESSAGE, copy: LOCAL_ONLY_COPY };
+}
 const CROSS_SITE_MESSAGE =
   'The merchant console only accepts actions started from its own pages. Go back to the console and try again.';
 const CROSS_SITE_COPY = Object.freeze({
@@ -195,14 +236,15 @@ function renderForbiddenPage(res, copy) {
 function requireLocalConsole({ environment = process.env } = {}) {
   return function requireLocalConsoleRequest(req, res, next) {
     if (consoleReachable(req, environment)) return next();
+    const refusal = localOnlyRefusal(environment);
     if (isApiRequest(req)) {
       return res.status(403).json({
         success: false,
-        error: { code: 'CONSOLE_LOCAL_ONLY', message: LOCAL_ONLY_MESSAGE },
+        error: { code: 'CONSOLE_LOCAL_ONLY', message: refusal.message },
       });
     }
-    if (wantsConsolePage(req)) return renderForbiddenPage(res, LOCAL_ONLY_COPY);
-    return res.status(403).type('text/plain').send(LOCAL_ONLY_MESSAGE);
+    if (wantsConsolePage(req)) return renderForbiddenPage(res, refusal.copy);
+    return res.status(403).type('text/plain').send(refusal.message);
   };
 }
 
@@ -460,13 +502,13 @@ function describeConsoleAccess({
   } else {
     lines.push(`Shopper storefront: http://${displayHost(host)}:${port}/`);
     warnings.push(
-      `HOST is set to ${host}, so the merchant console cannot be reached: it only answers at http://localhost on this computer, which this setting does not listen on. Set HOST=0.0.0.0 to share the storefront on your network, then open the console at ${local}/demo.`
+      `HOST is set to ${host}, so the merchant console cannot be reached from any device, this one included. Set HOST=0.0.0.0 to share the storefront on your network, then open the console at ${local}/demo on this computer.`
     );
   }
 
   if (remote) {
     warnings.push(
-      'ROUTING_DEMO_ALLOW_REMOTE=true: the merchant console (payments, refunds, captures and disputes) accepts requests from any device that can reach this port. Only use this on a network you trust, and remove the setting afterwards.'
+      'ROUTING_DEMO_ALLOW_REMOTE=true: the merchant console (payments, refunds, captures and disputes) accepts requests from devices on your network that open it by IP address or by this computer\'s name. Other names are refused. Only use this on a network you trust, and remove the setting afterwards.'
     );
   }
   return { lines, warnings };
@@ -593,22 +635,41 @@ async function migrateLegacyState({
   if (await fileExists(marker)) return [];
 
   const copied = [];
+  const skipped = [];
+  // A file whose target already exists is kept as it is and recorded, so the
+  // marker shows what was not imported. The marker is still written.
+  const importFile = async (source, target, name) => {
+    if (await copyIfAbsent(source, target)) {
+      copied.push(name);
+    } else if (await fileExists(source)) {
+      skipped.push(name);
+    }
+  };
   if (typeof merchantId === 'string' && /^[A-Za-z0-9_-]+$/.test(merchantId)) {
     for (const filename of [`${merchantId}.json`, `${merchantId}.presenter-baseline.json`]) {
-      if (await copyIfAbsent(
+      await importFile(
         path.join(legacyPoliciesDirectory, filename),
-        path.join(policiesDirectory, filename)
-      )) {
-        copied.push(filename);
-      }
+        path.join(policiesDirectory, filename),
+        filename
+      );
     }
   }
-  if (await copyIfAbsent(legacyEventsFile, eventsFile)) copied.push(path.basename(eventsFile));
+  await importFile(legacyEventsFile, eventsFile, path.basename(eventsFile));
 
   await fs.mkdir(dataDirectory, { recursive: true, mode: 0o700 });
-  await fs.writeFile(marker, `${new Date().toISOString()} ${copied.join(' ')}\n`, { mode: 0o600 });
+  const skippedNote = skipped.length > 0 ? ` skipped (already present): ${skipped.join(' ')}` : '';
+  await fs.writeFile(
+    marker,
+    `${new Date().toISOString()} ${copied.join(' ')}${skippedNote}\n`,
+    { mode: 0o600 }
+  );
   if (copied.length > 0) {
     logger.log?.(`Imported existing console state (${copied.join(', ')}) into ${dataDirectory}.`);
+  }
+  if (skipped.length > 0) {
+    logger.warn?.(
+      `Kept existing console state in ${dataDirectory}, not overwritten: ${skipped.join(', ')}.`
+    );
   }
   return copied;
 }

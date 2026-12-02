@@ -4,7 +4,7 @@ For commercial, product and leadership audiences. The message: one Braintree int
 
 This is a Sandbox demonstration. Do not present it as a production launch or a pricing proposal.
 
-Before the audience joins, follow the rehearsal checklist in [presenter-guide.md](../presenter-guide.md). At minimum: **Readiness check** shows the accounts you need, and you have a PayPal Sandbox buyer ready if you will show PayPal.
+Before the audience joins, follow the rehearsal checklist in [presenter-guide.md](../presenter-guide.md). At minimum: **Readiness check** (under **Presenter** on narrow screens) shows the accounts you need, and you have a PayPal Sandbox buyer ready if you will show PayPal.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ Before the audience joins, follow the rehearsal checklist in [presenter-guide.md
 
 ## 0:00 to 0:30: Set the context
 
-Open **Start here**. Point to **Two ways in**: the storefront and the merchant console.
+Open **Start here**. Point to the two buttons at the top of the page: **Open the storefront** and **Run a payment**.
 
 Say:
 
@@ -23,7 +23,7 @@ Say:
 
 ## 0:30 to 1:30: Run a payment
 
-Select **Run a payment** in the top navigation. Select the first preset, which uses the home currency. Select **Check where it goes**.
+Select **Run a payment** in the top navigation (on screens narrower than 1116 px, under **Menu**). Select the first preset, which uses the home currency. Select **Check where it goes**.
 
 Point to **Goes to**, and to the reason beneath it.
 
@@ -39,9 +39,9 @@ When **Braintree confirmed the account** appears, say:
 
 ## 1:30 to 2:30: Strong customer authentication as policy
 
-Select the preset that begins "<currency> one-time purchase with a bank check". Select **Check where it goes**.
+Select the preset named "<currency> purchase with 3D Secure". Select **Check where it goes**.
 
-Point to **Bank check policy: Required**.
+Point to **Bank check policy**, which shows **Required**.
 
 Say:
 
@@ -53,7 +53,7 @@ Do not say that liability has moved to the bank unless the panel shows **Fraud c
 
 ## 2:30 to 3:30: PayPal through Braintree
 
-Select the preset "PayPal one-time purchase · <currency>". Select **PayPal** under **How the customer pays**, then approve the payment in the PayPal Sandbox window with a Sandbox buyer.
+Select the preset "<currency> PayPal purchase". Select **PayPal** under **How the customer pays**, then approve the payment in the PayPal Sandbox window with a Sandbox buyer.
 
 Say:
 
@@ -61,19 +61,19 @@ Say:
 
 ## 3:30 to 4:15: Recurring and reuse
 
-Select the preset "<currency> recurring billing · you run the schedule". Run the first payment, which saves the card.
+Select the preset "<currency> recurring billing". Run the first payment, which saves the card.
 
 When the saved-payment panel appears, select **Charge a one-time payment with this card**.
 
-Read the status line under the saved-payment panel, then say the matching line:
-
-- If the follow-up lands on a different account ("One saved card, two merchant accounts: the one-off charge went to …"), say:
-
-  > One saved card, two merchant accounts, one customer record. The subscription and the one-off purchase go to the accounts their rules name.
+Read the checkout status line above the payment buttons, under the card fields. (The saved-payment panel has its own line with similar wording.) Then say the matching line. In this demo's default set-up, GBP one-time and recurring payments both use the UK Store account, so expect the first line:
 
 - If it stays on the same account ("One saved card, one merchant account: the one-off charge also went to …"), say:
 
   > One saved card, one merchant account, one customer record. The one-off purchase went to the same account, because the rules name it for both.
+
+- If the follow-up lands on a different account ("One saved card, two merchant accounts: the one-off charge went to …"), say:
+
+  > One saved card, two merchant accounts, one customer record. The recurring charges and the one-off purchase go to the accounts their rules name.
 
 - If the screen only says "One-off charge taken on …", say only: "The one-off charge went to the account the rules name."
 
@@ -81,7 +81,7 @@ Read the status line under the saved-payment panel, then say the matching line:
 
 Select **Activity** (`/demo/log`). Open a payment row and show the actions available to it.
 
-Select **Reports**, then **Update report**. Point to **By merchant account and currency**.
+Select **Reports**, then **Update report**. Point to **By merchant account**.
 
 Say:
 
@@ -96,7 +96,7 @@ Say:
 ## Only if time allows
 
 - **Disputes** (`/demo/disputes`): select **Check for disputes now**. Explain that a dispute is linked to a sale made in this demo before any action is offered.
-- **Declines**: select "<currency> bank decline · test amount". Say that a decline stops cleanly with a plain reason, and that it is not shown as an approved payment.
+- **Declines**: select "<currency> bank decline". Say that a decline stops cleanly with a plain reason, and that it is not shown as an approved payment.
 
 ## If something goes wrong
 
@@ -118,4 +118,4 @@ Say:
 
 ## After the demo
 
-If the next session starts in the same browser, open **Readiness check**, go to **Reset demo**, tick the box and select **Clear activity history**. This clears the local activity history only. Braintree objects are unchanged.
+If the next session starts in the same browser, open **Presenter**, then **Reset demo** on **Readiness check**, tick the box and select **Clear activity history**. This clears the local activity history only. Braintree objects are unchanged.

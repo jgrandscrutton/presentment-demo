@@ -2,30 +2,30 @@
 
 Use these values only with the Braintree Sandbox. They are Braintree test data, not real cards or credentials.
 
-Labels below are as shown on screen. "Check in rehearsal" means the value is either not confirmed by Braintree's documentation, or depends on how your Sandbox is set up. Confirm it before you present.
+Labels below are as shown on screen. "Technical only" means the detail shows only when **Detail level** is set to **Technical**. "Check in rehearsal" means the value is either not confirmed by Braintree's documentation, or depends on how your Sandbox is set up. Confirm it before you present.
 
 ## Test cards
 
 | Use | Card number | Expiry | Security code | Where it appears |
 | --- | --- | --- | --- | --- |
 | Standard card | 4111 1111 1111 1111 | Any future date | Any 3 digits | Run a payment, under the card fields |
-| Dispute | 4023 8984 9398 8028 | Any future date | Any 3 digits | Run a payment, when a dispute preset is selected |
+| Dispute | 4023 8984 9398 8028 | Any future date | Any 3 digits | Run a payment, when the **chargeback dispute** preset is selected |
 | Fraud screening: review | 4111 1400 0000 0002 | Any future date | Any 3 digits | Run a payment, when a fraud preset is selected. Needs Fraud Protection Advanced enabled |
 | Fraud rejection | 4000 1111 1111 1511 | Any future date | Any 3 digits | Run a payment, when a fraud rejection preset is selected. Needs Fraud Protection Advanced enabled |
-| Bank check: no challenge | 4000 0000 0000 2701 | 01/29 | Any 3 digits | Bank check panel (default) |
-| Bank check: challenge | 4000 0000 0000 2503 | 01/29 | Any 3 digits | Bank check panel |
-| Bank check: fails without a challenge | 4000 0000 0000 2925 | 01/29 | Any 3 digits | Bank check panel and presenter notes |
+| Bank check: no challenge | 4000 0000 0000 2701 | 01/29 | Any 3 digits | 3D Secure 2 bank check panel (default) |
+| Bank check: challenge | 4000 0000 0000 2503 | 01/29 | Any 3 digits | 3D Secure 2 bank check panel |
+| Bank check: fails without a challenge | 4000 0000 0000 2925 | 01/29 | Any 3 digits | 3D Secure 2 bank check panel and presenter notes |
 | Bank check: fails after a challenge | 4000 0000 0000 2370 | 01/29 | Any 3 digits | Presenter notes |
 
 Notes:
 
-- The bank check panel shows the card to use for the chosen result. Choosing a different result changes the card; replace the number in the card fields with the one the panel shows.
-- The dispute card is submitted without 3D Secure. The dispute preset appears only for a currency whose one-time route has optional bank checks.
+- The **3D Secure 2 bank check** panel shows the card to use for the chosen result. Choosing a different result changes the card, so copy the new number (**Copy card number**) into the card fields.
+- The dispute card is submitted without 3D Secure. The chargeback dispute preset appears only for a currency whose one-time route has optional bank checks.
 - The fraud presets appear only on an optional bank check route, and only work when Fraud Protection Advanced is enabled in the Sandbox Control Panel.
 - The bank's challenge window is Sandbox-hosted. The console does not say what to enter there; follow the page as it appears.
-- If you choose **Fails** but Braintree authenticates the card in the fields, the console stops and asks for the failure test card. No payment request is sent.
+- If you choose **Fails** but Braintree authenticates the card in the fields, the console stops with "The bank check passed, but you selected Fails. Use the failure test card shown above, then try again. No payment was sent."
 - Any 3-digit security code works with the standard, dispute and bank check cards.
-- **Bank check failures:** Braintree lists `4000 0000 0000 2925` as "Failed No-Challenge Authentication" (a frictionless failure, status `authenticate_frictionless_failed`). It lists `4000 0000 0000 2370` as "Failed Challenge Authentication". Use expiry month 01 with the year three years after the current year (01/29 in 2026).
+- **Bank check failures:** **Fails** uses `4000 0000 0000 2925`, a failure with no challenge. `4000 0000 0000 2370` is a failure after a challenge. Braintree's 3D Secure testing page lists both. Use expiry month 01 with the year three years after the current year (01/29 in 2026).
 
 ### Other card values
 
@@ -35,10 +35,10 @@ These are not used by a preset, but you can type them into the card fields in th
 | --- | --- | --- | --- |
 | Authentication Insight: Irish-issued card | 4023 4900 0000 0008 | Braintree returns `psd2` (PSD2 strong customer authentication applies) for an EEA acquirer | Yes. The result depends on the route's merchant account, so test on the EUR route |
 | Authentication Insight: US-issued card | 4012 0000 3333 0620 | Braintree returns `unregulated` | Yes |
-| Basic fraud tools: security code | Enter `200` in the security code field | Security code check shows `N` | Yes. Basic fraud tools only |
-| Basic fraud tools: postal code | Enter `20000` as the postcode | Postal code check shows `N` | Yes. Basic fraud tools only |
+| Basic fraud tools: security code | Enter `200` in the security code field | Security code check shows `N` | Yes. Basic fraud tools only, and a fraud response only when AVS and CVV rules are enabled in the Sandbox |
+| Basic fraud tools: postal code | Enter `20000` as the postcode | Postal code check shows `N` | Yes. Basic fraud tools only, and a fraud response only when AVS and CVV rules are enabled in the Sandbox |
 
-The Authentication Insight line appears in the bank check panel, above the test result choices. It reads:
+The Authentication Insight line appears in the **3D Secure 2 bank check** panel, above the test result choices. It reads:
 
 - `psd2`: "Braintree expects this payment to fall under PSD2 strong customer authentication, so the bank check is needed."
 - `unregulated`: "Braintree does not expect this payment to fall under any strong customer authentication rules."
@@ -48,13 +48,16 @@ The Authentication Insight line appears in the bank check panel, above the test 
 
 Sandbox trigger amounts make a payment fail in a fixed, predictable way. They are not converted prices.
 
-| Outcome | Two-decimal currency (for example GBP, EUR) | Zero-decimal currency (for example JPY) | What the console shows |
+| Outcome | Two-decimal currency (for example GBP, EUR) | Zero-decimal currency (for example JPY) | Option in **Simulate the result** |
 | --- | --- | --- | --- |
-| Declined by the bank | 2001.00 | 2001 | "Declined by the bank (test amount)" |
-| Rejected by Braintree | 5001.00 | 5001 | "Rejected by Braintree (test amount)" |
+| Declined by the bank | 2001.00 | 2001 | Declined by the bank (test amount) |
+| Rejected by Braintree | 5001.00 | 5001 | Rejected by Braintree (test amount) |
 
-- Each trigger amount has a preset of its own, for the home currency. It is locked to the trigger amount and labelled as a Sandbox test trigger.
-- The **Simulate the result** list in **Payment options and test results** sets the outcome. Choosing a trigger outcome requires the trigger amount; the console refuses any other amount.
+- Each trigger outcome has its own preset, for the home currency: the **bank decline** and **Braintree rejection** presets. Their subtitles say "fixed Sandbox trigger amount".
+- **Simulate the result** sets the outcome. A trigger outcome needs its exact trigger amount, and the console refuses any other amount.
+- On **Run a payment**, the note "This amount triggers a fixed Braintree Sandbox test result. It is not a converted price." appears under the amount, in Technical only.
+- Braintree's testing reference documents 2000.00 to 2999.99 as processor declines, and 5001.00 as a gateway rejection (application incomplete). The two-decimal amounts above fall in those ranges.
+- **Check in rehearsal:** the zero-decimal forms (2001 and 5001 for JPY). That reference does not cover them.
 
 ## Amounts you can type
 
@@ -66,7 +69,7 @@ Sandbox trigger amounts make a payment fail in a fixed, predictable way. They ar
 
 ## Merchant accounts and routes
 
-The routes come from the connected Sandbox, and the console reads them at start-up. The table below shows the routes this demo is usually set up with. Merchant account IDs differ in every Sandbox, so they are not listed here: check **Readiness check** (`/demo/preflight`) or switch to **Technical view** to see yours.
+The console reads the routes from the connected Sandbox at start-up, and again when you select **Reload from Braintree**. The table below shows the routes this demo is usually set up with. Merchant account IDs differ in every Sandbox, so they are not listed here. To see yours, open **Your merchant accounts** on **Run a payment**, or the **Readiness check** (`/demo/preflight`), and set **Detail level** to **Technical**.
 
 | Currency | Payment type | Label | Bank check (3D Secure) |
 | --- | --- | --- | --- |
@@ -75,41 +78,45 @@ The routes come from the connected Sandbox, and the console reads them at start-
 | USD | One-time | US Store – One-time | Optional |
 | USD | Recurring | US Store – Subscriptions | Optional |
 
-- **Required** means the payment must pass the bank check before it is sent. **Optional** lets the presenter run the check or pay without it.
-- An unsupported currency (the first of JPY, CHF, SEK, NOK, PLN and CZK that your Sandbox does not include) gets a preset that stops before Braintree is called. In this repository's Sandbox, which has GBP, EUR and USD accounts, that is JPY.
+- **Required** means the panel says "Required for this payment" and "The payment only goes ahead if the bank confirms the customer." **Optional** lets you untick **Run the bank check** to pay without it.
+- An unsupported currency (the first of JPY, CHF, SEK, NOK, PLN and CZK that your Sandbox does not include) gets a "not supported" preset, for example "JPY not supported". Its subtitle says "No merchant account takes this currency, so nothing is sent to Braintree." It stops before Braintree is called. In this repository's Sandbox, which has GBP, EUR and USD accounts, that is JPY.
 - The USD split (one account for one-time payments, another for subscriptions) is the merchant's routing policy, not a Braintree limit.
-- PayPal is enabled on all four routes in this repository's policy.
-- **Check in rehearsal:** which currency is the default account. The first preset uses the default account's currency when it has a one-time route. This repository's routing rules make GBP the home currency.
+- PayPal is enabled on all four routes in the routing policy the presenting team uses. That policy is not committed to this repository. The committed example, `routing-demo/config/routing-policies/example.json`, is a shorter two-account illustration and enables PayPal only on the one-time primary account.
+- **Check in rehearsal:** the home currency. It is the currency of the gateway's default merchant account, when that account can take one-time payments, and it sets the first preset. The default is set in Braintree, not in this repository. In the setup this guide describes, it is GBP (**UK Store – GBP**).
 
-## Low-value exemption (EUR)
+## Low-value exemption
 
-On an optional bank check route, the bank check panel offers **Ask the bank to skip the check for this small payment**. For EUR, the request applies to payments under 30 EUR, and the option is hidden above that. Other currencies have no limit listed in this demo, so the bank decides. The option is not offered on a required route, because a granted exemption leaves liability with Merchant & Co. and a required route refuses that result. The bank decides and can still ask the customer to confirm. If the bank grants the exemption, fraud chargeback liability stays with Merchant & Co.
+On an optional bank check route, the **3D Secure 2 bank check** panel offers **Ask the bank to skip the check (low-value exemption)**. For EUR, the option appears only for payments under 30 EUR. For other currencies it is offered at any amount. The limit line under the option shows only in Technical view: "This payment is under the 30 EUR limit for this request." for EUR, and "No limit is listed for GBP in this demo." for other currencies.
+
+Braintree documents a 30 EUR limit for low-value exemptions and no limit for other currencies. The bank decides. Exemptions are granted at the issuer's discretion and are never guaranteed, and the bank may still ask the customer to confirm.
+
+The option is not offered on a required route, because a granted exemption leaves liability with Merchant & Co. and a required route refuses that result. If the bank grants the exemption, fraud chargeback liability stays with Merchant & Co.
 
 ## PayPal Sandbox buyer
 
 - Use a PayPal Sandbox buyer account in the PayPal window.
-- Each PayPal payment needs a fresh approval. Do not reuse an earlier approval; the console reports a PayPal approval that belongs to an earlier check and sends nothing.
-- Closing the PayPal window is safe. The console reports "PayPal was closed before approval. No payment was sent."
+- Each PayPal payment needs a fresh approval. Do not reuse an earlier approval. If you do, the console says "That PayPal approval belongs to an earlier check, so nothing was sent. Check the payment again."
+- Closing the PayPal window is safe. The console says "PayPal was closed before approval. No payment was sent."
 - 3D Secure does not apply to PayPal.
 
 ## Dispute outcome
 
-1. Run the dispute preset. Braintree settles the sale and opens a Sandbox dispute.
+1. Run the **chargeback dispute** preset. Braintree settles the sale and opens a Sandbox dispute.
 2. Open **Disputes** (`/demo/disputes`). The inbox refreshes every five seconds. If nothing appears, select **Check for disputes now**.
-3. Either select **Accept dispute**, or select **Add text evidence** with `compelling_evidence` or `losing_evidence` as the text, then select **Finalise evidence**.
+3. Either select **Accept dispute**, or open **Add text evidence**, type `compelling_evidence` or `losing_evidence`, select **Submit evidence**, then select **Finalise evidence**.
 
-Evidence text is limited to 4,000 characters. The console does not show or store it. Accept and finalise ask you to confirm first.
+In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` loses it. Evidence text is limited to 4,000 characters, and the console does not keep it in the activity history. **Accept dispute** and **Finalise evidence** ask you to confirm first.
 
 ## Where things appear
 
 | Item | Location |
 | --- | --- |
-| Card number, expiry and security code | Run a payment (`/demo/payments`), card fields |
+| Card number, expiry and security code | Run a payment (`/demo/payments`), **Card details** |
 | Standard, dispute and fraud card hints | Run a payment, under the card fields |
-| Bank check panel, result choices and card to use | Run a payment, under the card fields |
-| Trigger amount note | Run a payment, under the amount |
-| PayPal buyer note | Run a payment, PayPal section |
-| Test cards (summary) | Run a payment, **Presenter notes** |
-| Routes, payment methods and bank check policy | Run a payment (merchant accounts list), and Readiness check |
+| 3D Secure 2 bank check panel: result choices and card to use | Run a payment, under the card fields |
+| Trigger amount note | Run a payment, under the amount (Technical only) |
+| PayPal buyer note | Run a payment, **Pay with PayPal Sandbox** |
+| Test cards (summary) | Run a payment, **Presenter notes** (also in the Presenter menu) |
+| Routes, payment methods and bank check policy | Run a payment, **Your merchant accounts**; and the Readiness check |
 | Dispute list and actions | Disputes (`/demo/disputes`) |
-| Redacted route, amount and result evidence | Activity (`/demo/log`) |
+| Redacted route, amount and result evidence | Activity (`/demo/log`), Technical only |

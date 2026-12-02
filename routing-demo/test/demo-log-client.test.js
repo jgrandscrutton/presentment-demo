@@ -63,7 +63,7 @@ function tick() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '', linkedEntry = null, newestPayment = null, search = '' } = {}) {
+function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '', linkedEntry = null, search = '' } = {}) {
   const assigned = [];
   const entry = new FakeElement();
   entry.dataset.eventId = 'event-123';
@@ -180,7 +180,6 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
         if (selector === '[data-local-reset]') return resetPanel;
         if (selector === '[data-local-reset-button]') return resetButton;
         if (selector === '#local-reset-status') return resetStatus;
-        if (selector === '.transaction-log-entry[data-payment-row="true"]') return newestPayment;
         return null;
       },
       querySelectorAll(selector) {
@@ -361,31 +360,64 @@ test('a next-step link from the runner opens and scrolls to its payment row in A
 test('a log without a matching hash leaves every row closed', () => {
   const linkedEntry = { id: 'event-proof-1', tagName: 'DETAILS', open: false };
 
-  createLogClientHarness('reset-success', { hash: '#event-unknown', linkedEntry });
+  const harness = createLogClientHarness('reset-success', { hash: '#event-unknown', linkedEntry });
 
   assert.equal(linkedEntry.open, false);
+  assert.equal(harness.entry.open, false, 'the operable row stays closed');
 });
 
-test('without a linked event the newest payment row opens by default', () => {
-  const newestPayment = { tagName: 'DETAILS', open: false };
+test('without a hash no payment row opens, so the list starts closed', () => {
+  const linkedEntry = { id: 'event-proof-1', tagName: 'DETAILS', open: false, scrollIntoView() {} };
 
-  createLogClientHarness('reset-success', { hash: '', newestPayment });
+  const harness = createLogClientHarness('reset-success', { hash: '', linkedEntry });
 
-  assert.equal(newestPayment.open, true);
+  assert.equal(linkedEntry.open, false);
+  assert.equal(harness.entry.open, false, 'the operable row the script iterates stays closed');
 });
 
-test('a linked event keeps the newest payment closed so the linked row is the one shown', () => {
-  const newestPayment = { tagName: 'DETAILS', open: false };
+test('a malformed event fragment does not throw and the Gateway filter is still wired', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
+    'utf8'
+  );
+  const gateway = new FakeElement();
+  const form = new FakeElement();
+  form.selectors.set('select[name="gateway"]', gateway);
+  const windowListeners = new Map();
+  assert.doesNotThrow(() => vm.runInNewContext(source, {
+    document: {
+      documentElement: {
+        getAttribute(name) {
+          return name === 'data-audience' ? 'business' : null;
+        },
+      },
+      getElementById: () => {
+        throw new Error('getElementById must not be reached with a malformed id');
+      },
+      querySelector: (selector) => (selector === '.log-filters' ? form : null),
+      querySelectorAll: () => [],
+    },
+    fetch: async () => response(200, { success: true }),
+    window: {
+      location: { hash: '#event-%E0', search: '' },
+      addEventListener(type, handler) {
+        windowListeners.set(type, handler);
+      },
+    },
+    console,
+    decodeURIComponent,
+  }));
+
+  form.dispatch('submit');
+  assert.equal(gateway.disabled, true, 'business submit still leaves the gateway out');
+});
+
+test('a linked event opens its own row only', () => {
   const linkedEntry = { id: 'event-older-payment', tagName: 'DETAILS', open: false, scrollIntoView() {} };
 
-  createLogClientHarness('reset-success', {
-    hash: '#event-older-payment',
-    linkedEntry,
-    newestPayment,
-  });
+  createLogClientHarness('reset-success', { hash: '#event-older-payment', linkedEntry });
 
   assert.equal(linkedEntry.open, true);
-  assert.equal(newestPayment.open, false);
 });
 
 test('a hash whose row is hidden by the payments view reloads once with view=all', () => {
@@ -417,4 +449,87 @@ test('a linked row that is rendered does not trigger a view change', () => {
 
   assert.equal(linkedEntry.open, true);
   assert.deepEqual(harness.assigned, []);
+});
+
+test('business view leaves the hidden gateway filter out of the request; technical view keeps it', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
+    'utf8'
+  );
+  for (const [audience, expectDisabled] of [['business', true], ['technical', false]]) {
+    const gateway = new FakeElement();
+    gateway.value = 'gateway-historical';
+    const form = new FakeElement();
+    form.selectors.set('select[name="gateway"]', gateway);
+    vm.runInNewContext(source, {
+      document: {
+        documentElement: {
+          getAttribute(name) {
+            return name === 'data-audience' ? audience : null;
+          },
+        },
+        getElementById: () => null,
+        querySelector: (selector) => (selector === '.log-filters' ? form : null),
+        querySelectorAll: () => [],
+      },
+      fetch: async () => response(200, { success: true }),
+      window: { location: { hash: '', search: '' } },
+    });
+    form.dispatch('submit');
+    assert.equal(gateway.disabled, expectDisabled, `${audience} view`);
+  }
+});
+
+test('a back-forward cache restore re-enables the hidden gateway filter', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
+    'utf8'
+  );
+  const gateway = new FakeElement();
+  const form = new FakeElement();
+  form.selectors.set('select[name="gateway"]', gateway);
+  const windowListeners = new Map();
+  vm.runInNewContext(source, {
+    document: {
+      documentElement: {
+        getAttribute(name) {
+          return name === 'data-audience' ? 'business' : null;
+        },
+      },
+      getElementById: () => null,
+      querySelector: (selector) => (selector === '.log-filters' ? form : null),
+      querySelectorAll: () => [],
+    },
+    fetch: async () => response(200, { success: true }),
+    window: {
+      location: { hash: '', search: '' },
+      addEventListener(type, handler) {
+        windowListeners.set(type, handler);
+      },
+    },
+  });
+
+  form.dispatch('submit');
+  assert.equal(gateway.disabled, true, 'business submit leaves the gateway out');
+  assert.equal(typeof windowListeners.get('pageshow'), 'function');
+
+  windowListeners.get('pageshow')({ persisted: true });
+  assert.equal(gateway.disabled, false, 'restored page has an enabled gateway filter');
+});
+
+test('the gateway filter script tolerates a browser without window listeners', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
+    'utf8'
+  );
+  const form = new FakeElement();
+  assert.doesNotThrow(() => vm.runInNewContext(source, {
+    document: {
+      getElementById: () => null,
+      querySelector: (selector) => (selector === '.log-filters' ? form : null),
+      querySelectorAll: () => [],
+    },
+    fetch: async () => response(200, { success: true }),
+    window: { location: { hash: '', search: '' } },
+  }));
 });

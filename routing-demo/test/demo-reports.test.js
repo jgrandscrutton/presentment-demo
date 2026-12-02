@@ -314,13 +314,13 @@ test('the reports page renders over HTTP through the console app with technical 
   const page = await fetch(`${base}/demo/reports?window=24h`);
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /Payments across every account/);
+  assert.match(html, /<h1 id="page-title">Payments across every account<\/h1>/);
   assert.match(html, /Read-only boundary/);
   assert.match(html, /data-audience="technical"[^>]*>[\s\S]*?txn-1/);
   assert.match(html, /<th scope="col" data-audience="technical">Order ID<\/th>/);
   assert.match(html, /<td data-audience="technical">order-1<\/td>/);
   assert.doesNotMatch(html, /person@example|4111/);
-  assert.match(html, /Braintree groups this summary by settlement date, merchant account/);
+  assert.match(html, /Braintree groups this by settlement date and merchant account/);
   assert.doesNotMatch(html, /not split by merchant account/);
 });
 
@@ -375,4 +375,111 @@ test('the reports template and stylesheet keep copy plain and text at least 12px
     const pixels = match[2] === 'px' ? Number(match[1]) : Number(match[1]) * 16;
     assert.ok(pixels >= 12, `font-size ${match[0]} is under 12px`);
   }
+});
+
+test('the hero figure counts payment attempts across currencies, and a refund reads as money out', async () => {
+  const transactions = [
+    payment(1, { amount: '10.00', status: 'settled' }),
+    payment(2, { amount: '5.00', currency: 'USD', merchantAccountId: 'usd-sales', status: 'processor_declined' }),
+    payment(3, { id: 'refund-1', type: 'credit', amount: '4.00', status: 'settled', refundedTransactionId: 'txn-1' }),
+  ];
+  const model = await buildReportViewModel({ catalog: catalog(), reporting: reporting({ transactions }), now: NOW, logger: silentLogger });
+  assert.equal(model.paymentCount, 2, 'a failed attempt is counted, a refund is not');
+  assert.equal(model.accountCount, 2);
+  assert.equal(model.rows.find((row) => row.transactionId === 'refund-1').amountLabel, '−£4.00');
+  assert.equal(model.rows.find((row) => row.transactionId === 'txn-1').amountLabel, '£10.00');
+});
+
+test('an uncaptured authorisation reads as awaiting capture, and the account breakdown appears only when it adds something', async () => {
+  const transactions = [
+    payment(1, { status: 'settled' }),
+    payment(2, { id: 'txn-2', status: 'authorized' }),
+    payment(3, { amount: '5.00', currency: 'USD', merchantAccountId: 'usd-sales', status: 'settled' }),
+  ];
+  const model = await buildReportViewModel({ catalog: catalog(), reporting: reporting({ transactions }), now: NOW, logger: silentLogger });
+  assert.equal(model.rows.find((row) => row.transactionId === 'txn-2').statusLabel, 'Awaiting capture');
+  const gbp = model.totals.find((total) => total.merchantAccountId === 'gbp-sales');
+  assert.equal(gbp.breakdownLabel, '1 completed, 1 awaiting capture');
+  const usd = model.totals.find((total) => total.merchantAccountId === 'usd-sales');
+  assert.equal(usd.breakdownLabel, null, 'a fully completed account needs no breakdown line');
+});
+
+test('the settlement heading uses the same UTC day as the batch query', async () => {
+  const calls = {};
+  const model = await buildReportViewModel({
+    catalog: catalog(),
+    reporting: reporting({ calls }),
+    now: new Date('2026-06-15T23:30:00.000Z'),
+    logger: silentLogger,
+  });
+  assert.equal(calls.settlement.settlementDate, '2026-06-15');
+  assert.equal(model.settlement.headingDate, '15 June 2026');
+});
+
+test('an empty window has no figure, no totals and no table, and a truncated figure is a floor', async () => {
+  const empty = await buildReportViewModel({ catalog: catalog(), reporting: reporting(), now: NOW, logger: silentLogger });
+  assert.equal(empty.windowEmpty, true);
+  assert.equal(empty.hasTotals, false);
+  assert.equal(empty.paymentCount, 0);
+
+  const busy = await buildReportViewModel({
+    catalog: catalog(),
+    reporting: reporting({ transactions: Array.from({ length: SCAN_LIMIT + 1 }, (_, index) => payment(index + 1)) }),
+    now: NOW,
+    logger: silentLogger,
+  });
+  assert.equal(busy.truncated, true);
+  assert.equal(busy.paymentCount, SCAN_LIMIT);
+});
+
+async function startReportsApp(t, { transactions = [] } = {}) {
+  const app = express().use(createRoutingDemoApp({
+    routers: {
+      demoReports: createDemoReportsRouter({
+        reporting: reporting({ transactions }),
+        catalogService: catalog(),
+        now: () => NOW,
+        logger: silentLogger,
+      }),
+      demoLog: express.Router(),
+      demoDisputes: express.Router(),
+      demoPreflight: express.Router(),
+      demoRoutes: express.Router(),
+      demo: express.Router(),
+      demoOperations: express.Router(),
+      demoRecurringApi: express.Router(),
+      demoApi: express.Router(),
+    },
+    catalogService: catalog(),
+    store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
+  }));
+  const server = await new Promise((resolve) => {
+    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+test('an empty 24-hour window renders one empty state with the run and 7-day links, and no table', async (t) => {
+  const base = await startReportsApp(t);
+  const page = await fetch(`${base}/demo/reports?window=24h`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<strong id="empty-title">No payments in the last 24 hours<\/strong>/);
+  assert.match(html, /<a class="primary-button" href="\/demo\/payments">Run a payment<\/a>/);
+  assert.match(html, /<a class="secondary-link" href="\/demo\/reports\?window=7d">Show last 7 days<\/a>/);
+  assert.doesNotMatch(html, /reports-figure-value/);
+  assert.doesNotMatch(html, /class="data-table reports-table"/);
+  assert.match(html, /Settlement batches for 1 December 2026/);
+});
+
+test('the rendered figure is a floor when the scan is cut off, and refunds show a minus sign', async (t) => {
+  const transactions = [
+    payment(1, { id: 'refund-1', type: 'credit', amount: '4.00', status: 'settled', refundedTransactionId: 'txn-1' }),
+    ...Array.from({ length: SCAN_LIMIT }, (_, index) => payment(index + 2)),
+  ];
+  const base = await startReportsApp(t, { transactions });
+  const html = await (await fetch(`${base}/demo/reports?window=24h`)).text();
+  assert.match(html, /At least <span class="reports-figure-value">199<\/span>/);
+  assert.match(html, /−£4\.00/);
 });

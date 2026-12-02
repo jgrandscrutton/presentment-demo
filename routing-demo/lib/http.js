@@ -40,10 +40,17 @@ function sendProblem(res, error, { redact: shouldRedact = false, fallback = null
   if (!(error instanceof ApiProblem) && fallback) {
     problem = new ApiProblem(fallback.status, fallback.code, fallback.message, fallback.details);
   }
+  // technicalDetail (raw IDs and gateway text) travels inside `error`, where
+  // only the Technical view reads it; the Business view shows `message`.
+  const { technicalDetail, ...details } = problem.details || {};
   const body = {
     success: false,
-    error: { code: problem.code, message: problem.message },
-    ...(problem.details || {}),
+    error: {
+      code: problem.code,
+      message: problem.message,
+      ...(typeof technicalDetail === 'string' && technicalDetail !== '' ? { technicalDetail } : {}),
+    },
+    ...details,
   };
   return res.status(problem.status).json(shouldRedact ? redact(body) : body);
 }

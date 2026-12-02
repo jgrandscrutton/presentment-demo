@@ -141,7 +141,7 @@ pre {
 .site-header-inner {
   align-items: center;
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-2);
   height: 100%;
 }
 
@@ -159,7 +159,7 @@ pre {
   align-items: center;
   background: var(--color-accent);
   border-radius: 6px;
-  color: #ffffff;
+  color: var(--color-on-accent);
   display: inline-flex;
   font-size: var(--text-sm);
   font-weight: 600;
@@ -205,7 +205,7 @@ pre {
   font-size: var(--text-sm);
   font-weight: 500;
   min-height: 44px;
-  padding: 0 var(--space-1) 0;
+  padding: 0 6px;
   position: relative;
   text-decoration: none;
   white-space: nowrap;
@@ -226,9 +226,9 @@ pre {
   bottom: 0;
   content: "";
   height: 2px;
-  left: var(--space-1);
+  left: 6px;
   position: absolute;
-  right: var(--space-1);
+  right: 6px;
 }
 
 /* Narrow screens: the primary links live in a Menu disclosure. The summary is
@@ -292,7 +292,7 @@ pre {
   gap: var(--space-1);
   list-style: none;
   min-height: 44px;
-  padding: 0 var(--space-2);
+  padding: 0 12px;
   white-space: nowrap;
 }
 
@@ -332,6 +332,16 @@ pre {
   right: 0;
   top: calc(100% + var(--space-1));
   z-index: 60;
+}
+
+.presenter-menu-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.presenter-menu:not([open]) > .presenter-menu-panel {
+  display: none;
 }
 
 .presenter-menu-panel a {
@@ -492,7 +502,7 @@ pre {
 .primary-link {
   background: var(--color-accent);
   border-color: var(--color-accent);
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 .primary-button:hover:not(:disabled),
@@ -520,7 +530,7 @@ pre {
 }
 
 .danger-button:hover:not(:disabled) {
-  background: #fef2f2;
+  background: var(--color-danger-tint);
 }
 
 .tertiary-link {
@@ -537,6 +547,97 @@ pre {
   opacity: 0.5;
 }
 
+.routing-demo button[aria-busy="true"] {
+  cursor: wait;
+}
+
+/* ---- Numbers: tabular figures; right-aligned in tables ---- */
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Data table: muted 12px headings, 14px rows, hairline dividers ---- */
+
+.data-table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 20px;
+  width: 100%;
+}
+
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--color-border);
+  padding: 12px var(--space-2) 12px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.data-table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 16px;
+  padding-bottom: var(--space-1);
+  padding-top: 0;
+  white-space: nowrap;
+}
+
+.data-table th:last-child,
+.data-table td:last-child {
+  padding-right: 0;
+}
+
+.data-table .numeric {
+  text-align: right;
+}
+
+/* ---- Field: a label above its control ---- */
+
+.field {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+/* ---- Empty state and notice: one quiet message, no decoration ---- */
+
+.empty-state {
+  color: var(--color-text-muted);
+  padding: var(--space-4) 0;
+  text-align: left;
+}
+
+.empty-state strong {
+  color: var(--color-text);
+  display: block;
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin-bottom: var(--space-0-5);
+}
+
+.notice {
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  padding: var(--space-0-5) 0 var(--space-0-5) 12px;
+}
+
+.notice--success {
+  border-left-color: var(--color-success);
+}
+
+.notice--warning {
+  border-left-color: var(--color-warning);
+}
+
+.notice--failed {
+  border-left-color: var(--color-danger);
+}
+
 /* ---- Motion ---- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -544,18 +645,25 @@ pre {
     scroll-behavior: auto;
   }
 
+  /* 0s, not 0.01ms: nothing listens for transitionend, and the smoke audit
+     treats any non-zero duration as motion. */
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
-/* ---- Narrow screens: the primary links collapse into the Menu disclosure ---- */
+/* ---- Narrow screens: the primary links collapse into the Menu disclosure ----
+   The inline row needs 1,020px of content (brand, Sandbox tag, five links,
+   Storefront, Presenter and the switch, with 16px gaps). The page column is
+   1,072px at most, so the row fits with 52px spare from 1,120px up. From 1,116px
+   the content is 1,068px or more, so the row keeps at least 48px spare. The
+   breakpoint is 1,116px in base.css and in common.js (matchMedia). */
 
-@media (max-width: 1023px) {
+@media (max-width: 1115px) {
   :root {
     --page-gutter: var(--space-2);
   }
@@ -598,7 +706,7 @@ pre {
   }
 
   .console-menu[open] > .console-nav-list a[aria-current="page"]::after {
-    left: var(--space-2);
+    left: var(--space-1);
     right: auto;
     width: 3px;
     bottom: auto;
@@ -609,7 +717,8 @@ pre {
 }
 
 @media (max-width: 719px) {
-  /* Phones keep one row: the header scrolls sideways rather than wrapping. The
+  /* Phones keep one row. Below 360px the row may still scroll sideways as a
+     last resort; from 360px up it fits (see the 519px and 479px steps). The
      dropdowns are fixed, so the scroll container does not clip them. */
   .site-header-inner {
     overflow-x: auto;
@@ -650,6 +759,14 @@ pre {
     gap: var(--space-1);
   }
 
+  .header-tools {
+    gap: var(--space-1);
+  }
+
+  .console-menu > summary {
+    padding: 0 var(--space-1);
+  }
+
   .page-head {
     padding-top: var(--space-2);
   }
@@ -660,8 +777,68 @@ pre {
   }
 }
 
+/* The icon shows only in the small-phone step below. */
+.presenter-menu-icon {
+  display: none;
+  height: 16px;
+  width: 16px;
+}
+
+/* Phones: the brand name is visually hidden but stays in the DOM, so the link
+   keeps the accessible name "Merchant & Co." and the M mark stays visible. */
+@media (max-width: 519px) {
+  .brand {
+    justify-content: center;
+    min-width: 44px;
+  }
+
+  .brand-name {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
+/* Small phones: the Presenter summary becomes a 44px icon. Its label stays in
+   the DOM, visually hidden, so the summary keeps the accessible name "Presenter". */
+@media (max-width: 479px) {
+  .console-menu > summary {
+    padding: 0 6px;
+  }
+
+  .presenter-menu-icon {
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .presenter-menu > summary {
+    gap: var(--space-0-5);
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 6px;
+  }
+
+  .presenter-menu-label {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
 /* Wide screens: the navigation is always visible and the Menu summary is hidden. */
-@media (min-width: 1024px) {
+@media (min-width: 1116px) {
   .console-menu > summary {
     display: none;
   }
@@ -671,98 +848,23 @@ pre {
   }
 }
 
-/* ---- Shared form controls and account facts (kept until the page restyle) ---- */
+/* ---- Form controls: one select and one invalid state, shared by every page ---- */
 
-.routing-demo button[aria-busy="true"] {
-  cursor: wait;
+/* 46px: the height the runner and route editor selects have always had. Pages that
+   need another height override min-height in their own sheet. */
+select {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  min-height: 46px;
+  padding: 0 12px;
+  width: 100%;
 }
 
-.routing-demo input:user-invalid {
-  border-color: var(--color-danger);
-}
-
+.routing-demo input:user-invalid,
 .routing-demo select:user-invalid {
   border-color: var(--color-danger);
-}
-
-[hidden] {
-  display: none !important;
-}
-
-select {
-  background: white;
-  border: 1px solid #c8d3e3;
-  font: inherit;
-  height: 46px;
-  width: 100%;
-  padding: 0 12px;
-}
-
-@media (max-width: 700px) {
-  select {
-    font-size: 16px;
-  }
-}
-
-.routing-demo select {
-  border-color: #cbd5e1;
-  border-radius: var(--radius-sm);
-  min-height: 48px;
-  color: var(--color-text);
-  font-size: 16px;
-}
-
-.routing-demo .catalog-metadata {
-  border-color: var(--color-border);
-  border-radius: var(--radius-lg);
-  margin-top: var(--space-3);
-}
-
-.routing-demo .catalog-metadata dt {
-  font-size: 12px;
-}
-
-.routing-demo .catalog-metadata dd {
-  font-size: 13px;
-  margin-top: 8px;
-}
-
-.routing-demo .account-grid {
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.routing-demo .account-card {
-  border-color: var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: none;
-  padding: var(--space-3);
-}
-
-.routing-demo .account-label {
-  font-size: 12px;
-}
-
-.routing-demo .meta-label {
-  font-size: 12px;
-}
-
-.routing-demo .type-pill small {
-  font-size: 12px;
-}
-
-.routing-demo .account-card h3 {
-  font-size: 14px;
-}
-
-.routing-demo .type-pill {
-  font-size: 12px;
-}
-
-.routing-demo .account-status {
-  font-size: 12px;
-}
-
-.routing-demo .default-pill {
-  font-size: 12px;
 }
