@@ -14,6 +14,9 @@
     </ul>
   </nav>
   <span class="presenter-bar-sandbox"><span class="presenter-dot" aria-hidden="true"></span>Braintree Sandbox</span>
+  {{#if narrationToggle}}
+  <button type="button" class="presenter-narration-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">What's happening</button>
+  {{/if}}
   <button type="button" class="presenter-toggle" aria-controls="presenter-bar" aria-expanded="true">Hide bar</button>
 </aside>
 <button type="button" class="presenter-reveal" aria-controls="presenter-bar">Show presenter bar</button>

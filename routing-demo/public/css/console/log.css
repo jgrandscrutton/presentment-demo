@@ -487,3 +487,22 @@ details[open] .log-chevron {
     transition: none;
   }
 }
+
+/* Plain explanation of a webhook kind, shown first in its details. */
+.log-explain {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  margin: 0;
+  max-width: 68ch;
+}
+
+/* Marks a sample record so it is never read as a live Braintree event. */
+.log-sample-tag {
+  background: var(--color-tint);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+}

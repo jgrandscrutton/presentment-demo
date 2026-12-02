@@ -48,13 +48,13 @@ test('demo scenarios are generated from discovered currencies in presentation or
     scenarios.map((scenario) => scenario.id),
     [
       'eur-one-time',
-      'gbp-one-time',
       'eur-recurring',
+      'eur-processor-declined',
       'eur-authorize-capture',
       'eur-dispute',
-      'eur-processor-declined',
       'eur-gateway-rejected',
       'jpy-no-route',
+      'gbp-one-time',
       'eur-fraud-review',
       'eur-fraud-rejected',
     ]
@@ -132,9 +132,9 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
     [
       'jpy-one-time',
       'jpy-recurring',
+      'jpy-processor-declined',
       'jpy-authorize-capture',
       'jpy-dispute',
-      'jpy-processor-declined',
       'jpy-gateway-rejected',
       'chf-no-route',
       'jpy-fraud-review',
@@ -146,7 +146,7 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
   assert.equal(unsupported.currency, 'CHF');
 });
 
-test('presets follow the UK pitch: home purchase, second currency, bank check, PayPal, subscription, dispute, failures, then optional fraud tests', () => {
+test('the four lead presets come first, then the rest in order, then the optional fraud tests', () => {
   const accounts = [
     {
       ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
@@ -164,16 +164,16 @@ test('presets follow the UK pitch: home purchase, second currency, bank check, P
     scenarios.map((scenario) => scenario.id),
     [
       'gbp-one-time',
-      'usd-one-time',
-      'eur-sca',
       'gbp-paypal',
       'gbp-recurring',
-      'gbp-subscription',
+      'gbp-processor-declined',
+      'eur-sca',
       'gbp-authorize-capture',
       'gbp-dispute',
-      'gbp-processor-declined',
       'gbp-gateway-rejected',
       'jpy-no-route',
+      'gbp-subscription',
+      'usd-one-time',
       'gbp-fraud-review',
       'gbp-fraud-rejected',
     ]

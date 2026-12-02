@@ -301,6 +301,9 @@ function baseViewModel(state) {
     currenciesLabel: 'Unavailable',
     currencyOptions: [],
     scenarios: [],
+    leadScenarios: [],
+    morePresets: [],
+    morePaymentTypesOpen: false,
     firstScenario: null,
     recurringModels: Object.entries(RECURRING_MODEL_LABELS).map(([value, label]) => ({
       value,
@@ -455,6 +458,12 @@ function buildDemoViewModel(
         }))
       : [];
 
+    const presets = scenarios.map((scenario) => ({
+      ...scenario,
+      isActive: focusScenario?.id === scenario.id,
+      isPreselected: requestedScenario?.id === scenario.id,
+    }));
+
     return {
       ...model,
       catalogAvailable: true,
@@ -467,11 +476,12 @@ function buildDemoViewModel(
       currencyCount: supportedCurrencies.length,
       currenciesLabel: supportedCurrencies.join(' · '),
       currencyOptions,
-      scenarios: scenarios.map((scenario) => ({
-        ...scenario,
-        isActive: focusScenario?.id === scenario.id,
-        isPreselected: requestedScenario?.id === scenario.id,
-      })),
+      scenarios: presets,
+      // The four lead presets show first; the rest sit under "More payment
+      // types", which opens itself when a preset from it is the one selected.
+      leadScenarios: presets.filter((scenario) => scenario.lead),
+      morePresets: presets.filter((scenario) => !scenario.lead),
+      morePaymentTypesOpen: presets.some((scenario) => !scenario.lead && scenario.isActive),
       firstScenario,
       activeScenarioId: focusScenario?.id || 'manual',
       preselectedScenarioId: requestedScenario?.id || null,

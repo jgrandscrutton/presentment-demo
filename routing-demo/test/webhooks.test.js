@@ -526,3 +526,24 @@ test('shared activity retains storefront receipts alongside redacted Routing dem
   assert.doesNotMatch(JSON.stringify(response.body), /do-not-expose/);
   assert.equal(legacy.data.paymentMethodToken, 'do-not-expose');
 });
+
+test('every supported webhook kind has one plain explanation sentence, and unknown kinds get none', () => {
+  const { explainWebhookKind, WEBHOOK_EXPLANATIONS } = require('../lib/webhooks/events');
+
+  assert.deepEqual(
+    Object.keys(WEBHOOK_EXPLANATIONS).sort(),
+    [...SUPPORTED_WEBHOOK_KINDS].sort(),
+    'the explanation map covers exactly the supported kinds'
+  );
+  for (const kind of SUPPORTED_WEBHOOK_KINDS) {
+    const sentence = explainWebhookKind(kind);
+    assert.equal(typeof sentence, 'string', kind);
+    assert.match(sentence, /^[A-Z][^.]*\.$/, `one sentence for ${kind}: ${sentence}`);
+    assert.doesNotMatch(sentence, /[a-z]+_[a-z_]+|webhook|SDK|API/i, `plain words for ${kind}`);
+  }
+  assert.equal(explainWebhookKind('dispute_under_review'), null);
+  assert.equal(explainWebhookKind(''), null);
+  assert.equal(explainWebhookKind(undefined), null);
+  assert.equal(explainWebhookKind({ toString() { return 'dispute_won'; } }), null);
+  assert.equal(Object.isFrozen(WEBHOOK_EXPLANATIONS), true);
+});

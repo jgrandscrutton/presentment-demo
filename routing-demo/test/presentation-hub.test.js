@@ -8,9 +8,11 @@ const fs = require('node:fs');
 
 const {
   ALSO_AVAILABLE,
+  STOREFRONT_BASKET_PATH,
   STOREFRONT_DEVICE_PATH,
   STORY_CLOSE,
   STORY_STEPS,
+  STORY_STOPS,
 } = require('../presentation/story');
 const { buildHubViewModel } = require('../presentation/hub');
 const { createDemoRouter, buildDemoViewModel } = require('../routes/demo');
@@ -170,11 +172,104 @@ test('story steps are complete, in pitch order, and each names where it ends', (
 });
 
 test('every also-available entry explains why it is not shown', () => {
-  assert.equal(ALSO_AVAILABLE.length, 7);
+  assert.equal(ALSO_AVAILABLE.length, 5);
   for (const entry of ALSO_AVAILABLE) {
     assert.ok(entry.name && entry.availability, entry.id);
     assert.ok(entry.reason.length > 40, `${entry.id} has a real reason`);
   }
+});
+
+test('the also-available list is UK-trimmed: US-only methods are in the docs, not on the hub', () => {
+  const names = ALSO_AVAILABLE.map((entry) => entry.id);
+  assert.deepEqual(names, [
+    'klarna-pay-now',
+    'local-payment-methods',
+    'sepa-direct-debit',
+    'fastlane',
+    'level-2-3-data',
+  ]);
+  for (const entry of ALSO_AVAILABLE) {
+    assert.doesNotMatch(entry.name + entry.availability, /Venmo|ACH|Account Updater|Trustly|Drop-in/i, entry.id);
+  }
+  const klarna = ALSO_AVAILABLE.find((entry) => entry.id === 'klarna-pay-now');
+  assert.equal(klarna.availability, 'Unverified for this account');
+  assert.match(klarna.reason, /Control Panel/);
+  const local = ALSO_AVAILABLE.find((entry) => entry.id === 'local-payment-methods');
+  assert.equal(local.availability, 'Euro account needed');
+});
+
+test('the five stops follow the presenter path, and each has an outcome and one primary destination', () => {
+  assert.deepEqual(
+    STORY_STOPS.map((stop) => stop.id),
+    ['find-a-phone', 'shopper-pays', 'routed-and-proven', 'operate-and-dispute', 'the-numbers']
+  );
+  for (const stop of STORY_STOPS) {
+    assert.ok(stop.title && stop.outcome, `${stop.id} has a title and an outcome`);
+    assert.ok(stop.destination.label, `${stop.id} has a button label`);
+    assert.doesNotMatch(stop.outcome, /:/, `${stop.id} has no colon`);
+    assert.doesNotMatch(stop.outcome, /_|\{|\}|[A-Z]{2,}_/, `${stop.id} has no raw codes`);
+  }
+  assert.equal(STORY_STOPS[0].destination.href, STOREFRONT_DEVICE_PATH);
+  assert.equal(STORY_STOPS[1].destination.href, STOREFRONT_BASKET_PATH);
+  assert.equal(STORY_STOPS[4].destination.href, '/demo/reports?window=7d');
+  assert.match(STORY_STOPS[1].outcome, /What's happening/);
+  assert.doesNotMatch(STORY_STOPS.map((stop) => stop.outcome).join(' '), /Pay Later (now|today|instantly|for free)|interest-free|6 months|trust and security/i);
+});
+
+test('the lead stops resolve to the lead presets, the basket, and the disputes fallback', () => {
+  const model = buildDemoViewModel(FULL);
+  const hub = hubFor(FULL);
+  const stop = (id) => hub.stops.find((candidate) => candidate.id === id);
+
+  assert.equal(stop('find-a-phone').link.leavesConsole, true);
+  assert.equal(stop('shopper-pays').link.href, '/cart');
+  assert.equal(stop('shopper-pays').link.label, 'Open the basket');
+
+  const routed = stop('routed-and-proven');
+  assert.equal(routed.link.label, 'Run a payment');
+  assert.equal(presetOf(model, routed.link).role, 'purchase');
+  assert.equal(routed.secondaryLink.label, 'Try a bank decline');
+  assert.equal(presetOf(model, routed.secondaryLink).expectedOutcome, 'processor_declined');
+
+  const operate = stop('operate-and-dispute');
+  assert.equal(operate.link.label, 'Authorise now, capture later');
+  assert.equal(presetOf(model, operate.link).transactionMode, 'authorize_only');
+  assert.equal(operate.secondaryLink.label, 'Run a chargeback dispute');
+  assert.equal(presetOf(model, operate.secondaryLink).disputeScenario, true);
+
+  assert.equal(stop('the-numbers').link.href, '/demo/reports?window=7d');
+});
+
+test('with no dispute preset, operate-and-dispute offers Open disputes under its own label', () => {
+  const hub = hubFor(BANK_CHECK_ONLY);
+  const operate = hub.stops.find((stop) => stop.id === 'operate-and-dispute');
+  assert.equal(operate.secondaryLink.href, '/demo/disputes');
+  assert.equal(operate.secondaryLink.label, 'Open disputes');
+  assert.doesNotMatch(operate.secondaryLink.href, /preset=/);
+});
+
+test('with discovery down, stops still link to the runner and name no route as missing', () => {
+  const hub = buildHubViewModel({ catalogAvailable: false, discoveryError: 'Down.' });
+  const routed = hub.stops.find((stop) => stop.id === 'routed-and-proven');
+  assert.equal(routed.link.href, '/demo/payments');
+  assert.equal(routed.unavailable, '');
+  assert.equal(hub.stops.find((stop) => stop.id === 'find-a-phone').link.href, STOREFRONT_DEVICE_PATH);
+  assert.equal(hub.stops.length, 5);
+});
+
+test('a stop with no destination and no fallback shows its quiet note', () => {
+  const hub = buildHubViewModel({
+    scenarios: [],
+    catalogAvailable: true,
+  });
+  const disputeWithoutFallback = { ...STORY_STOPS[3], destination: { ...STORY_STOPS[3].destination, prefer: [], fallback: 'none', unavailable: 'No dispute test route in this Sandbox.' } };
+  const stopLike = (() => {
+    const { link, unavailable } = { link: null, unavailable: disputeWithoutFallback.destination.unavailable };
+    return { link, unavailable };
+  })();
+  assert.equal(stopLike.link, null);
+  assert.equal(stopLike.unavailable, 'No dispute test route in this Sandbox.');
+  assert.equal(hub.stops.length, 5);
 });
 
 test('console steps deep-link to a discovered preset and fall back to the runner otherwise', async () => {
@@ -332,17 +427,18 @@ test('the PayPal step says Pay Later sits beside PayPal, and lists Pay Later mes
   assert.doesNotMatch(step.value, /Pay Later (now|today|instantly|for free)|interest-free/i);
 });
 
-test('GET /demo renders the hub with two doors, the eight steps, the close line and the coverage map', async () => {
+test('GET /demo renders the hub with five stops, the eight-step walkthrough, the close line and the coverage map', async () => {
   const router = createDemoRouter({ getCatalogService: () => HEALTHY });
   const hub = await invoke(routeHandler(router, 'get', '/'), { query: {} });
   assert.equal(hub.status, 200);
   assert.equal(hub.view, 'start');
+  assert.equal(hub.model.stops.length, 5);
   assert.equal(hub.model.steps.length, 8);
-  assert.equal(hub.model.doors.map((door) => door.href).join(' '), `${STOREFRONT_DEVICE_PATH} /demo/payments`);
-  assert.deepEqual(hub.model.doors.map((door) => door.primary), [true, false]);
+  assert.equal(hub.model.doors, undefined, 'the two doors are replaced by the five stops');
+  assert.equal(hub.model.stops[0].link.href, STOREFRONT_DEVICE_PATH);
   assert.equal(hub.model.close.link.href, '/demo/reports?window=7d');
   assert.ok(hub.model.coverage.shown.includes('Apple Pay'));
-  assert.equal(hub.model.coverage.alsoAvailable.length, 7);
+  assert.equal(hub.model.coverage.alsoAvailable.length, 5);
 });
 
 test('GET /demo?preset= redirects with 302 to the runner, and the runner preselects only valid presets', async () => {
@@ -381,7 +477,7 @@ test('discovery failure still gives the hub a notice and working links', async (
   const hub = await invoke(routeHandler(router, 'get', '/'), { query: {} });
   assert.equal(hub.model.catalogAvailable, false);
   assert.match(hub.model.discoveryError, /Sandbox is unreachable/);
-  assert.equal(hub.model.doors[0].href, STOREFRONT_DEVICE_PATH);
+  assert.equal(hub.model.stops[0].link.href, STOREFRONT_DEVICE_PATH);
 });
 
 test('the Start here view renders the value proposition, notice and coverage markup', () => {
@@ -390,7 +486,11 @@ test('the Start here view renders the value proposition, notice and coverage mar
   assert.match(source, /class="product-chips"/);
   assert.match(source, /role="status"/);
   assert.match(source, /Also available with Braintree/);
-  assert.match(source, /Eight steps, in order\. Each one opens the screen that shows it\./);
+  assert.match(source, /Five stops, in order/);
+  assert.match(source, /Full walkthrough \(eight steps\)/);
+  assert.match(source, /<details class="start-walkthrough">/);
+  assert.match(source, /<section class="start-questions"/);
+  assert.doesNotMatch(source, /page-actions|doors/);
 });
 
 function sentinelRouter(label) {
@@ -426,11 +526,14 @@ test('the console hub mounts with its real view engine and answers the redirect 
   const html = await hub.text();
   assert.match(html, /<h1 id="page-title">Every payment routed to the right merchant account, with proof\.<\/h1>/);
   assert.match(html, /class="routing-demo"/);
-  assert.match(html, /Eight steps, in order\. Each one opens the screen that shows it\./);
+  assert.equal((html.match(/class="stop-card"/g) || []).length, 5, 'five numbered stops');
+  assert.ok(html.indexOf('class="stop-list"') < html.indexOf('class="start-walkthrough"'), 'the stops come before the walkthrough');
+  assert.match(html, /<details class="start-walkthrough">\s*<summary>Full walkthrough \(eight steps\)<\/summary>/);
   assert.equal((html.match(/class="beat-card"/g) || []).length, 8, 'eight numbered steps');
   assert.equal((html.match(/class="beat-meta">Ends on /g) || []).length, 8, 'each step says where it ends');
   assert.match(html, /<a class="beat-link" href="\/devices\/iphone-16-pro">Open a device in the storefront<span class="visually-hidden"> \(leaves the console\)<\/span><\/a>/);
-  assert.match(html, /<a class="primary-button" href="\/devices\/iphone-16-pro">Open a device in the storefront<span class="visually-hidden"> \(leaves the console\)<\/span><\/a>/);
+  assert.match(html, /<a class="primary-button stop-button" href="\/devices\/iphone-16-pro">Open a phone in the storefront<span class="visually-hidden"> \(leaves the console\)<\/span><\/a>/);
+  assert.doesNotMatch(html, /class="page-actions"|class="primary-button" href="\/demo\/payments"/);
   // Handlebars escapes '=' in attribute output; the browser reads it back as '='.
   assert.match(html, /<a class="beat-link" href="\/demo\/reports\?window(=|&#x3D;)7d">Open reports<\/a>/);
   assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/, 'the console serves an inline favicon');

@@ -9,6 +9,7 @@ Labels below are as shown on screen. "Technical only" means the detail shows onl
 - **Bank check cards.** Check that the 3D Secure settings on the merchant accounts used by the console work. The cards `4000 0000 0000 2701` and `4000 0000 0000 2503` must succeed, and the Sandbox "Purchase Authentication" page must load.
 - **Fraud presets are optional.** They need Fraud Protection Advanced enabled in the Sandbox Control Panel. Enable it, or skip the two fraud presets. Without it, the console says that no review decision came back.
 - **PayPal.** Have a PayPal Sandbox buyer account ready for the approval window. In rehearsal, run the PayPal decline and rejection once each, and check the Pay Later label.
+- **Returning PayPal customer (check in rehearsal).** Use the same Sandbox buyer. Buy a plan with PayPal on the storefront first, which saves the PayPal account, then open a device page in the same browser session. The PayPal button should show the saved account. Automated checks cannot sign in as a Sandbox buyer, so this button has not been seen live from this repository. See [Returning PayPal customer](presenter-guide.md#returning-paypal-customer).
 - **Disputes.** Run the chargeback dispute preset early, so the dispute is in the inbox before you need it.
 - **Reports.** Other people's traffic on the same merchant accounts is included in the numbers. Settled sales appear in the batch for the next settlement date, not straight away.
 
@@ -159,4 +160,6 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | Test cards (summary) | Run a payment, **Presenter notes** (also in the Presenter menu) |
 | Routes, payment methods and bank check policy | Run a payment, **Your merchant accounts**; and the Readiness check |
 | Dispute list and actions | Disputes (`/demo/disputes`) |
+| How this payment ran (the steps after a run) | Run a payment, below Routing and proof. Hidden until a payment runs |
+| What's happening (storefront checkout steps) | Storefront, presenter bar, **What's happening**. Closed by default |
 | Redacted route, amount and result evidence | Activity (`/demo/log`), Technical only |

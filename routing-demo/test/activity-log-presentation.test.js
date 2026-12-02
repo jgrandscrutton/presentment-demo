@@ -875,3 +875,39 @@ test('activity and the runner share one list of 3D Secure status wording', () =>
     assert.equal(readableThreeDSecureStatus(status), label, status);
   }
 });
+
+test('a sample webhook shows a visible Sample tag in Business view, and an explanation slot is rendered when the row has one', async () => {
+  const store = storeWith([
+    webhook({ id: 'sample-explained', sample: true, webhookKind: 'dispute_opened' }),
+  ]);
+  const model = buildDemoLogViewModel({ service: catalogService(), store });
+  const row = rowsById(model).get('sample-explained');
+  assert.equal(row.sample, true);
+
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+  assert.match(businessText(html), /\bSample\b/);
+  assert.match(html, /<span class="log-sample-tag">Sample<\/span>/);
+
+  const explained = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), {
+    ...model,
+    rows: model.rows.map((entry) => ({
+      ...entry,
+      webhookExplanation: 'A customer or their bank has disputed a payment, and a response is needed.',
+    })),
+  });
+  assert.match(
+    explained,
+    /<p class="log-explain">A customer or their bank has disputed a payment, and a response is needed\.<\/p>/
+  );
+  // The route fills the explanation for known kinds, so the row carries one now.
+  assert.ok(row.webhookExplanation, 'the activity row carries the webhook explanation for its kind');
+  const unexplained = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), {
+    ...model,
+    rows: model.rows.map((entry) => ({ ...entry, webhookExplanation: null })),
+  });
+  assert.equal(
+    unexplained.includes('log-explain'),
+    false,
+    'no explanation slot is filled until the row carries one'
+  );
+});

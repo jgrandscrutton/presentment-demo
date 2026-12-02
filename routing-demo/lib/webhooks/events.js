@@ -18,6 +18,24 @@ const DISPUTE_RECORD_TYPES = new Set(['webhook', 'dispute_search']);
 
 const MAX_ACTIVITY_EVENTS = 50;
 
+// One plain sentence per supported webhook kind, for the console Activity view
+// and the storefront webhook page. Describes what happened, never what to do.
+const WEBHOOK_EXPLANATIONS = Object.freeze({
+  dispute_opened: "A customer or their bank has disputed a payment, and a response is needed.",
+  dispute_won: "The dispute was decided in the merchant's favour.",
+  dispute_lost: "The dispute was decided against the merchant, so the disputed amount is taken back.",
+  subscription_charged_successfully: "A scheduled charge on a subscription was paid.",
+  subscription_charged_unsuccessfully: "A scheduled charge on a subscription was declined or failed.",
+  subscription_went_past_due: "A subscription has an unpaid charge, so it is past due.",
+});
+
+// The plain sentence for a webhook kind, or null when the kind is not one we
+// describe. Callers show nothing rather than a guess.
+function explainWebhookKind(kind) {
+  const key = safeString(kind, 120);
+  return key && Object.hasOwn(WEBHOOK_EXPLANATIONS, key) ? WEBHOOK_EXPLANATIONS[key] : null;
+}
+
 function latestSubscriptionTransaction(subscription) {
   return Array.isArray(subscription?.transactions) && subscription.transactions.length > 0
     ? subscription.transactions[0]
@@ -307,5 +325,7 @@ module.exports = {
   activityEvent,
   appendWebhookEvent,
   disputeActivityRows,
+  explainWebhookKind,
   summarizeWebhookNotification,
+  WEBHOOK_EXPLANATIONS,
 };

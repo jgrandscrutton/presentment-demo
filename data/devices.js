@@ -215,7 +215,7 @@ const devices = [
   {
     id: 'oneplus-13',
     brand: 'OnePlus',
-    name: 'OnePlus 13',
+    name: '13',
     tagline: 'Flagship specs, 100W fast charging, stunning display.',
     description: 'OnePlus 13 refuses to compromise. A Snapdragon 8 Elite chip, a Hasselblad-tuned triple camera, and 100W SUPERVOOC charging that fills the 6000mAh battery in just 36 minutes. Add a gorgeous 6.82" LTPO display and you have a flagship that\'s ready for anything.',
     emoji: '🔋',

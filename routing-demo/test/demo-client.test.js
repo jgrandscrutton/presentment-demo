@@ -184,6 +184,8 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'verification-icon',
     'verification-title',
     'verification-copy',
+    'payment-narration',
+    'narration-steps',
     'three-d-secure-proof',
     'three-d-secure-policy-proof',
     'three-d-secure-scope-proof',
@@ -254,6 +256,8 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     Object.assign(new FakeElement('gateway_rejected'), { textContent: 'Rejected by Braintree' }),
   ];
   elements['presenter-notes'].hidden = true;
+  // "How this payment ran" starts hidden, as the markup has it, until a run.
+  elements['payment-narration'].hidden = true;
   elements['scenario-id'].value = 'gbp-one-time';
   elements['payment-type-one-time'].value = 'one_time';
   elements['payment-type-one-time'].checked = true;
@@ -3664,4 +3668,207 @@ test('the raw bank check status row is marked Technical only, and the Business c
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../views/demo.hbs'), 'utf8');
   assert.match(html, /<div id="three-d-secure-raw-proof-row" data-audience="technical" hidden>/);
   assert.match(html, /<dd id="three-d-secure-status-proof">Not performed<\/dd>/);
+});
+
+// A minimal one-time payment reply, for the proof headline and narration tests.
+// The card and PayPal flows both read these fields.
+function oneTimeReply(body, {
+  status = 200,
+  success = true,
+  paymentApproved = false,
+  expected = 'processor_declined',
+  actual = 'processor_declined',
+  actualPaymentMethod = null,
+  paymentMethodPassed = true,
+  error,
+  narration,
+} = {}) {
+  const paymentMethod = body?.paymentMethod || 'card';
+  const payload = {
+    success,
+    paymentApproved,
+    request: { ...body, paymentMethod, expectedOutcome: expected },
+    route: {
+      matched: true,
+      intent: { currency: 'GBP', paymentType: 'one_time' },
+      account: {
+        key: 'gbp',
+        label: 'UK Store – GBP',
+        merchantAccountId: 'paypal2',
+        paymentMethods: ['card', 'paypal'],
+        threeDSecurePolicy: 'optional',
+      },
+      reason: 'GBP one-time payments use paypal2.',
+      trace: [],
+    },
+    braintreeResult: { success: paymentApproved, transaction: { id: 'one-time-transaction-1' } },
+    transactionStatus: actual,
+    demoOutcome: { expected, actual, matched: expected === actual },
+    verification: { passed: true, explanation: 'The returned merchant account matches.' },
+    currencyVerification: { passed: true, explanation: 'The returned currency matches.' },
+    paymentMethodVerification: {
+      passed: paymentMethodPassed,
+      actualPaymentMethod: actualPaymentMethod || paymentMethod,
+      explanation: paymentMethodPassed ? 'The returned payment method matches.' : 'The returned payment method differs.',
+    },
+    threeDSecureVerification: {
+      policy: 'optional',
+      applicable: false,
+      required: false,
+      performed: false,
+      status: null,
+      liabilityShiftPossible: null,
+      liabilityShifted: null,
+      passed: true,
+      explanation: 'Not applicable to this test.',
+    },
+    auditEventId: 'event-one-time-1',
+    audit: { persisted: true },
+    ...(narration ? { narration } : {}),
+    ...(error ? { error } : {}),
+  };
+  return response(status, payload);
+}
+
+// Runs a card payment against a scripted reply and waits for the proof.
+async function runCardAgainst(reply) {
+  const harness = createClientHarness('authorized', { paymentResponse: reply });
+  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+  await harness.elements['demo-payment-form'].dispatch('submit');
+  await waitFor(() => !harness.elements['verification-card'].hidden);
+  return harness;
+}
+
+test('the proof headline follows the comparison: matched decline, matched rejection, planned decline that Braintree approved, and a PayPal mismatch (R1)', async () => {
+  const matchedDecline = await runCardAgainst((body) => oneTimeReply(body, {
+    expected: 'processor_declined',
+    actual: 'processor_declined',
+  }));
+  assert.equal(matchedDecline.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+
+  const matchedRejection = await runCardAgainst((body) => oneTimeReply(body, {
+    expected: 'gateway_rejected',
+    actual: 'gateway_rejected',
+  }));
+  assert.equal(matchedRejection.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+
+  const approvedAgainstPlan = await runCardAgainst((body) => oneTimeReply(body, {
+    status: 422,
+    success: false,
+    paymentApproved: true,
+    expected: 'processor_declined',
+    actual: 'approved',
+    error: {
+      code: 'UNEXPECTED_DEMO_OUTCOME',
+      message: 'Braintree approved this payment, but the plan was Declined by the bank. Do not retry this transaction.',
+    },
+  }));
+  assert.equal(approvedAgainstPlan.elements['verification-title'].textContent, 'Different from the plan');
+  assert.equal(approvedAgainstPlan.elements['verification-card'].classList.values.has('status--passed'), false);
+
+  const paypalMismatch = await createClientHarness('authorized', {
+    paymentResponse: (body) => oneTimeReply(body, {
+      status: 422,
+      success: false,
+      expected: 'approved',
+      actual: 'approved',
+      paymentApproved: true,
+      actualPaymentMethod: 'card',
+      paymentMethodPassed: false,
+      error: {
+        code: 'PAYMENT_METHOD_VERIFICATION_FAILED',
+        message: "Braintree returned a card payment, but this test planned a PayPal payment. Do not retry.",
+      },
+    }),
+  });
+  await waitFor(() => paypalMismatch.calls.hostedFields === 1);
+  await choosePayPal(paypalMismatch);
+  await paypalMismatch.calls.paypalButtonConfig.createOrder();
+  await paypalMismatch.calls.paypalButtonConfig.onApprove({ orderID: 'sandbox-order-id' });
+  await waitFor(() => paypalMismatch.elements['verification-card'].hidden === false);
+
+  const mismatchTitle = paypalMismatch.elements['verification-title'].textContent;
+  assert.equal(mismatchTitle, "Mismatch: Braintree's answer differs from the plan");
+  assert.doesNotMatch(mismatchTitle, /Confirmed/);
+});
+
+test('How this payment ran is hidden until a run, then shows the server steps in order, with the API name only as Technical', async () => {
+  const narration = {
+    steps: [
+      { key: 'fields', kind: 'done', business: 'Payment details loaded', technical: 'hostedFields.tokenize' },
+      { key: 'token', kind: 'done', business: 'Card details turned into a one-time token', technical: 'nonce' },
+      { key: 'answer', kind: 'error', business: 'Declined by the bank', technical: 'processor_declined' },
+    ],
+  };
+  const harness = createClientHarness('authorized', {
+    paymentResponse: (body) => oneTimeReply(body, { narration }),
+  });
+  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+
+  assert.equal(harness.elements['payment-narration'].hidden, true, 'hidden before a run');
+  assert.equal(harness.elements['narration-steps'].children.length, 0);
+
+  await harness.elements['demo-payment-form'].dispatch('submit');
+  await waitFor(() => harness.elements['payment-narration'].hidden === false);
+
+  const items = harness.elements['narration-steps'].children;
+  assert.deepEqual(items.map((item) => item.className), [
+    'narration-step is-done',
+    'narration-step is-done',
+    'narration-step is-error',
+  ]);
+  assert.deepEqual(items.map((item) => item.children[0].textContent), ['1', '2', '3']);
+  const copy = items.map((item) => item.children[1]);
+  assert.equal(copy[0].children[0].textContent, 'Payment details loaded');
+  assert.equal(copy[0].children[1].textContent, 'hostedFields.tokenize');
+  assert.equal(copy[0].children[1].attributes.get('data-audience'), 'technical', 'the API name is Technical only');
+  assert.equal(copy[2].children[1].textContent, 'processor_declined');
+});
+
+test('a run with no narration keeps How this payment ran hidden, and an unknown step kind falls back to info', async () => {
+  const withoutNarration = await runCardAgainst((body) => oneTimeReply(body));
+  assert.equal(withoutNarration.elements['payment-narration'].hidden, true);
+  assert.equal(withoutNarration.elements['narration-steps'].children.length, 0);
+
+  const odd = await runCardAgainst((body) => oneTimeReply(body, {
+    narration: {
+      steps: [
+        { key: 'x', kind: 'mystery', business: 'Something happened' },
+        { key: 'y', kind: 'success', business: '' },
+        { key: 'z', kind: 'success', business: 'Order confirmed' },
+      ],
+    },
+  }));
+  assert.equal(odd.elements['payment-narration'].hidden, false);
+  const items = odd.elements['narration-steps'].children;
+  assert.deepEqual(items.map((item) => item.className), ['narration-step is-info', 'narration-step is-success']);
+  assert.equal(items[1].children[1].children[0].textContent, 'Order confirmed');
+});
+
+test('the Business and Technical choice is remembered for the browser session only (sessionStorage)', () => {
+  const loadCommon = (target) => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'console', 'common.js'), 'utf8');
+    const context = vm.createContext(target);
+    vm.runInContext(source, context, { filename: 'common.js' });
+    return context;
+  };
+  const memoryStorage = (initial = {}) => {
+    const data = { ...initial };
+    return {
+      getItem: (key) => (Object.hasOwn(data, key) ? data[key] : null),
+      setItem: (key, value) => { data[key] = String(value); },
+      data,
+    };
+  };
+
+  const session = memoryStorage();
+  const local = memoryStorage();
+  const context = loadCommon({ sessionStorage: session, localStorage: local });
+  context.MerchantDemo.setAudience(null, 'technical', context);
+
+  assert.equal(session.data[context.MerchantDemo.AUDIENCE_KEY], 'technical');
+  assert.equal(Object.hasOwn(local.data, context.MerchantDemo.AUDIENCE_KEY), false, 'not kept across sessions');
+
+  const newSession = loadCommon({ sessionStorage: memoryStorage(), localStorage: memoryStorage({ [context.MerchantDemo.AUDIENCE_KEY]: 'technical' }) });
+  assert.equal(newSession.MerchantDemo.getAudience(newSession), 'business', 'a new session starts on Business');
 });

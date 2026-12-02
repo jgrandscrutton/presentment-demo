@@ -134,10 +134,10 @@ function memoryStorage(initial = {}) {
   };
 }
 
-test('the Business / Technical choice is remembered, defaults to Business, and validates input', () => {
+test('the Business / Technical choice lasts for the browser session, defaults to Business, and validates input', () => {
   const storage = memoryStorage();
   const doc = fakeDocument();
-  const context = loadCommonScript({ localStorage: storage, document: doc });
+  const context = loadCommonScript({ sessionStorage: storage, localStorage: memoryStorage(), document: doc });
   const demo = context.MerchantDemo;
 
   assert.equal(demo.getAudience(context), 'business', 'business is the default');
@@ -150,13 +150,20 @@ test('the Business / Technical choice is remembered, defaults to Business, and v
   assert.equal(demo.getAudience(context), 'technical', 'invalid input is ignored');
 });
 
-test('a remembered choice is applied before the page is shown, even without a DOM', () => {
-  const storage = memoryStorage({ 'merchantCo.consoleView': 'technical', 'merchantCo.presenterBar': 'hidden' });
+test('a choice for this session is applied before the page is shown, even without a DOM', () => {
+  const session = memoryStorage({ 'merchantCo.consoleView': 'technical' });
+  const local = memoryStorage({ 'merchantCo.presenterBar': 'hidden' });
   const doc = fakeDocument();
-  loadCommonScript({ localStorage: storage, document: doc });
+  loadCommonScript({ sessionStorage: session, localStorage: local, document: doc });
 
   assert.equal(doc.attributes['data-audience'], 'technical');
   assert.equal(doc.classes.has('presenter-bar-hidden'), true);
+
+  // A new session starts on Business, even if an older browser store holds a
+  // Technical audience. Only the presenter bar choice is remembered in localStorage.
+  const newSession = fakeDocument();
+  loadCommonScript({ sessionStorage: memoryStorage(), localStorage: memoryStorage({ 'merchantCo.consoleView': 'technical' }), document: newSession });
+  assert.equal(newSession.attributes['data-audience'], 'business', 'a new session starts on Business');
 
   const headless = loadCommonScript({});
   assert.equal(headless.MerchantDemo.getAudience(headless), 'business', 'works with blocked storage');
@@ -210,7 +217,7 @@ test('storefront presenter bar partial is registered with the storefront engine'
   const app = fs.readFileSync(path.join(ROOT, '..', 'app.js'), 'utf8');
   assert.match(app, /namespace: 'console'/);
   const layout = fs.readFileSync(path.join(ROOT, '..', 'views', 'layouts', 'main.hbs'), 'utf8');
-  assert.match(layout, /\{\{> console\/presenter-bar\}\}/);
+  assert.match(layout, /\{\{> console\/presenter-bar[^}]*\}\}/);
   assert.match(layout, /\/scripts\/console\/common\.js/);
   assert.match(layout, /\/scripts\/console\/presenter-bar\.js/);
   assert.doesNotMatch(layout, /3\.134\.0/);

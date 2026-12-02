@@ -75,6 +75,17 @@
         font-size: 0.9rem;
     }
 
+    .event-explain {
+        margin: 0 0 1rem;
+        color: #1f2937;
+    }
+
+    .event-technical summary {
+        cursor: pointer;
+        color: #666;
+        font-size: 0.9rem;
+    }
+
     .event-badge {
         display: inline-block;
         padding: 0.3rem 0.8rem;
@@ -135,85 +146,92 @@
 
 <section class="activity-section">
     <div class="activity-header">
-        <h1>Webhook Activity Monitor</h1>
-        <p>Real-time webhook events from PayPal/Braintree</p>
+        <h1>Webhook activity</h1>
+        <p>Notifications from Braintree about recurring payments and disputes, newest first.</p>
     </div>
 
     <div style="text-align: center;">
-        <button class="refresh-btn" onclick="loadWebhookEvents()">🔄 Refresh Events</button>
+        <button class="refresh-btn" onclick="loadWebhookEvents()">Refresh</button>
     </div>
 
-    <div class="event-count" id="event-count">
-        Loading events...
+    <div class="event-count" id="event-count" aria-live="polite">
+        Loading notifications…
     </div>
 
     <div class="events-container" id="events-container">
-        <div class="loading">Loading webhook events...</div>
+        <div class="loading">Loading notifications…</div>
     </div>
 </section>
 
 <script>
+// One plain sentence per notification kind. Kinds not listed fall back to a neutral line.
+// The raw kind is only shown under Technical details.
+var NOTIFICATION_COPY = {
+    subscription_charged_successfully: { title: 'Recurring payment taken', text: 'A recurring payment for a subscription went through.' },
+    subscription_charged_unsuccessfully: { title: 'Recurring payment failed', text: 'A recurring payment for a subscription did not go through.' },
+    subscription_went_past_due: { title: 'Subscription overdue', text: 'A subscription has an unpaid amount past its due date.' },
+    subscription_canceled: { title: 'Subscription cancelled', text: 'A subscription was cancelled.' },
+    subscription_expired: { title: 'Subscription ended', text: 'A subscription reached the end of its billing cycles.' },
+    subscription_went_active: { title: 'Subscription started', text: 'A subscription became active.' },
+    dispute_opened: { title: 'Dispute opened', text: 'A customer’s bank has challenged a payment, and the dispute needs a response.' },
+    dispute_won: { title: 'Dispute won', text: 'A dispute was decided in the merchant’s favour.' },
+    dispute_lost: { title: 'Dispute lost', text: 'A dispute was decided in the customer’s favour.' }
+};
+var FALLBACK_COPY = { title: 'Notification', text: 'Braintree sent a notification this page does not describe yet. The details are under Technical details.' };
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
 function loadWebhookEvents() {
-    document.getElementById('events-container').innerHTML = '<div class="loading">Loading...</div>';
-    
-    fetch('/api/webhooks/activity')
-        .then(response => response.json())
-        .then(data => {
-            displayEvents(data.events, data.count);
+    fetch('/api/webhooks/activity', { cache: 'no-store' })
+        .then(response => {
+            if (!response.ok) throw new Error('Request failed');
+            return response.json();
         })
+        .then(data => displayEvents(data.events, data.count))
         .catch(err => {
-            console.error('Error loading events:', err);
-            document.getElementById('events-container').innerHTML = 
-                '<div class="no-events">Error loading events. Check console.</div>';
+            console.error('Error loading notifications:', err);
+            document.getElementById('event-count').textContent = 'Could not load notifications.';
+            document.getElementById('events-container').innerHTML =
+                '<div class="no-events">Could not load the notifications. Refresh the page to try again.</div>';
         });
 }
 
 function displayEvents(events, count) {
     const countDiv = document.getElementById('event-count');
-    countDiv.textContent = `${count} webhook event${count !== 1 ? 's' : ''} received`;
-    
+    countDiv.textContent = `${count} notification${count !== 1 ? 's' : ''} received`;
+
     const container = document.getElementById('events-container');
-    
-    if (events.length === 0) {
-        container.innerHTML = '<div class="no-events">No webhook events received yet. Cancel a billing agreement in PayPal to see events appear here.</div>';
+
+    if (!events || events.length === 0) {
+        container.innerHTML = '<div class="no-events">No notifications have arrived yet. Braintree sends them to this site once the Sandbox account is set up to send them to a public webhook address. Until then, this page stays empty. The presenter guide explains the set-up.</div>';
         return;
     }
-    
+
     container.innerHTML = events.map(event => {
-        const badge = getEventBadge(event.type);
-        
+        const copy = NOTIFICATION_COPY[event.type] || FALLBACK_COPY;
+        const technical = JSON.stringify({ kind: event.type, data: event.data }, null, 2);
+
         return `
             <div class="event-card">
                 <div class="event-header">
                     <div>
-                        <span class="event-type">${event.type}</span>
-                        <span class="event-badge ${badge.class}">${badge.text}</span>
+                        <span class="event-type">${escapeHtml(copy.title)}</span>
                     </div>
-                    <div class="event-time">${event.receivedAt}</div>
+                    <div class="event-time">${escapeHtml(event.receivedAt)}</div>
                 </div>
-                <div class="event-data">${JSON.stringify(event.data, null, 2)}</div>
+                <p class="event-explain">${escapeHtml(copy.text)}</p>
+                <details class="event-technical">
+                    <summary>Technical details</summary>
+                    <pre class="event-data">${escapeHtml(technical)}</pre>
+                </details>
             </div>
         `;
     }).join('');
 }
 
-function getEventBadge(type) {
-    const lowerType = type.toLowerCase();
-    
-    if (lowerType.includes('cancel')) {
-        return { class: 'badge-cancelled', text: 'CANCELLED' };
-    }
-    if (lowerType.includes('create')) {
-        return { class: 'badge-created', text: 'CREATED' };
-    }
-    if (lowerType.includes('update')) {
-        return { class: 'badge-updated', text: 'UPDATED' };
-    }
-    
-    return { class: 'badge-updated', text: 'EVENT' };
-}
-
-// Load events on page load
+// Load notifications on page load
 loadWebhookEvents();
 
 // Auto-refresh every 10 seconds

@@ -246,15 +246,6 @@ img { display: block; max-width: 100%; }
 .hero-float-badge .badge-num { font-size: 1.2rem; color: var(--pp-blue); display: block; }
 
 /* ── Promo strip ───────────────────────────────────────────── */
-.promo-strip {
-  background: var(--pp-gold);
-  padding: 14px 0;
-  text-align: center;
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--pp-navy);
-}
-
 /* ── Featured Devices ──────────────────────────────────────── */
 .section { padding: 25px 0; }
 .section.bg-gray { background: var(--pp-gray); }
@@ -407,6 +398,7 @@ img { display: block; max-width: 100%; }
 .trust-item-icon { font-size: 2rem; margin-bottom: 10px; }
 .trust-item-title { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
 .trust-item-desc  { font-size: 0.825rem; opacity: 0.7; }
+.trust-bar-inner.trust-bar-single { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; }
 
 /* ── Footer ────────────────────────────────────────────────── */
 .footer {
@@ -416,7 +408,7 @@ img { display: block; max-width: 100%; }
 }
 .footer-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr;
   gap: 40px;
   margin-bottom: 40px;
 }

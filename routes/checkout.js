@@ -36,7 +36,7 @@ router.post('/shipping', (req, res) => {
   if (!req.session.checkoutAccount) return res.redirect('/checkout');
   const fields = ['firstName', 'lastName', 'line1', 'city', 'postcode', 'country'];
   if (fields.some(field => typeof req.body[field] !== 'string' || !req.body[field].trim())) return res.status(400).send('Complete the required shipping details.');
-  if (!['GB', 'IE', 'US'].includes(req.body.country)) return res.status(400).send('Choose a supported delivery country.');
+  if (!['GB', 'IE'].includes(req.body.country)) return res.status(400).send('Choose a supported delivery country.');
   req.session.checkoutShipping = Object.fromEntries([...fields, 'line2', 'phone'].map(field => [field, typeof req.body[field] === 'string' ? req.body[field].trim() : '']));
   delete req.session.storefrontQuote;
   res.redirect('/checkout/payment');

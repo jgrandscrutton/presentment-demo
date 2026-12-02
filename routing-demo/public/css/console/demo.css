@@ -1651,6 +1651,38 @@
   }
 }
 
+/* ---- Lead presets and More payment types ---- */
+
+.more-payment-types {
+  margin-top: var(--space-2);
+}
+
+.more-payment-types > summary {
+  align-items: center;
+  color: var(--color-accent);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  gap: var(--space-1);
+  min-height: 44px;
+}
+
+.more-payment-types > summary small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.more-payment-types > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.more-payment-types .scenario-presets {
+  margin-top: var(--space-1);
+}
+
 /* ---- Narrower screens: fewer preset columns, then single column ---- */
 
 @media (max-width: 1279px) {
@@ -1733,6 +1765,107 @@
   .presenter-notes {
     padding: var(--space-2);
   }
+}
+
+/* The four lead presets fill one row from tablet width up; the narrower
+   breakpoints above set the column count for every group. */
+@media (min-width: 1024px) {
+  .scenario-presets--lead {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---- How this payment ran: one numbered step per Braintree answer ---- */
+
+.narration-panel {
+  margin-top: var(--space-3);
+}
+
+.narration-panel[hidden] {
+  display: none;
+}
+
+.narration-heading h3 {
+  font-size: var(--text-lg);
+  line-height: 28px;
+  margin: 0;
+}
+
+.narration-heading p {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: var(--space-0-5) 0 var(--space-2);
+}
+
+.narration-steps {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.narration-step {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.narration-marker {
+  align-items: center;
+  background: var(--color-tint);
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  color: var(--color-text);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+/* Blue for the step the run is on, green for success, red for failure. */
+.narration-step.is-info .narration-marker {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.narration-step.is-success .narration-marker {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: var(--color-on-accent);
+}
+
+.narration-step.is-error .narration-marker {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-on-accent);
+}
+
+.narration-copy {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.narration-copy > strong {
+  font-size: var(--text-md);
+  line-height: 24px;
+}
+
+.narration-step.is-error .narration-copy > strong {
+  color: var(--color-danger-text);
+}
+
+.narration-technical {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

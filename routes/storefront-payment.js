@@ -40,7 +40,10 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
       const account = await billing.merchantAccount();
       const customer = store.get('customer', req.session.billingOwner, req.session.billingOwner);
       const result = await gateway.clientToken.generate({ merchantAccountId: account.id, ...(customer?.ready ? { customerId: customer.id } : {}) });
-      res.json({ clientToken: result.clientToken, googleMerchantId: process.env.GOOGLE_PAY_MERCHANT_ID || undefined, environment: 'TEST' });
+      // The flag says only that a saved PayPal account exists for this shopper; it carries no id.
+      const returningCustomer = customer?.ready === true;
+      const returningPayPal = returningCustomer && billing.hasSavedPayPal(req.session.billingOwner) === true;
+      res.json({ clientToken: result.clientToken, googleMerchantId: process.env.GOOGLE_PAY_MERCHANT_ID || undefined, environment: 'TEST', returningCustomer, returningPayPal });
     } catch (error) { res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not connect to Braintree. Check your sandbox credentials and try again.' }); }
   });
   router.post('/pay', async (req, res) => {
