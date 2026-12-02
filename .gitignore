@@ -1,9 +1,15 @@
 node_modules/
 data/runtime/
 .env
+config.env
 .DS_Store
+npm-debug.log*
+var/
+/setup_gar_npm.sh
 *.json
-package-lock.json
+
+# Track the npm lockfile so every install resolves the same versions.
+!package-lock.json
 
 # Keep the console's example routing policy in the repository.
 !routing-demo/config/routing-policies/example.json
