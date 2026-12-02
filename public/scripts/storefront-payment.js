@@ -354,7 +354,8 @@
       refreshQuote();
     }
     tokenData = await request('/api/storefront/client-token');
-    narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done' });
+    // Only payment pages narrate. Other pages load the token for Pay Later messages alone, and order confirmation must end on "Order confirmed".
+    if (container) narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done' });
     client = await braintree.client.create({ authorization: tokenData.clientToken });
     const results = await Promise.allSettled([setupWallet(), setupCards(), setupSavedMethods(), setupApplePay(), setupGooglePay()]);
     if (results[0].status === 'rejected') feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.';

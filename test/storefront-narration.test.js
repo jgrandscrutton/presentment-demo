@@ -35,7 +35,7 @@ function fakeElement({ dataset = {}, query = {} } = {}) {
 }
 
 // Runs the storefront payment script for one page kind. Braintree, PayPal and fetch are stubs that record calls.
-async function runStorefrontPayment({ kind, returningPayPal = false, returningCustomer = returningPayPal }) {
+async function runStorefrontPayment({ kind, returningPayPal = false, returningCustomer = returningPayPal, withContainer = true }) {
   const paypalCheckoutOptions = [];
   const sdkOptions = [];
   const buttons = [];
@@ -46,8 +46,10 @@ async function runStorefrontPayment({ kind, returningPayPal = false, returningCu
   const document = fakeElement();
   document.body = fakeElement({ dataset: {} });
   document.createElement = () => fakeElement();
-  document.querySelector = selector => (selector === '[data-storefront-payment]' ? container : null);
-  document.querySelectorAll = () => [];
+  document.querySelector = selector => (selector === '[data-storefront-payment]' && withContainer ? container : null);
+  // A page without a payment container still has a Pay Later message slot (the site-wide strip).
+  const messageSlot = fakeElement({ dataset: {} });
+  document.querySelectorAll = selector => (!withContainer && String(selector).includes('data-paylater') ? [messageSlot] : []);
   const context = {
     console, Promise, Map, Set, JSON, Number, String, Object, Array, Date, Error, RegExp, Math,
     setTimeout, clearTimeout, location: { protocol: 'http:' },
@@ -134,6 +136,12 @@ test('the drawer hears only real events: token, PayPal and Pay Later ready, and 
   const plain = await runStorefrontPayment({ kind: 'device', returningPayPal: false });
   assert.deepEqual(plain.narrations.map(step => step.title), ['Payment connection ready', 'PayPal ready', 'Pay Later available']);
   assert.equal(plain.narrations[0].business, 'Connected to Braintree.');
+});
+
+test('pages without a payment container add nothing to the drawer, so order confirmation ends on Order confirmed', async () => {
+  const page = await runStorefrontPayment({ kind: 'cart', withContainer: false });
+  assert.ok(page.requests.some(request => request.url === '/api/storefront/client-token'), 'the token still loads for Pay Later messages');
+  assert.deepEqual(page.narrations, []);
 });
 
 test('the storefront script runs without the drawer, and the drawer is only ever given real events', async () => {
