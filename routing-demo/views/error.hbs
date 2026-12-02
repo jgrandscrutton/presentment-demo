@@ -1,0 +1,18 @@
+{{> console/head stylesheet="start" title=heading description="A message from the Merchant & Co. Braintree demonstration."}}
+<body class="routing-demo">
+  {{> console/header current="" skipHref="#main" skipLabel="Skip to message"}}
+
+  <main id="main" class="error-page">
+    <section class="error-card" aria-labelledby="error-title">
+      <h1 id="error-title">{{heading}}</h1>
+      <p class="error-message">{{message}}</p>
+      <div class="error-actions">
+        <a class="primary-link" href="/demo">Back to Start here</a>
+        <a class="secondary-link" href="/">Open the storefront <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+
+  {{> console/footer}}
+</body>
+</html>

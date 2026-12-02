@@ -1,111 +1,121 @@
-# PhonePal routing demo: 5-minute business script
+# 5-minute business demo
 
-## Audience and promise
+For commercial, product and leadership audiences. The message: one Braintree integration sends every payment to the right merchant account and shows the proof, and the browser never decides where money goes.
 
-Use this version for product, commercial, operations, and leadership audiences. The story is that one checkout can apply explicit business policy across currencies and payment use cases while leaving an evidence trail. This is a Braintree Sandbox demonstration, not a production-readiness claim.
+This is a Sandbox demonstration. Do not present it as a production launch or a pricing proposal.
 
-## Before the audience joins
+Before the audience joins, follow the rehearsal checklist in [presenter-guide.md](../presenter-guide.md). At minimum: **Readiness check** (under **Presenter** on narrow screens) shows the accounts you need, and you have a PayPal Sandbox buyer ready if you will show PayPal.
 
-1. Start the app on loopback with the intended Braintree Sandbox credentials. Set `DEMO_PRESENTER_PASSCODE` before startup if route editing will be shown. During private setup, sign in to `/demo/routes` in a separate tab so the passcode never appears during the presentation.
-2. Open `/demo/preflight`. The initial page is a read-only snapshot; use **Refresh Sandbox discovery** only when you intentionally want a live, read-only discovery check.
-3. Confirm that merchant-account discovery is current, the accounts needed for the story are active, the intended payment methods are enabled, and the recurring currency has a discovered plan if Model B will be mentioned.
-4. Treat webhook status literally. **Configured · reachability unconfirmed** is not a live check, and a historical signed notification proves only that the receiver worked at that earlier time.
-5. Open `/demo/log` and choose **Reset local demo** if a clean activity view is useful. Read the confirmation before accepting it: this clears only local evidence. It does not delete or reverse any Braintree transaction, customer, payment method, subscription, dispute, or other Sandbox object.
-6. Keep the Braintree Sandbox Control Panel open in a separate tab. Do not expose credentials, client tokens, nonces, payment-method tokens, or raw webhook payloads on screen.
-7. Pick the actual discovered presets shown by the UI. The examples below use USD and EUR; if the connected Sandbox differs, use an equivalent active one-time currency and the currency whose Card policy is marked **Required**.
+## Before you start
 
-## 0:00–0:30 — Set the business context
+- Open **Start here** (`/demo`) on the presenting computer, in a tab on `localhost`.
+- Open the storefront in another tab only if you will show it.
+- Keep the Braintree Sandbox Control Panel in a separate window, not on the shared screen.
+- Use **Business view** (the default).
 
-Open `/demo`.
+## 0:00 to 0:30: Set the context
 
-Say:
-
-> PhonePal has one checkout, but the destination is a business decision. Currency and payment purpose select an existing Braintree merchant account. The browser never chooses or submits that account ID.
-
-Point to the four-step runner and the account registry. Call the assignments “our demo routing policy,” not a Braintree limitation or an inherent difference between the accounts.
-
-## 0:30–1:00 — Show readiness without over-claiming
-
-Open `/demo/preflight` and point to discovery, route roles, payment methods, Card 3D Secure policy, plan coverage, and webhook evidence.
+Open **Start here**. Point to the two buttons at the top of the page: **Open the storefront** and **Run a payment**.
 
 Say:
 
-> This page separates what we know now from what still needs confirmation. Account and plan refresh is read-only. Webhook reachability is deliberately not inferred from configuration or old evidence.
+> One checkout, one Braintree integration. Where a payment lands is a business decision, and it is made on our side, not in the shopper's browser.
 
-If any required item is unavailable, skip that scenario rather than narrating it as working.
+## 0:30 to 1:30: Run a payment
 
-## 1:00–2:10 — Run one routed purchase
+Select **Run a payment** in the top navigation (on screens narrower than 1116 px, under **Menu**). Select the first preset, which uses the home currency. Select **Check where it goes**.
 
-Return to `/demo` and select **USD one-time purchase** or the equivalent active one-time preset.
-
-1. Select **Card**.
-2. Choose **Preview route**.
-3. Pause on the decision trace and name the resolved account and reason.
-4. Complete the Sandbox payment only after the preview is clear.
-5. After success, point to the returned merchant account, currency, payment method, and 3D Secure evidence shown by the inspector.
+Point to **Goes to**, and to the reason beneath it.
 
 Say:
 
-> Preview explains the policy decision. The completed result is stronger evidence: the server compares Braintree’s returned transaction with the route it selected.
+> The payment is going to this merchant account, and this is the rule that sends it there. The browser only said what the customer is buying.
 
-Only say that a payment was created, routed, or verified after the UI shows a successful Sandbox response. A preview alone proves no gateway mutation.
+Select the run button (for example **Check card and pay**). Use the test card `4111 1111 1111 1111`, any future expiry, any 3-digit code.
 
-## 2:10–2:50 — Contrast purchase and recurring intent
+When **Braintree confirmed the account** appears, say:
 
-Select the matching **USD recurring billing** preset and preview it. If it resolves to a different same-currency account, place the two account names side by side.
+> Braintree has returned the transaction. We checked that it landed on the account we chose.
 
-Say:
+## 1:30 to 2:30: Strong customer authentication as policy
 
-> The currency stayed the same; the purpose changed. Our policy can separate a purchase from recurring billing without trusting the browser to name the destination.
+Select the preset named "<currency> purchase with 3D Secure". Select **Check where it goes**.
 
-Do not start a subscription unless preflight shows plan coverage and the extra time was rehearsed.
-
-## 2:50–3:35 — Show strong authentication as policy
-
-Select the active Card route whose badge says **Required**—normally EUR—and choose the **Frictionless authentication** scenario.
-
-1. Preview the route and point to the Required policy.
-2. Run the Card flow.
-3. After completion, read the actual authentication status and liability-shift values from the inspector.
+Point to **Bank check policy**, which shows **Required**.
 
 Say:
 
-> Strong authentication is attached to the server-selected account policy. The demo reports Braintree’s observed result; it does not manufacture a liability-shift claim in the browser.
+> In this market the bank check is required for this account. The rule sits on the account, so it applies to every payment routed there.
 
-If authentication fails or is cancelled, say that the flow stopped before payment and move on. Do not describe liability shift unless the returned proof explicitly shows it.
+Run the payment with **No challenge** selected. If you have rehearsed it, choose **Challenge** and follow the Sandbox page.
 
-## 3:35–4:20 — Show controlled presenter routing (optional live edit)
+Do not say that liability has moved to the bank unless the panel shows **Fraud chargeback liability moved to the bank** after a successful payment.
 
-Open `/demo/routes` and sign in with the presenter passcode. Never put the passcode in the URL or say it aloud.
+## 2:30 to 3:30: PayPal through Braintree
 
-Point out that the page lists only already-discovered accounts and allows only same-currency assignments. It cannot accept credentials or create merchant accounts.
-
-If changing a route was rehearsed:
-
-1. Change the one-time or recurring assignment to another active account for that same currency.
-2. Save the mapping.
-3. Return to `/demo`, preview the affected scenario, and point to the new server decision.
-4. Return to `/demo/routes` and use **Restore starting policy** before handing off the environment. This restores the baseline captured before the first presenter edit; it does not delete Braintree objects.
-
-Only run the live edit when it has been pre-staged and rehearsed; otherwise show the protected page, explain the constraint, and keep the five-minute story moving. If route editing is unavailable or no same-currency alternative exists, say so plainly.
-
-## 4:20–5:00 — Close with evidence and the reset boundary
-
-Open `/demo/log`. Point to the safe route, instrument, result, and authentication fields. If a webhook row exists, label it historical unless current reachability was separately verified.
+Select the preset "<currency> PayPal purchase". Select **PayPal** under **How the customer pays**, then approve the payment in the PayPal Sandbox window with a Sandbox buyer.
 
 Say:
 
-> The activity view is the local demonstration trail. Resetting it prepares the screen for the next presentation, but the Braintree Sandbox remains the system of record for every object we created.
+> PayPal goes through the same Braintree account. It sits in the same reporting and refund process as a card payment.
 
-End on the business message:
+## 3:30 to 4:15: Recurring and reuse
 
-> One checkout can make an explainable routing decision, enforce account-specific controls, and verify the result without giving destination authority to the browser.
+Select the preset "<currency> recurring billing". Run the first payment, which saves the card.
 
-## Recovery notes
+When the saved-payment panel appears, select **Charge a one-time payment with this card**.
 
-- **Catalog unavailable:** do not run a payment. Check Sandbox configuration and connectivity, then use the explicit refresh on `/demo/preflight`.
-- **Save rejected on `/demo/routes`:** keep the current mapping. The editor rejects malformed, unknown, inactive, or cross-currency assignments; use **Restore starting policy** if a baseline exists.
-- **Authentication stopped before payment:** it is safe to retry after a fresh preview. Do not claim a payment or liability shift.
-- **Request sent but result unknown:** do not retry. Check the Braintree Sandbox Control Panel, then start a fresh preview.
-- **Webhook absent:** continue without the webhook beat and say reachability is unconfirmed.
-- **Local reset fails:** leave the log as-is. The failure does not imply that any Braintree object changed.
+Read the checkout status line above the payment buttons, under the card fields. (The saved-payment panel has its own line with similar wording.) Then say the matching line. In this demo's default set-up, GBP one-time and recurring payments both use the UK Store account, so expect the first line:
+
+- If it stays on the same account ("One saved card, one merchant account: the one-off charge also went to …"), say:
+
+  > One saved card, one merchant account, one customer record. The one-off purchase went to the same account, because the rules name it for both.
+
+- If the follow-up lands on a different account ("One saved card, two merchant accounts: the one-off charge went to …"), say:
+
+  > One saved card, two merchant accounts, one customer record. The recurring charges and the one-off purchase go to the accounts their rules name.
+
+- If the screen only says "One-off charge taken on …", say only: "The one-off charge went to the account the rules name."
+
+## 4:15 to 4:45: Operations and reporting
+
+Select **Activity** (`/demo/log`). Open a payment row and show the actions available to it.
+
+Select **Reports**, then **Update report**. Point to **By merchant account**.
+
+Say:
+
+> Every step is in one activity log, with the Braintree status checked live. The report shows payments across every merchant account.
+
+## 4:45 to 5:00: Close
+
+Say:
+
+> One checkout can make an explainable routing decision, enforce each account's controls, and verify the result, without letting the browser choose the destination.
+
+## Only if time allows
+
+- **Disputes** (`/demo/disputes`): select **Check for disputes now**. Explain that a dispute is linked to a sale made in this demo before any action is offered.
+- **Declines**: select "<currency> bank decline". Say that a decline stops cleanly with a plain reason, and that it is not shown as an approved payment.
+
+## If something goes wrong
+
+| Problem | What to say and do |
+| --- | --- |
+| The runner says "Braintree not reachable" | Do not run a payment. Say that payments pause until the gateway answers, then move to Activity or Reports, or end early |
+| Card fields do not load | Refresh once. If they still do not load, skip the card step and say so |
+| PayPal window does not open | Say PayPal will be shown in the full demo, and move on |
+| A payment result is unknown | Do not retry. Say that Braintree's record is checked before anything else is attempted |
+| Nothing in **Disputes** | Select **Check for disputes now**. If still nothing, say that disputes appear once a dispute exists, and move on |
+
+## What not to say
+
+- That the demo is live, or ready for production.
+- That the amounts are real prices or current exchange rates.
+- That a bank will approve, or exempt, a payment.
+- That Venmo, ACH, iDEAL, SEPA or Fastlane are shown. They are not.
+- Any figure for conversion, cost or savings.
+
+## After the demo
+
+If the next session starts in the same browser, open **Presenter**, then **Reset demo** on **Readiness check**, tick the box and select **Clear activity history**. This clears the local activity history only. Braintree objects are unchanged.

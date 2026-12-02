@@ -1,196 +1,146 @@
-# PhonePal routing demo: 15-minute technical script
+# 15-minute technical demo
 
-## Audience and promise
+For solution engineers, architects and developers. It covers the trust boundary, the proof the console collects, the 3D Secure and recurring paths, and the dispute and webhook boundary.
 
-Use this version for engineers, architects, security reviewers, and payment specialists. It demonstrates the authority boundaries and evidence chain behind the UI. It is a Braintree Sandbox implementation review, not a production certification, compliance opinion, or claim that every live integration step has been verified.
+Before the session, run through the rehearsal checklist in [presenter-guide.md](../presenter-guide.md). Do not run the `demo:verify` commands in the room. They create Sandbox objects.
 
 ## Before the audience joins
 
-1. Start the app on loopback with the intended Sandbox credentials. Set `DEMO_PRESENTER_PASSCODE` before startup if `/demo/routes` will be used. Do not bind the mutation app publicly for a webhook demonstration; the documented webhook workflow uses the separate restricted receiver.
-2. Open `/demo/preflight`. Review the cached discovery timestamp first, then use **Refresh Sandbox discovery** for an intentional read-only merchant-account and plan discovery call.
-3. Confirm every account needed by the script is active, its one-time/recurring role is correct, its enabled payment methods match the planned flow, and its Card 3D Secure policy is expected.
-4. Confirm plan coverage before demonstrating Braintree Subscriptions. Model A merchant-managed recurring does not require a Braintree plan.
-5. Read webhook state exactly. `WEBHOOK_PUBLIC_URL` configuration does not prove reachability. A persisted, signature-verified notification proves receipt only at its recorded time.
-6. On `/demo/log`, optionally choose **Reset local demo** and accept the explicit confirmation. The operation clears only the local event store; it makes no Braintree SDK call and changes no gateway object.
-7. Keep a logged-in Braintree Sandbox Control Panel tab available for resolving ambiguous outcomes. Keep all credentials, tokens, nonces, raw authentication data, and raw webhook payloads off screen.
-8. Rehearse with the actual generated presets. The sequence below names USD and EUR because they are the intended demo policy; substitute equivalent discovered routes if the connected gateway differs.
+- Start the app with `npm start`. Open **Readiness check** (`/demo/preflight`, from the **Presenter** menu) and check the accounts, plans and notification state.
+- Open **Run a payment** (`/demo/payments`) on `localhost`.
+- If you will edit routes, sign in on **Routing rules** (`/demo/routes`, from the **Presenter** menu) in a separate tab before the session, so the passcode is not typed on screen.
+- Turn on **Technical** (in the header, under **Detail level**) only when you reach the proof section. Turn it back to **Business** for the business questions.
+- Have the Braintree Sandbox Control Panel open in another window, not on the shared screen.
 
-## 0:00–1:30 — Architecture and trust boundary
+## 0:00 to 1:30: Architecture and trust boundary
 
-Open `/demo` and orient the audience to the runner, route decision, payment component, inspector, and account registry.
+Open **Start here** and point to the two buttons at the top, **Open the storefront** and **Run a payment**. Then select **Run a payment**.
 
 Say:
 
-> The browser submits intent: currency, payment purpose, amount, and method. It does not submit a merchant account ID, route policy, authoritative 3D Secure flags, customer ID, payment-method token, or subscription ID. The server resolves the route again immediately before mutation.
+> The browser sends intent only: currency, payment type, payment method, amount and the test scenario. The server resolves the merchant account from the discovered catalog and the routing rules. The browser never sends an account ID. Before any sale, the server checks the account against the catalog, and after the sale it checks the returned account, currency and instrument.
 
-Explain the sequence:
+Point to the **Payment** and **Goes to** boxes in **Routing and proof**.
 
-1. dynamic merchant-account and plan discovery;
-2. validated local policy overlay;
-3. server route resolution;
-4. client authorization and payment UI tied to the resolved account;
-5. server-side mutation through an allowlisted gateway wrapper;
-6. independent response verification and redacted local evidence.
+## 1:30 to 3:00: Readiness and honest state
 
-Call account assignments a configurable demo policy—not an account capability Braintree imposes.
+Open **Readiness check** from the **Presenter** menu.
 
-## 1:30–3:00 — Preflight and honest state
-
-Open `/demo/preflight`.
-
-Walk through:
-
-- discovery status, timestamp, active-account count, and overlay warnings;
-- each account’s currency, one-time/recurring roles, enabled methods, and Card 3D Secure policy;
-- discovered plan coverage by recurring currency;
-- configured versus confirmed webhook state;
-- the latest persisted webhook evidence, if present.
+Point to the checks **Merchant accounts**, **Routing set-up**, **Payment methods**, **Subscription plans** and **Notifications**, then to the **Notifications from Braintree** section.
 
 Say:
 
-> GET renders current local state without contacting Braintree. Refresh is explicit and read-only. This page intentionally distinguishes configured, discovered, historically observed, and currently reachable.
+> Discovery is read-only. **Refresh merchant account details** only reads accounts and plans. Notifications are reported as they are: a past notification does not prove that the address works today.
 
-If refresh fails, stop mutation scenarios. A stale catalog is not treated as authority.
+Point to **Review account warnings** if it appears on the Readiness check (the runner's warning box is **Things to check**). Explain any warning rather than hiding it.
 
-## 3:00–4:30 — Presenter policy editing and rollback
+## 3:00 to 4:30: Routing rules and rollback (optional)
 
-Open `/demo/routes` and authenticate with the environment-backed presenter passcode. Keep the passcode out of the URL, narration, screen recording, and logs.
-
-Explain the controls:
-
-- only currently discovered accounts are available;
-- a route may select only an active account with the same currency;
-- the server rebuilds every discovered currency/payment-purpose row from the current catalog; a presenter may explicitly choose **Not assigned** to make one unavailable;
-- labels, method capability, and 3D Secure policy are preserved server-side rather than trusted from the form;
-- save uses an atomic local overlay update followed by catalog refresh; a rejected refresh rolls the overlay back;
-- the first presenter edit captures a durable local baseline, and **Restore starting policy** reapplies that baseline.
-
-For a live edit, swap the USD one-time and recurring roles between the two active USD accounts, save, then return to `/demo` and preview both presets. Restore the baseline after the comparison. If two active same-currency accounts are not present, do not fabricate the demonstration—explain the constraint and leave the mapping unchanged.
-
-## 4:30–6:15 — Card one-time route and response proof
-
-Select **USD one-time purchase**, choose **Card**, and preview.
-
-Before paying, point to:
-
-- normalized intent;
-- selected account and decision reason;
-- decision trace;
-- method availability and optional/required Card authentication policy.
-
-Complete the Sandbox Card flow. Then point to the returned transaction status, merchant account, currency, instrument, route verification, and local audit state.
+Only if rehearsed. Open **Routing rules** and sign in with the passcode (it is not shown here).
 
 Say:
 
-> Preview proves only the local decision. After mutation, the server checks Braintree’s returned merchant account, currency, method, and authentication evidence before presenting the outcome as verified.
+> The editor lists only accounts Braintree has already returned, and only lets us assign them within the same currency. It cannot create accounts or change currency, status or the default flag.
 
-If the request was sent but the response or audit result is ambiguous, do not retry. Use the Control Panel and start a fresh preview after investigation.
+Change one assignment, select **Check and save routes**, then return to **Run a payment** and select **Check where it goes** on an affected preset. The route changes on the server.
 
-## 6:15–7:30 — Same route, different payment method
+Then return to **Routing rules**, tick "I understand this replaces the current routing rules.", and select **Restore starting routing**.
 
-On the same one-time intent, select **PayPal** if preflight shows it enabled and a Sandbox buyer can approve the Braintree PayPal Checkout window.
+If you do not edit routes, show the page and explain the constraint. Keep the timing.
 
-Say before approval:
+## 4:30 to 6:15: Card one-time route and response proof
 
-> Method availability is policy, but the business route remains currency plus purpose. PayPal is mediated through Braintree and Card 3D Secure is correctly not applicable.
+On **Run a payment**, select the home currency preset. Select **Check where it goes**, then run it with `4111 1111 1111 1111`.
 
-After approval, compare the resolved account with the Card attempt. Only claim a successful PayPal transaction if the fresh browser approval and server verification complete. If buyer approval is unavailable, show the enabled method and skip mutation; do not substitute a static nonce or call it live-verified.
+Switch to **Technical view**. Open:
 
-## 7:30–9:45 — Recurring models and vault boundaries
+- **Decision trace**: the checks the server made, in order, and the result of each.
+- **Request the browser sent (sensitive data removed)**: the intent, not the account.
+- **Braintree's response (sensitive data removed)**: the returned transaction.
 
-Select **USD recurring billing** and preview the recurring account.
-
-### Model A: merchant-managed
-
-1. Select **Model A · Merchant-managed**.
-2. Complete the initial Card or PayPal vault/start flow.
-3. After success, use **Run next cycle** once.
-4. Point out that follow-up endpoints use the local audit-event reference; the browser does not post customer IDs or payment-method tokens.
+Under **What Braintree returned**, read the rows. A row reads "Confirmed: Braintree processed this as planned" when Braintree returned what the server expected, and "Mismatch" when it did not.
 
 Say:
 
-> PhonePal owns the schedule in Model A. The server retrieves the bounded local reference, resolves the route again, and asks Braintree to charge the vaulted customer on that route.
+> The expected value is what the server chose. The returned value is what Braintree says it did. A mismatch is a failure, not a success.
 
-### Model B: Braintree Subscription
+## 6:15 to 7:30: Same route, different payment method
 
-Show this only when preflight has a matching plan and the current 3D Secure policy supports the rehearsed flow.
-
-1. Select **Model B · Braintree Subscription** and the discovered same-currency plan.
-2. Create the subscription.
-3. Use **Refresh status** to read the current Braintree subscription state.
-4. Do not cancel unless cancellation is an explicit part of the rehearsal; it changes a Sandbox object.
+Select the "<currency> PayPal purchase" preset. Show that the **Goes to** account is the same as the card route for the same currency and payment type.
 
 Say:
 
-> Braintree owns the billing schedule in Model B. Plan currency and the resolved recurring account are checked before creation.
+> The payment method does not change the routing. Card and PayPal are routed by currency and payment type alone.
 
-Do not describe setup authentication evidence as proof that every future merchant-initiated transaction received a fresh customer challenge.
+Approve in the PayPal Sandbox window with a Sandbox buyer. Note that each approval is fresh.
 
-## 9:45–12:00 — Required 3D Secure and a safe failure
+## 7:30 to 9:45: Recurring models and vault boundaries
 
-Choose the active Card route marked **Required**, normally EUR.
+Select "<currency> recurring billing", then run the first payment. This saves the card (vault) and takes the first charge.
 
-### Frictionless or successful challenge
+In the saved-payment panel, select **Run next billing cycle**. Point to **Sent to Braintree as** and its **Technical value**. The first payment shows as "First payment of a recurring series (customer present)", and repeat cycles as "Repeat recurring charge (merchant-initiated)". The technical values are `recurring_first` and `recurring`.
 
-1. Select **Frictionless authentication** first; use **Successful issuer challenge** only if the browser challenge flow was rehearsed.
-2. Preview and point to the server-owned Required policy.
-3. Run the payment.
-4. Read the actual authentication status, liability-shift-possible value, and liability-shifted value from the returned proof.
+Then select **Charge a one-time payment with this card** and point out that the one-off charge is routed by its own rule, using the same saved card.
 
-### Failed authentication
-
-1. Start a fresh preview.
-2. Select **Failed authentication**.
-3. Run the flow and show that it stops before the payment API when authentication does not produce the required result.
+If a "<currency> Braintree Subscription" preset is listed, show the difference: Braintree runs the schedule. Use **Check subscription status**. Cancel only if rehearsed, and confirm the prompt.
 
 Say:
 
-> The browser can perform 3D Secure, but it cannot assert success. The server inspects the Braintree nonce and enforces the selected account’s policy before sale. Failure-before-payment is safely retryable after a fresh preview.
+> A vaulted card can serve several accounts, but the server decides which account each charge goes to. "You run the billing schedule" keeps the schedule in our system. "Braintree runs the billing schedule" hands it to Braintree.
 
-Never claim liability shift from the selected test scenario alone. Claim only the values the server reports from Braintree evidence.
+## 9:45 to 12:00: Required bank check and a safe failure
 
-## 12:00–13:15 — Expected failure and dispute/webhook boundary
+Select "<currency> purchase with 3D Secure" (the required route, EUR in this build). Select **Check where it goes** and point to **Bank check policy**, **Applies to** (Technical view) and **Bank check result**.
 
-Select the generated **processor decline** preset and point out its fixed Sandbox trigger amount. Run it only if rehearsed, then show that the expected decline is a matched demo outcome rather than a successful payment.
-
-If an optional-3DS **dispute workflow** preset exists, explain that it uses Braintree’s Sandbox dispute card and requires a settled sale plus later asynchronous processing. The preset is deliberately omitted when no compatible optional-3DS one-time route exists.
-
-Open `/demo/disputes` or the preflight webhook section only if evidence exists. Say:
-
-> A signature-verified row proves what this receiver accepted at that timestamp. It does not prove today’s temporary tunnel is reachable unless that was separately checked during this session.
-
-Do not promise immediate dispute creation or webhook delivery; both are asynchronous Sandbox behaviors.
-
-## 13:15–14:30 — Activity evidence and redaction
-
-Open `/demo/log` and filter by gateway, currency, or account. Correlate the route decision, transaction or recurring result, 3D Secure summary, lifecycle operation, and webhook evidence where available.
+Run with **No challenge**. After success, point to **Fraud chargeback liability moved to the bank** and **Fraud chargeback liability could move to the bank**. The second is what the bank check allows. The first is what Braintree returned.
 
 Say:
 
-> This is an allowlisted presentation model, not a dump of SDK objects. Sensitive payment and authentication artifacts are excluded. The Braintree Sandbox Control Panel remains the authoritative place to inspect created gateway objects.
+> The policy is enforced on the server before any sale. The proof shows the bank check result and the liability fields Braintree returned. We do not infer liability from our own settings.
 
-If an event reports `audit.persisted: false`, treat the gateway outcome as potentially completed and do not retry.
+Then select the failure preset or choose **Fails**. The console stops before any payment request if the card does not match the chosen result.
 
-## 14:30–15:00 — Restore and close
+If the card fields are not set up for the failure path, say so and move on.
 
-If a presenter mapping was changed, use `/demo/routes` → **Restore starting policy** and confirm the affected preview again. Optionally use `/demo/log` → **Reset local demo** for the next presenter.
+## 12:00 to 13:15: Expected failures and the dispute and webhook boundary
 
-Close with:
+Select "<currency> bank decline" and "<currency> Braintree rejection". In **More options**, **Simulate the result** shows **Declined by the bank (test amount)** or **Rejected by Braintree (test amount)**. Explain that the amounts are fixed Sandbox triggers (2001.00 and 5001.00 in two-decimal currencies).
 
-> The durable design is authority plus proof: discover existing accounts, validate policy, resolve on the server, mutate through a bounded wrapper, verify Braintree’s response, and show only safe evidence.
+Open **Disputes**. Select **Check for disputes now**. Explain the three sources: the Disputes API check, a signed webhook (if a tunnel is configured), and a sample notification.
 
-Remind the audience that route restoration changes only the local overlay and local reset changes only the local event store. Neither operation removes created Braintree objects.
+Say:
 
-## Recovery playbook
+> Actions are only offered for a dispute linked to a sale this demo made. Samples are signed locally by the SDK and are read-only.
 
-| Situation | Presenter action | Safe statement |
-| --- | --- | --- |
-| Discovery or refresh fails | Stop mutations; check Sandbox environment and connectivity, then explicitly refresh | “Current routing authority is unavailable, so the demo has failed closed.” |
-| Policy save is rejected | Leave the current mapping in place; correct the matrix or restore the captured baseline | “The proposed local overlay did not pass the same catalog validation used at runtime.” |
-| Required 3D Secure SDK/setup fails | Do not submit; refresh the route after fixing the browser condition | “Required authentication was unavailable, so no payment was sent.” |
-| Authentication fails before request | Start a fresh preview and retry only if useful | “Authentication stopped before payment; there is no payment outcome to reconcile.” |
-| Request sent, response unknown, route mismatch, or audit persistence warning | Do not retry; inspect the Control Panel and local log | “A gateway mutation may exist, so retry would risk duplication.” |
-| Subscription plan missing | Use Model A or skip recurring mutation | “This currency has no discovered Braintree plan for Model B.” |
-| PayPal approval unavailable | Show availability only and skip mutation | “A fresh buyer approval is required; no live PayPal success is being claimed.” |
-| Webhook does not arrive | Continue without the asynchronous beat | “Current public callback reachability is unconfirmed.” |
-| Local reset fails | Keep the visible history; do not infer gateway change | “The local presentation store was not cleared; Braintree was not changed by this control.” |
+If a dispute exists from the dispute preset, show **Accept dispute**, **Add text evidence** and **Finalise evidence** (with `compelling_evidence` as the test text). Confirm the prompt for accept and finalise only if rehearsed.
+
+## 13:15 to 14:30: Activity evidence and redaction
+
+Open **Activity** (`/demo/log`). Use **Apply filters** to find the rehearsal payments. Open one.
+
+Point to the redacted persisted event and the operations available for it. Explain that the log keeps route, instrument and result, and not credentials, client tokens, nonces, payment-method tokens or raw webhook payloads.
+
+Say:
+
+> The log is the local record of what this console did. The Braintree Sandbox remains the system of record.
+
+## 14:30 to 15:00: Reset boundary and close
+
+Open **Presenter**, then **Reset demo**. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
+
+Close:
+
+> The server owns routing and the proof. The browser states intent and shows the result. Each boundary is enforced in code and covered by tests.
+
+## Questions you may get
+
+- **Which Braintree calls does the console make?** Discovery of merchant accounts and plans (read-only), client tokens for the resolved account, sales, vault and customer calls for recurring billing, subscription calls, transaction lookup and post-payment actions, the Disputes API search, and reporting searches. The Readiness check says which are read-only.
+- **Can the console reach a live merchant account?** No. It is Sandbox-only. If `BRAINTREE_ENVIRONMENT` is set to anything other than `sandbox`, the console shows its unavailable state and does not create a gateway client.
+- **Is the console reachable from the internet?** Not by default. It answers on the presenting computer (`localhost`). It refuses requests that come through a tunnel which sends forwarding headers (ngrok and cloudflared do). A relay that sends no such headers can still reach it, so expose only the storefront port through a tunnel, never the console's port.
+- **What about PCI scope?** Card numbers go into Braintree's Hosted Fields. Ask the team's compliance contact for the formal scope statement. This demo does not make that claim.
+- **Is Drop-in used?** No. The demo uses Hosted Fields and the Braintree JavaScript client.
+- **Where is the code?** See the root README for the layout, and [routing-demo/README.md](../../routing-demo/README.md) for the console's modules, endpoints and invariants.
+
+## If something goes wrong
+
+Follow the recovery table in [presenter-guide.md](../presenter-guide.md#recovery). For a result you cannot explain, do not retry. Check the transaction in the Sandbox Control Panel first, then run a fresh preview.

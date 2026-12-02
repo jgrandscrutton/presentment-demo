@@ -1,0 +1,380 @@
+/*
+ * Routing rules: a flat sign-in, then one editor. Page head, status, buttons,
+ * surfaces and data tables come from base.css; this sheet only adds the
+ * route-specific pieces.
+ */
+
+/* ---- Sign-in ---- */
+
+.route-login-form {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  max-width: 420px;
+}
+
+.route-login-form label {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.route-login-form input {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  min-height: 44px;
+  padding: 10px 12px;
+  width: 100%;
+}
+
+.route-login-form button {
+  justify-self: start;
+  margin-top: var(--space-1);
+}
+
+.route-technical-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: var(--space-3) 0 0;
+  max-width: 64ch;
+}
+
+.route-next {
+  margin-top: var(--space-3);
+}
+
+/* ---- Messages: one neutral box, the glyph carries the state ---- */
+
+.route-message {
+  align-items: start;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-1);
+  grid-template-columns: 20px minmax(0, 1fr);
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+}
+
+.route-message > div {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.route-message strong {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.route-message span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.route-message > .status-icon {
+  font-size: var(--text-md);
+  height: 24px;
+  line-height: 24px;
+  width: 20px;
+}
+
+.route-message.is-success > .status-icon {
+  color: var(--color-success);
+}
+
+.route-message.is-warning > .status-icon {
+  color: var(--color-warning);
+}
+
+.route-message.is-error > .status-icon {
+  color: var(--color-danger);
+}
+
+/* ---- Status line: one quiet row under the page head ---- */
+
+.route-status {
+  align-items: center;
+  color: var(--color-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  gap: var(--space-0-5) var(--space-3);
+  line-height: 20px;
+  margin: 0;
+}
+
+.route-status .status {
+  color: var(--color-text);
+}
+
+.route-status code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text);
+}
+
+.route-session {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+/* ---- Route editor: currency rows, one-time and recurring selects ---- */
+
+.route-policy-form {
+  margin-top: var(--space-3);
+}
+
+.route-table th[scope='col'] {
+  padding-bottom: var(--space-1);
+}
+
+.route-table td {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  width: 40%;
+}
+
+.route-table td:last-child {
+  padding-right: 0;
+}
+
+.route-table th.route-currency {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  padding-top: 18px;
+  width: 120px;
+}
+
+.route-table select {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  padding: 10px 12px;
+  width: 100%;
+}
+
+.route-current {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  margin-top: var(--space-0-5);
+  overflow-wrap: anywhere;
+}
+
+.route-current code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.route-table select:focus-visible,
+.route-login-form input:focus-visible,
+.route-accounts > summary:focus-visible,
+.route-confirm input:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.route-save-bar {
+  align-items: center;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.route-save-bar p {
+  margin: 0;
+  max-width: 64ch;
+}
+
+.route-save-bar strong {
+  color: var(--color-text);
+  display: block;
+  font-weight: 600;
+}
+
+.route-save-bar span {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin-top: var(--space-0-5);
+}
+
+/* ---- Eligible accounts: a closed disclosure with a compact table ---- */
+
+.route-accounts {
+  margin-top: var(--space-4);
+}
+
+.route-accounts > summary {
+  align-items: center;
+  color: var(--color-text);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--text-md);
+  font-weight: 600;
+  gap: var(--space-1);
+  justify-content: space-between;
+  list-style: none;
+  min-height: 44px;
+  padding: 10px 0;
+}
+
+.route-accounts > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Same + / − affordance as the other console disclosures. */
+.route-accounts > summary::after {
+  content: "+";
+  font-size: var(--text-md);
+  line-height: 1;
+}
+
+.route-accounts[open] > summary::after {
+  content: "−";
+}
+
+.route-accounts .data-table {
+  margin-top: var(--space-1);
+}
+
+.route-accounts .data-table th[scope='row'] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.route-accounts code {
+  color: var(--color-text-muted);
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Restore: a quiet section at the foot of the page ---- */
+
+.route-restore-section {
+  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.route-restore-section > p {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: var(--space-1) 0 0;
+  max-width: 64ch;
+}
+
+.route-restore-section form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.route-confirm {
+  align-items: center;
+  color: var(--color-text);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  gap: var(--space-1);
+  min-height: 44px;
+}
+
+.route-confirm input {
+  height: 20px;
+  margin: 0;
+  width: 20px;
+}
+
+.route-restore-unavailable {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: var(--space-1) 0 0;
+}
+
+.route-restore-unavailable strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* ---- Narrow screens: tables stack, one label above each control ---- */
+
+@media (max-width: 640px) {
+  .route-table thead,
+  .route-accounts thead {
+    display: none;
+  }
+
+  .route-table,
+  .route-table tbody,
+  .route-table tr,
+  .route-table th,
+  .route-table td,
+  .route-accounts .data-table,
+  .route-accounts .data-table tbody,
+  .route-accounts .data-table tr,
+  .route-accounts .data-table th,
+  .route-accounts .data-table td {
+    display: block;
+  }
+
+  .route-table tr,
+  .route-accounts .data-table tr {
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-1) 0;
+  }
+
+  .route-table td,
+  .route-accounts .data-table td {
+    border: 0;
+    padding: 0 0 var(--space-1);
+    width: auto;
+  }
+
+  .route-table td::before,
+  .route-accounts .data-table td::before {
+    color: var(--color-text-muted);
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-xs);
+    line-height: 16px;
+  }
+
+  .route-table th.route-currency,
+  .route-accounts .data-table th {
+    border-bottom: 0;
+    padding: var(--space-1) 0 0;
+    width: auto;
+  }
+
+  .route-save-bar .primary-button {
+    width: 100%;
+  }
+}

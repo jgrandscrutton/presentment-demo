@@ -1,0 +1,180 @@
+'use strict';
+
+const { ApiProblem } = require('../http');
+const { activeAccount } = require('../catalog-access');
+const { assertCurrentGateway, loadEvent, requireCatalogState } = require('../root-events');
+const { disputeFrom, normalizeCurrency, safeDisputeSummary } = require('./summary');
+
+// Signed webhooks and Disputes API search results can both start an action.
+// Both still have to pass every check below.
+const DISPUTE_EVENT_TYPES = new Set(['webhook', 'dispute_search']);
+const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
+
+// Resolves a dispute webhook event into the trusted context used for live
+// dispute calls. Every failure is an ApiProblem.
+function requireDisputeContext(eventId, service, store) {
+  const event = loadEvent(eventId, store, { noun: 'dispute event' });
+  if (event.sample === true) {
+    throw new ApiProblem(
+      409,
+      'SAMPLE_DISPUTE_READ_ONLY',
+      'This sample dispute was signed locally for the demonstration. It does not exist in Braintree, so it cannot be checked or actioned.'
+    );
+  }
+  if (
+    !DISPUTE_EVENT_TYPES.has(event.type) ||
+    typeof event.disputeId !== 'string' ||
+    !EVENT_ID_PATTERN.test(event.disputeId)
+  ) {
+    throw new ApiProblem(
+      409,
+      'DISPUTE_WEBHOOK_REQUIRED',
+      'Dispute actions require a verified dispute webhook event.'
+    );
+  }
+
+  const { state } = requireCatalogState(service, {
+    requireGatewayString: true,
+    message: 'Merchant account discovery is unavailable. Refresh the gateway catalog first.',
+  });
+  assertCurrentGateway(event, state, {
+    historicalMessage: 'This dispute belongs to a different or unknown gateway configuration and is read-only.',
+  });
+
+  if (event.verified !== true || typeof event.relatedEventId !== 'string') {
+    throw new ApiProblem(
+      409,
+      'UNLINKED_DISPUTE_READ_ONLY',
+      'This dispute could not be linked to a verified local transaction and is read-only.'
+    );
+  }
+
+  const root = store.get(event.relatedEventId);
+  if (
+    !root ||
+    root.type !== 'transaction' ||
+    root.relatedEventId ||
+    root.verified !== true ||
+    root.gatewayMerchantId !== state.gatewayMerchantId
+  ) {
+    throw new ApiProblem(
+      409,
+      'LINKED_TRANSACTION_INVALID',
+      'The linked transaction is missing or no longer trusted, so this dispute is read-only.'
+    );
+  }
+
+  const merchantAccountId =
+    event.responseMerchantAccountId ||
+    event.resolvedMerchantAccountId ||
+    root.responseMerchantAccountId ||
+    root.resolvedMerchantAccountId;
+  if (
+    typeof merchantAccountId !== 'string' ||
+    merchantAccountId.trim() === '' ||
+    (event.resolvedMerchantAccountId && event.resolvedMerchantAccountId !== merchantAccountId) ||
+    (event.responseMerchantAccountId && event.responseMerchantAccountId !== merchantAccountId) ||
+    (root.resolvedMerchantAccountId && root.resolvedMerchantAccountId !== merchantAccountId) ||
+    (root.responseMerchantAccountId && root.responseMerchantAccountId !== merchantAccountId)
+  ) {
+    throw new ApiProblem(
+      409,
+      'DISPUTE_ROUTE_UNVERIFIED',
+      'The dispute and linked transaction do not agree on a verified merchant account.'
+    );
+  }
+
+  const account = activeAccount(service, merchantAccountId);
+  if (!account) {
+    throw new ApiProblem(
+      409,
+      'MERCHANT_ACCOUNT_INACTIVE',
+      'The dispute merchant account is not active in the current catalog.'
+    );
+  }
+
+  const rootCurrency = normalizeCurrency(root.currency || root.intent?.currency);
+  const eventCurrency = normalizeCurrency(event.currency);
+  const accountCurrency = normalizeCurrency(account.currency);
+  const currencies = [rootCurrency, eventCurrency, accountCurrency].filter(Boolean);
+  if (currencies.length === 0 || currencies.some((currency) => currency !== currencies[0])) {
+    throw new ApiProblem(
+      409,
+      'DISPUTE_CURRENCY_UNVERIFIED',
+      'The dispute, linked transaction, and merchant account do not agree on a currency.'
+    );
+  }
+
+  const transactionId = typeof root.braintreeId === 'string'
+    ? root.braintreeId.trim()
+    : '';
+  if (
+    transactionId === '' ||
+    (event.braintreeId && event.braintreeId !== transactionId)
+  ) {
+    throw new ApiProblem(
+      409,
+      'DISPUTE_TRANSACTION_UNVERIFIED',
+      'The webhook does not match its linked Braintree transaction.'
+    );
+  }
+
+  return {
+    event,
+    root,
+    disputeId: String(event.disputeId).trim(),
+    transactionId,
+    merchantAccountId: merchantAccountId.trim(),
+    gatewayMerchantId: state.gatewayMerchantId,
+    currency: currencies[0],
+  };
+}
+
+// Live-dispute check: the gateway dispute must match the trusted context.
+function assertLiveDispute(dispute, context) {
+  const summary = safeDisputeSummary(dispute);
+  if (!summary.id || summary.id !== context.disputeId) {
+    throw new ApiProblem(
+      502,
+      'BRAINTREE_RESPONSE_INVALID',
+      'Braintree did not return the expected dispute. No action was requested.'
+    );
+  }
+  if (summary.transactionId && summary.transactionId !== context.transactionId) {
+    throw new ApiProblem(
+      502,
+      'DISPUTE_TRANSACTION_MISMATCH',
+      'The live dispute belongs to a different transaction. No action was requested.'
+    );
+  }
+  if (summary.merchantAccountId && summary.merchantAccountId !== context.merchantAccountId) {
+    throw new ApiProblem(
+      502,
+      'DISPUTE_ACCOUNT_MISMATCH',
+      'The live dispute belongs to a different merchant account. No action was requested.'
+    );
+  }
+  if (summary.currency && summary.currency !== context.currency) {
+    throw new ApiProblem(
+      502,
+      'DISPUTE_CURRENCY_MISMATCH',
+      'The live dispute uses a different currency from its linked transaction. No action was requested.'
+    );
+  }
+  return summary;
+}
+
+async function findLiveDispute(client, context) {
+  const dispute = disputeFrom(await client.findDispute({
+    disputeId: context.disputeId,
+    merchantAccountId: context.merchantAccountId,
+  }));
+  assertLiveDispute(dispute, context);
+  return dispute;
+}
+
+module.exports = {
+  assertLiveDispute,
+  findLiveDispute,
+  requireDisputeContext,
+};

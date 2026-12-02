@@ -1,0 +1,67 @@
+/*
+ * Console design tokens. One accent (#2563EB), status colours that always
+ * appear with an icon and a text label, flat surfaces, an 8pt spacing grid
+ * and a 12/14/16/20/24/32 type scale. Legacy names at the bottom keep page
+ * sheets rendering until each page is restyled; new code uses the names above.
+ */
+:root {
+  color-scheme: light;
+
+  /* Colour */
+  --color-accent: #2563eb;
+  --color-accent-hover: #1d4ed8;
+  --color-success: #16a34a;
+  --color-success-text: #15803d;
+  --color-warning: #d97706;
+  --color-warning-text: #b45309;
+  --color-danger: #dc2626;
+  --color-danger-text: #b91c1c;
+  --color-danger-tint: #fef2f2;
+  --color-text: #111827;
+  --color-text-muted: #4b5563;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d1d5db;
+  --color-surface: #ffffff;
+  --color-on-accent: #ffffff;
+  --color-page: #f9fafb;
+  --color-tint: #f3f4f6;
+  --color-focus-ring: #2563eb;
+
+  /* Type */
+  --font-primary: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+
+  /* Space (8pt grid, with a 4px half step) */
+  --space-0-5: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --space-7: 56px;
+  --space-8: 64px;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --shadow-overlay: 0 8px 24px rgba(17, 24, 39, 0.12);
+
+  /* Layout */
+  --header-height: 64px;
+  --page-max: 1120px;
+  --page-gutter: 24px;
+  --focus-width: 3px;
+}
+
+/* Names still used by page sheets. New code uses the names above. */
+:root {
+  --color-primary-soft: #eff6ff;
+  --focus-ring: #2563eb;
+}

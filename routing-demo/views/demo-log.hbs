@@ -1,0 +1,177 @@
+{{> console/head stylesheet="log" description="Durable routing, payment, and 3D Secure proof for the Braintree Sandbox demonstration."}}
+<body class="routing-demo" data-catalog-available="{{catalogAvailable}}" data-catalog-status="{{catalogStatus}}">
+  {{> console/header current="log" skipHref="#main" skipLabel="Skip to activity"}}
+
+  <main id="main" class="log-page">
+    <section class="page-head" aria-labelledby="page-title">
+      <div class="page-head-text">
+        <h1 id="page-title">Activity</h1>
+        <p class="page-lead">Every payment, with proof of where it went.</p>
+      </div>
+    </section>
+
+    <section class="log-shell" aria-labelledby="log-title">
+      <h2 id="log-title" class="visually-hidden">Transaction activity</h2>
+
+      <form class="log-filters" action="/demo/log" method="get">
+        <label>
+          <span>Show</span>
+          <select name="view">
+            {{#each viewOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <label data-audience="technical">
+          <span>Gateway</span>
+          <select name="gateway">
+            {{#each gatewayOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <label>
+          <span>Currency</span>
+          <select name="currency">
+            {{#each currencyOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <label>
+          <span>Merchant account</span>
+          <select name="account">
+            {{#each accountOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <button class="secondary-button" type="submit">Apply filters</button>
+      </form>
+
+      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}. {{hiddenNote}}. <a href="/demo/log?view=all">Show all events</a>{{/if}}</p>
+
+      {{#if hasRows}}
+        <div class="log-columns" aria-hidden="true">
+          <span>Payment</span>
+          <span>Merchant account</span>
+          <span class="numeric">Amount</span>
+          <span>3D Secure</span>
+          <span>Status</span>
+          <span>Account check</span>
+          <span></span>
+        </div>
+        <div class="log-list">
+          {{#each rows}}
+            <details class="transaction-log-entry" id="event-{{id}}" data-event-id="{{id}}" data-operable="{{canOperate}}">
+              <summary>
+                <div class="log-cell log-payment">
+                  <span class="log-label">Payment</span>
+                  <strong>{{scenarioLabel}}</strong>
+                  <span class="log-subtle">{{timestampLabel}} · {{paymentMethodLabel}}</span>
+                  <code class="log-type" data-audience="technical">{{eventTypeLabel}}</code>
+                  <code class="log-technical" data-audience="technical">{{technicalReference}}</code>
+                </div>
+                <div class="log-cell log-account"><span class="log-label">Merchant account</span><strong>{{accountLabel}}</strong>{{#if accountId}}<code data-audience="technical">{{accountId}}</code>{{/if}}</div>
+                <div class="log-cell log-amount numeric"><span class="log-label">Amount</span><strong>{{amountLabel}}</strong></div>
+                <div class="log-cell log-3ds">
+                  <span class="log-label">3D Secure</span>
+                  {{#if threeDSecureRecorded}}<span class="log-three-d-secure {{threeDSecureClass}}">{{threeDSecureShortLabel}}</span>{{else}}<span class="log-three-d-secure is-neutral"><span aria-hidden="true">–</span><span class="visually-hidden">Not recorded</span></span>{{/if}}
+                </div>
+                <div class="log-cell log-status">
+                  <span class="log-label">Status</span>
+                  <span class="status status--{{statusTone}}"><span class="status-icon" aria-hidden="true">{{statusIcon}}</span>{{statusLabel}}</span>
+                  {{#if statusRaw}}<code class="log-technical" data-audience="technical">{{statusRaw}}</code>{{/if}}
+                </div>
+                <div class="log-cell log-check">
+                  <span class="log-label">Account check</span>
+                  <span class="status status--{{verificationTone}}"><span class="status-icon" aria-hidden="true">{{verificationIcon}}</span>{{verificationLabel}}</span>
+                </div>
+                <span class="log-toggle"><span>Details</span><span class="log-chevron" aria-hidden="true">▾</span></span>
+              </summary>
+              <div class="log-details">
+                {{#if threeDSecureRecorded}}
+                <dl class="log-facts">
+                  <div><dt>3D Secure</dt><dd>{{threeDSecureLabel}}</dd></div>
+                </dl>
+                {{/if}}
+                {{#if currency}}
+                <dl class="log-facts" data-audience="technical">
+                  <div><dt>Currency</dt><dd>{{currency}}</dd></div>
+                </dl>
+                {{/if}}
+                <section class="operation-panel" aria-label="Transaction operations">
+                  <h3>{{operationHeading}}</h3>
+                  {{#if canOperate}}
+                    <p class="operation-status" data-live-status>Checking live Braintree status…</p>
+                    <div class="action-groups" data-action-controls hidden>
+                      <div class="action-group" data-action-group="capture" hidden>
+                        <strong>Capture payment</strong>
+                        <div class="action-row">
+                          <button class="secondary-button" type="button" data-operation="capture">Capture full amount</button>
+                          <input type="text" inputmode="decimal" aria-label="Partial capture amount" data-action-amount="capture">
+                          <button class="secondary-button" type="button" data-operation="capture" data-amount-source="capture">Partial capture</button>
+                        </div>
+                        <small data-maximum-copy="capture"></small>
+                      </div>
+                      <div class="action-group" data-action-group="void" hidden>
+                        <strong>Cancel before settlement</strong>
+                        <div class="action-row">
+                          <button class="secondary-button" type="button" data-operation="void">Void transaction</button>
+                        </div>
+                      </div>
+                      <div class="action-group" data-action-group="settle" hidden>
+                        <strong>Advance Sandbox state</strong>
+                        <div class="action-row">
+                          <button class="secondary-button" type="button" data-operation="settle">Settle now · Sandbox only</button>
+                        </div>
+                      </div>
+                      <div class="action-group" data-action-group="refund" hidden>
+                        <strong>Refund settled payment</strong>
+                        <div class="action-row">
+                          <button class="secondary-button" type="button" data-operation="refund">Refund remaining amount</button>
+                          <input type="text" inputmode="decimal" aria-label="Partial refund amount" data-action-amount="refund">
+                          <button class="secondary-button" type="button" data-operation="refund" data-amount-source="refund">Partial refund</button>
+                        </div>
+                        <small data-maximum-copy="refund"></small>
+                      </div>
+                    </div>
+                    <p class="readonly-note" data-no-actions hidden>No follow-up action is valid in the current live state.</p>
+                  {{else}}
+                    <p class="readonly-note">{{operationReason}}</p>
+                  {{/if}}
+                  <div class="log-links">
+                    {{#if controlPanelUrl}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel ↗</a>{{/if}}
+                    {{#if relatedEventId}}<a href="#event-{{relatedEventId}}" data-audience="technical">View original audit event</a>{{/if}}
+                  </div>
+                </section>
+                <section class="log-inspector" aria-label="Redacted event inspector" data-audience="technical">
+                  <h3>Redacted persisted event</h3>
+                  <pre>{{inspectorJson}}</pre>
+                </section>
+              </div>
+            </details>
+          {{/each}}
+        </div>
+      {{else}}
+        <div class="empty-state">
+          {{#if nothingRecorded}}
+            <strong>No activity yet</strong>
+            <p>Run a payment to see it here.</p>
+          {{else}}
+            <strong>No events match these filters</strong>
+            <p>Try other filters to see more.</p>
+          {{/if}}
+          <a href="/demo/payments">Run a payment</a>
+        </div>
+      {{/if}}
+
+      <details class="log-reset" data-local-reset>
+        <summary>Clear activity history</summary>
+        <div class="log-reset-body">
+          <p>Clears only this demo’s local activity history. Braintree transactions, subscriptions, customers, payment methods, and disputes stay unchanged.</p>
+          <button id="reset-local-demo" class="danger-button" type="button"
+            data-local-reset-button data-reset-endpoint="/demo/log/reset"
+            data-reset-confirmation="clear-local-demo-events">Clear activity history</button>
+          <p id="local-reset-status" class="log-reset-status" role="status" aria-live="polite">Nothing changes until you confirm.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  {{> console/footer}}
+  <script src="/scripts/demo-log.js"></script>
+</body>
+</html>

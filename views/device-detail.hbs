@@ -23,7 +23,7 @@
         <p class="detail-label">Colour</p>
         <div class="colour-options">
           {{#each device.colours}}
-          <button type="button" class="colour-pill {{#if @first}}active{{/if}}" data-colour="{{this}}">{{this}}</button>
+          <button class="colour-pill {{#if @first}}active{{/if}}" data-colour="{{this}}">{{this}}</button>
 
           {{/each}}
         </div>
@@ -35,10 +35,8 @@
         <div class="storage-options">
           {{#each device.storage}}
           <button
-            type="button"
             class="storage-pill {{#if @first}}active{{/if}}"
-            data-size="{{size}}"
-            data-upfront="{{upfrontPrice}}">
+            data-upfront="{{upfrontPrice}}" data-storage-index="{{@index}}">
             {{size}}
           </button>
           {{/each}}
@@ -54,11 +52,24 @@
 
       <div class="detail-price-block">
         <div>
-          <div class="detail-price">{{currencySymbol}}<span id="price-upfront">{{device.upfrontPrice}}</span></div>
+          <div class="detail-price">£<span id="price-upfront">{{device.upfrontPrice}}</span></div>
+          <div data-paylater-message data-paylater-amount="{{device.upfrontPrice}}" data-pp-style-layout="text"></div>
         </div>
       </div>
 
-      <div id="braintree-wallet-button-container" class="detail-braintree-actions" aria-live="polite"></div>
+      <div class="detail-actions">
+        <button id="add-to-basket" data-device-id="{{device.id}}" class="btn btn-primary" style="flex:1">Add to basket</button>
+      </div>
+      <div class="detail-paypal-actions">
+        <div data-storefront-payment data-kind="device" data-device-id="{{device.id}}">
+          <div data-saved-methods></div>
+          <div data-express-wallets class="express-wallets"></div>
+          <p data-wallet-availability class="payment-demo-note"></p>
+          <div data-paypal-buttons></div>
+          <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
+        </div>
+      </div>
+      <div id="basket-feedback" style="display:none;margin-top:10px;padding:10px 16px;border-radius:8px;font-size:0.875rem;font-weight:600"></div>
 
       <div class="detail-trust">
         <span>🔒 Secure checkout</span>
@@ -93,7 +104,7 @@
         <p class="detail-label" style="margin-bottom:10px">Available on</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           {{#each device.plans}}
-          <a href="/#plans" class="plan-chip">{{this}}</a>
+          <a href="/plans" class="plan-chip">{{this}}</a>
           {{/each}}
         </div>
       </div>
@@ -137,8 +148,8 @@
           <p class="product-card-desc">{{tagline}}</p>
           <div class="product-card-footer">
             <div>
-              <div class="product-price">{{@root.currencySymbol}}{{monthlyPrice}}<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or {{@root.currencySymbol}}{{upfrontPrice}} upfront</div>
+              <div class="product-price">£{{monthlyPrice}}<span class="product-price-sub">/mo</span></div>
+              <div class="product-price-sub">or £{{upfrontPrice}} upfront</div>
             </div>
             <a href="/devices/{{id}}" class="btn btn-primary" style="padding:10px 20px;font-size:0.85rem">View</a>
           </div>
@@ -216,7 +227,6 @@
   .detail-price .price-unit { font-size: 1rem; font-weight: 500; color: var(--pp-muted); }
 
   .detail-actions { display: flex; gap: 12px; margin-bottom: 16px; }
-  .detail-braintree-actions { min-height: 48px; margin-bottom: 16px; }
 
   .detail-trust {
     display: flex;
@@ -284,37 +294,3 @@
     .detail-trust { gap: 10px; }
   }
 </style>
-
-<script>
-  const billingData = {
-    type: 'one-time',
-    productId: '{{device.id}}',
-    storage: '{{device.storage.0.size}}',
-    colour: document.querySelector('.colour-pill.active')?.dataset.colour || '',
-    amount: '{{device.upfrontPrice}}',
-    containerId: 'braintree-wallet-button-container'
-  };
-
-  document.querySelectorAll('.colour-pill').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      document.querySelectorAll('.colour-pill').forEach((item) => item.classList.remove('active'));
-      pill.classList.add('active');
-      billingData.colour = pill.dataset.colour;
-    });
-  });
-
-  document.querySelectorAll('.storage-pill').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      document.querySelectorAll('.storage-pill').forEach((item) => item.classList.remove('active'));
-      pill.classList.add('active');
-      billingData.storage = pill.dataset.size;
-      billingData.amount = pill.dataset.upfront;
-      document.getElementById('price-upfront').textContent = pill.dataset.upfront;
-    });
-  });
-
-  document.addEventListener('DOMContentLoaded', () => {
-    BraintreePayments.initializeOneTime(billingData)
-      .catch((error) => console.error('Braintree checkout failed:', error));
-  });
-</script>

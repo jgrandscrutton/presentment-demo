@@ -1,0 +1,41 @@
+'use strict';
+
+/**
+ * Handlebars configuration shared by the merchant console and its tests, so
+ * every render resolves the same layouts, partials and helpers.
+ */
+
+const path = require('node:path');
+const exphbs = require('express-handlebars');
+
+const VIEWS_DIRECTORY = path.join(__dirname, 'views');
+const CONSOLE_BRAND = 'Merchant & Co.';
+
+function consoleTitle(title) {
+  return String(title || '').trim();
+}
+
+/**
+ * Returns the express-handlebars instance for the console. Express uses
+ * `instance.engine`; tests call `instance.render(file, model)`.
+ */
+function createViewEngine() {
+  return exphbs.create({
+    extname: '.hbs',
+    defaultLayout: false,
+    layoutsDir: path.join(VIEWS_DIRECTORY, 'layouts'),
+    partialsDir: path.join(VIEWS_DIRECTORY, 'partials'),
+    helpers: {
+      eq: (a, b) => a === b,
+      gt: (a, b) => a > b,
+      consoleTitle,
+    },
+  });
+}
+
+module.exports = {
+  CONSOLE_BRAND,
+  VIEWS_DIRECTORY,
+  consoleTitle,
+  createViewEngine,
+};

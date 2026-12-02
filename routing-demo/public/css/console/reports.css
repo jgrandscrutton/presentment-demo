@@ -1,0 +1,186 @@
+/*
+ * Payments across accounts (read-only report). The header, page head, labels,
+ * status, buttons and data-table come from base.css. This sheet only sets the
+ * filter beside the page head, the one figure, the flat sections and notes.
+ */
+
+.reports-page {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 auto;
+  max-width: var(--page-max);
+  padding: 0 var(--page-gutter) var(--space-6);
+}
+
+/* The one filter row sits in the page head, beside the title. */
+.reports-page > .page-head {
+  padding-bottom: 0;
+}
+
+.reports-filter {
+  align-items: flex-end;
+  margin: 0;
+}
+
+.reports-filter select {
+  min-height: 48px;
+  min-width: 220px;
+}
+
+/* One figure: a payment count, never a sum across currencies. */
+.reports-figure {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: 40px;
+  margin: 0;
+}
+
+.reports-figure-value {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin-right: var(--space-0-5);
+}
+
+.reports-range {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.reports-section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.reports-section-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-3);
+  justify-content: space-between;
+}
+
+.reports-caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.reports-table-wrap {
+  overflow-x: auto;
+}
+
+/* Tables scroll sideways on tablets and phones; the cue says so. */
+.reports-scroll-cue {
+  display: none;
+}
+
+.reports-table tbody th {
+  font-weight: 400;
+}
+
+.reports-account {
+  color: var(--color-text);
+  display: block;
+  font-weight: 600;
+}
+
+.reports-subtle {
+  color: var(--color-text-muted);
+  display: block;
+}
+
+.reports-table code {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  margin-top: var(--space-0-5);
+  overflow-wrap: anywhere;
+}
+
+.reports-table strong {
+  font-weight: 600;
+}
+
+.reports-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+.reports-empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0;
+  padding: var(--space-1) 0;
+}
+
+.reports-empty.is-failed {
+  color: var(--color-danger-text);
+}
+
+.reports-notice {
+  display: grid;
+  gap: var(--space-0-5);
+}
+
+.reports-notice p {
+  margin: 0;
+}
+
+.reports-technical {
+  font-size: var(--text-sm);
+}
+
+.reports-technical summary {
+  align-items: center;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: flex;
+  min-height: 44px;
+}
+
+.reports-technical pre {
+  background: var(--color-tint);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-2);
+}
+
+.reports-boundary {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  padding-top: var(--space-2);
+}
+
+.reports-boundary strong {
+  color: var(--color-text);
+  display: block;
+  font-weight: 600;
+}
+
+@media (max-width: 1023px) {
+  .reports-scroll-cue {
+    color: var(--color-text-muted);
+    display: block;
+    font-size: var(--text-xs);
+    line-height: 16px;
+    margin: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .reports-filter select {
+    min-width: 0;
+    width: 100%;
+  }
+}

@@ -1,0 +1,489 @@
+/*
+ * Activity page. Shared header, status, surfaces, buttons and the empty-state
+ * and notice patterns come from base.css; this sheet lays out the filter row,
+ * the event list and the expanded detail.
+ */
+
+.log-page {
+  margin: 0 auto;
+  max-width: var(--page-max);
+  padding: 0 var(--page-gutter) var(--space-6);
+}
+
+/* The count line keeps its own space below; the header row sits on the list. */
+.log-shell {
+  display: grid;
+  gap: 0;
+}
+
+/* One filter row, directly under the page head. */
+.log-filters {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Each select is at least as wide as its longest option, so no option text is
+ * cut off. The row wraps (Technical view adds a fourth filter) rather than
+ * shrinking a select. The Show select has the longest option, so it grows most. */
+.log-filters label {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--space-0-5);
+  min-width: max-content;
+}
+
+.log-filters label:first-child {
+  flex-grow: 2;
+}
+
+.log-filters label span {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.log-filters select {
+  height: auto;
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+
+.log-filters .secondary-button {
+  flex: 0 0 auto;
+}
+
+/* One quiet line: the count, the hidden route decisions and how to show them. */
+.log-count {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0 0 var(--space-1);
+}
+
+.log-count code {
+  font-size: var(--text-xs);
+}
+
+/* The link keeps a 44px hit area without making the line taller. */
+.log-count a {
+  color: var(--color-accent);
+  display: inline-block;
+  margin: -12px 0;
+  padding: 12px 0;
+}
+
+/* The header row and each summary share one column template. */
+.log-columns,
+.transaction-log-entry > summary {
+  --log-grid: minmax(200px, 1fr) 136px 112px 104px 192px 112px 76px;
+  align-items: center;
+  column-gap: var(--space-2);
+  display: grid;
+  grid-template-columns: var(--log-grid);
+  padding: 0 var(--space-2);
+}
+
+.log-columns {
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 16px;
+  padding-bottom: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.log-columns .numeric {
+  text-align: right;
+}
+
+.transaction-log-entry {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Collapsed rows are two text lines tall: the 55px summary plus the 1px
+ * hairline makes each collapsed row 56px. */
+.transaction-log-entry > summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 55px;
+  padding-bottom: 0;
+  padding-top: 0;
+}
+
+.transaction-log-entry > summary::-webkit-details-marker {
+  display: none;
+}
+
+.transaction-log-entry > summary:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus-ring);
+  outline-offset: -3px;
+}
+
+.transaction-log-entry[open] {
+  background: var(--color-page);
+}
+
+.log-cell {
+  min-width: 0;
+}
+
+.log-cell strong,
+.log-subtle {
+  display: block;
+  font-size: var(--text-sm);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.log-cell strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.log-subtle {
+  color: var(--color-text-muted);
+}
+
+.log-amount {
+  text-align: right;
+}
+
+.log-amount strong {
+  font-size: var(--text-md);
+  line-height: 24px;
+}
+
+.log-cell code {
+  display: block;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.log-cell .status {
+  display: flex;
+  font-size: var(--text-sm);
+}
+
+.log-3ds {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.log-three-d-secure {
+  display: block;
+}
+
+.log-three-d-secure.is-failed {
+  color: var(--color-danger-text);
+}
+
+/* Screen-reader labels: the column header names them on wide screens. */
+.log-label {
+  clip: rect(0 0 0 0);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* The expand control: text plus a chevron, with a 44px target. */
+.log-toggle {
+  align-items: center;
+  color: var(--color-accent);
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  gap: var(--space-0-5);
+  justify-self: end;
+  /* The 44px hit area overlaps the row padding; the row stays 56px. */
+  margin: -12px 0;
+  min-height: 44px;
+}
+
+.log-chevron {
+  display: inline-block;
+  font-size: var(--text-md);
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+
+details[open] .log-chevron {
+  transform: rotate(180deg);
+}
+
+/* Expanded detail: one flat column, no boxes. */
+.log-details {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.log-facts {
+  margin: 0;
+}
+
+.log-facts div {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.log-facts dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.log-facts dd {
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
+.operation-panel {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.operation-panel h3,
+.log-inspector h3 {
+  font-size: var(--text-md);
+  line-height: 24px;
+  margin: 0;
+}
+
+.operation-status,
+.readonly-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0;
+}
+
+/* A failed live-status load is one calm line with a warning rule, not a red block. */
+.operation-status[data-state="error"] {
+  border-left: 3px solid var(--color-warning);
+  color: var(--color-text);
+  padding-left: var(--space-1);
+}
+
+.operation-status[data-state="success"] {
+  color: var(--color-text);
+}
+
+.action-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.action-group {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.action-group strong {
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.action-group small {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.action-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.action-row input {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  width: 128px;
+}
+
+.log-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.log-links a {
+  align-items: center;
+  display: inline-flex;
+  font-size: var(--text-sm);
+  min-height: 44px;
+}
+
+/* Technical view only: the redacted event, flat under a hairline. */
+.log-inspector {
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-top: var(--space-2);
+}
+
+.log-inspector pre {
+  color: var(--color-text);
+  font: 12px/1.5 var(--font-mono);
+  margin: 0;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Empty state: the shared message with one action. */
+.log-shell .empty-state a[href="/demo/payments"] {
+  align-items: center;
+  background: var(--color-accent);
+  border-radius: var(--radius-sm);
+  color: var(--color-on-accent);
+  display: inline-flex;
+  font-size: var(--text-md);
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  text-decoration: none;
+}
+
+.log-shell .empty-state p {
+  margin: 0 0 var(--space-2);
+}
+
+/* Presenter clear: a closed disclosure at the foot of the page. */
+.log-reset {
+  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.log-reset > summary {
+  align-items: center;
+  color: var(--color-accent);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  min-height: 44px;
+}
+
+.log-reset > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The plus and minus disclosure used by the runner advanced options. */
+.log-reset > summary::after {
+  content: "+";
+  font-size: var(--text-md);
+  line-height: 1;
+  margin-left: var(--space-1);
+}
+
+.log-reset[open] > summary::after {
+  content: "−";
+}
+
+.log-reset-body {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  padding-bottom: var(--space-2);
+}
+
+.log-reset-body p {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0;
+}
+
+.log-reset-status[data-state="success"] {
+  color: var(--color-text);
+}
+
+.log-reset-status[data-state="error"] {
+  color: var(--color-danger-text);
+}
+
+/* Narrow screens: each row stacks into labelled cells and the labels show. */
+@media (max-width: 1099px) {
+  .log-columns {
+    display: none;
+  }
+
+  .transaction-log-entry > summary {
+    --log-grid: minmax(0, 1fr) minmax(0, 1fr) auto;
+    padding-bottom: var(--space-2);
+    padding-top: var(--space-2);
+    row-gap: var(--space-1);
+  }
+
+  .log-payment {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+
+  .log-toggle {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .log-label {
+    clip: auto;
+    color: var(--color-text-muted);
+    display: block;
+    font-size: var(--text-xs);
+    height: auto;
+    line-height: 16px;
+    overflow: visible;
+    position: static;
+    width: auto;
+    white-space: normal;
+  }
+
+  .log-amount {
+    text-align: left;
+  }
+
+  .log-amount strong {
+    font-size: var(--text-sm);
+    line-height: 20px;
+  }
+}
+
+@media (max-width: 719px) {
+  .log-filters label,
+  .log-filters label:first-child {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-chevron {
+    transition: none;
+  }
+}

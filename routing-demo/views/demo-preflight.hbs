@@ -1,0 +1,171 @@
+{{> console/head stylesheet="preflight" description="Read-only readiness checks for the Braintree Sandbox routing demonstration."}}
+<body class="routing-demo" data-catalog-available="{{catalogAvailable}}" data-catalog-status="{{catalogStatus}}">
+  {{> console/header current="preflight" skipHref="#main" skipLabel="Skip to readiness check"}}
+
+  <main id="main" class="preflight-page">
+    <section class="page-head" aria-labelledby="page-title">
+      <div class="page-head-text">
+        <h1 id="page-title">Readiness check</h1>
+        <p class="page-lead">Check accounts, routing, plans and notifications before you present.</p>
+      </div>
+      <form class="preflight-refresh page-actions" action="/demo/preflight/refresh" method="post">
+        <button class="secondary-button" type="submit">Refresh merchant account details</button>
+        <p class="preflight-refresh-help">Read-only: reloads accounts and plans from Braintree. Creates nothing.</p>
+      </form>
+    </section>
+
+    {{#if refreshResult}}
+      <section class="notice {{#if refreshResult.succeeded}}notice--success preflight-result{{else}}notice--failed{{/if}}" role="status" aria-live="polite">
+        <strong>{{refreshResult.title}}</strong>
+        <span>{{refreshResult.message}}</span>
+      </section>
+    {{/if}}
+
+    <section class="surface preflight-checklist" aria-labelledby="summary-title">
+      <div class="preflight-checklist-head">
+        <h2 id="summary-title">Readiness at a glance</h2>
+        <p class="status status--{{readiness.verdictTone}}" role="status"><span class="status-icon" aria-hidden="true">{{readiness.verdictIcon}}</span>{{readiness.verdictLabel}}</p>
+      </div>
+      <ul class="preflight-checks">
+        {{#each readiness.checks}}
+          <li class="preflight-check">
+            <span class="preflight-check-name">{{label}}</span>
+            <span class="preflight-check-detail">{{detail}}</span>
+            <span class="status status--{{tone}}"><span class="status-icon" aria-hidden="true">{{icon}}</span>{{stateLabel}}</span>
+            <a class="tertiary-link" href="{{anchor}}">Details<span class="visually-hidden"> for {{label}}</span></a>
+          </li>
+        {{/each}}
+      </ul>
+    </section>
+
+    <section class="preflight-section" id="discovery" aria-labelledby="discovery-title">
+      <h2 id="discovery-title">Merchant account details</h2>
+      <dl class="preflight-metadata">
+        <div><dt>Last checked</dt><dd>{{discoveredAtLabel}}</dd></div>
+        <div data-audience="technical"><dt>Gateway merchant ID</dt><dd><code>{{gatewayMerchantId}}</code></dd></div>
+        <div data-audience="technical"><dt>Check result</dt><dd><code>{{catalogStatus}}</code></dd></div>
+        <div data-audience="technical"><dt>Policy status</dt><dd><code>{{policyStatusRaw}}</code></dd></div>
+      </dl>
+      {{#if discoveryMessage}}<p class="preflight-explanation">{{discoveryMessage}}</p>{{/if}}
+      {{#if hasWarnings}}
+        <div class="notice notice--warning" role="note" aria-label="Account warnings">
+          <strong>Review account warnings</strong>
+          <ul class="preflight-warnings">
+            {{#each warnings}}<li><code data-audience="technical">{{code}}</code><span>{{message}}</span>{{#if technicalDetail}}<span data-audience="technical">({{technicalDetail}})</span>{{/if}}</li>{{/each}}
+          </ul>
+        </div>
+      {{/if}}
+    </section>
+
+    <section class="preflight-section" id="accounts" aria-labelledby="accounts-title">
+      <div class="preflight-heading">
+        <h2 id="accounts-title">Accounts, payment methods and 3D Secure</h2>
+        <p class="preflight-explanation">{{activeAccountCount}} active account{{#unless (eq activeAccountCount 1)}}s{{/unless}}</p>
+      </div>
+      {{#if hasAccounts}}
+        <div class="preflight-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Account</th>
+                <th scope="col">Status</th>
+                <th scope="col">Used for</th>
+                <th scope="col">Payment methods</th>
+                <th scope="col">Card 3D Secure</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each accounts}}
+                <tr>
+                  <th scope="row">
+                    <span class="preflight-account-name">{{label}}</span>
+                    <span class="preflight-subtle">{{currency}}{{#if isDefault}}, default account{{/if}}</span>
+                    <code data-audience="technical">{{merchantAccountId}}</code>
+                  </th>
+                  <td><span class="status status--{{statusTone}}"><span class="status-icon" aria-hidden="true">{{#if (eq statusTone "passed")}}✓{{else}}✕{{/if}}</span>{{statusLabel}}</span></td>
+                  <td>{{routeLabel}}</td>
+                  <td>{{methodLabel}}</td>
+                  <td>{{threeDSecureLabel}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{else}}
+        <p class="empty-state">No merchant account details yet. Refresh the merchant account details once the Sandbox connection is working.</p>
+      {{/if}}
+    </section>
+
+    <section class="preflight-section" id="plans" aria-labelledby="plans-title">
+      <h2 id="plans-title">Subscription plan coverage</h2>
+      <p class="preflight-explanation">{{planDiscoveryMessage}}</p>
+      {{#if hasPlanCoverage}}
+        <div class="preflight-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Currency</th>
+                <th scope="col" class="numeric">Plans</th>
+                <th scope="col">Plan names</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each planCoverage}}
+                <tr>
+                  <th scope="row">{{currency}}</th>
+                  <td class="numeric">{{planCount}}</td>
+                  <td>
+                    {{#if available}}
+                      {{#each planLabels}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}
+                    {{else}}
+                      <span class="status status--warning"><span class="status-icon" aria-hidden="true">!</span>None yet</span>
+                    {{/if}}
+                  </td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{/if}}
+    </section>
+
+    <section class="preflight-section" id="webhook" aria-labelledby="webhook-title">
+      <h2 id="webhook-title">Notifications from Braintree</h2>
+      <div class="notice notice--warning preflight-webhook-boundary">
+        <p><strong>We never assume notifications can reach this demo.</strong> A past notification shows only that the receiver worked at that time.</p>
+        <p data-audience="technical"><code>{{webhook.technicalDetail}}</code></p>
+      </div>
+      {{#unless eventStoreAvailable}}
+        <p class="preflight-explanation">Local activity history is unavailable. The activity history could not be read.</p>
+      {{else}}
+        {{#if latestWebhook}}
+          <dl class="preflight-metadata preflight-latest-webhook">
+            <div><dt>Latest notification received</dt><dd>{{latestWebhook.kindLabel}}</dd></div>
+            <div><dt>Received</dt><dd>{{latestWebhook.timestampLabel}}</dd></div>
+            <div><dt>Recorded in this demo</dt><dd>{{latestWebhook.receiverLabel}}</dd></div>
+            <div><dt>Linked to a verified payment</dt><dd>{{latestWebhook.linkedLabel}}</dd></div>
+          </dl>
+        {{else}}
+          <p class="preflight-explanation">No notifications received yet.</p>
+        {{/if}}
+      {{/unless}}
+    </section>
+
+    <section class="preflight-reset" id="reset-demo" aria-labelledby="reset-title">
+      <h2 id="reset-title">Reset demo</h2>
+      <p class="preflight-explanation">This clears only this demo's local activity history. It does not change anything in Braintree and does not undo routing changes.</p>
+      <div class="preflight-reset-actions">
+        <label class="preflight-reset-confirm"><input type="checkbox" id="presenter-reset-confirm"> I want to clear this demo's activity history.</label>
+        <button class="danger-button" id="presenter-reset-button" type="button" disabled data-reset-endpoint="/demo/log/reset" data-reset-confirmation="clear-local-demo-events" data-reset-scope="local_event_store">Clear activity history</button>
+      </div>
+      <p id="presenter-reset-status" class="preflight-reset-status" role="status" aria-live="polite"></p>
+      <p data-audience="technical" class="preflight-explanation"><code>POST /demo/log/reset</code> with header <code>X-Demo-Reset-Confirmation: clear-local-demo-events</code> and body <code>{"scope":"local_event_store"}</code>.</p>
+      <p class="preflight-explanation">Routing changes stay until you restore starting routing on the routing rules page. Sign in there with the presenter passcode first.</p>
+      <a class="secondary-button" href="/demo/routes">Open routing rules</a>
+    </section>
+  </main>
+
+  {{> console/footer}}
+  <script src="/scripts/presenter-reset.js"></script>
+</body>
+</html>
