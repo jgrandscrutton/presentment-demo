@@ -1989,7 +1989,7 @@ test('a PayPal decline that matched reads as declined by PayPal, with no liabili
   await harness.calls.paypalButtonConfig.onApprove({ orderID: 'sandbox-order-id' });
   await waitFor(() => harness.elements['next-step'].hidden === false);
 
-  assert.equal(harness.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.equal(harness.elements['verification-title'].textContent, 'Matched the plan: Braintree declined this as planned.');
   assert.match(harness.elements['checkout-status'].textContent, /^Declined by PayPal as planned\. No payment was approved/);
   assert.equal(harness.elements['checkout-status'].textContent.includes('by the bank'), false);
   assert.equal(harness.elements['liability-shifted-proof'].textContent, 'Not applicable');
@@ -2019,7 +2019,7 @@ test('a PayPal rejection that matched reads as rejected by Braintree', async () 
   await harness.calls.paypalButtonConfig.onApprove({ orderID: 'sandbox-order-id' });
   await waitFor(() => harness.elements['next-step'].hidden === false);
 
-  assert.equal(harness.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.equal(harness.elements['verification-title'].textContent, 'Matched the plan: Braintree rejected this as planned.');
   assert.match(harness.elements['checkout-status'].textContent, /^Rejected by Braintree as planned\./);
   assert.equal(harness.calls.paypalCreates.at(-1).amount, '5001.00');
   assert.equal(harness.elements['next-step-link'].textContent, 'Run the approved purchase');
@@ -3744,13 +3744,13 @@ test('the proof headline follows the comparison: matched decline, matched reject
     expected: 'processor_declined',
     actual: 'processor_declined',
   }));
-  assert.equal(matchedDecline.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.equal(matchedDecline.elements['verification-title'].textContent, 'Matched the plan: Braintree declined this as planned.');
 
   const matchedRejection = await runCardAgainst((body) => oneTimeReply(body, {
     expected: 'gateway_rejected',
     actual: 'gateway_rejected',
   }));
-  assert.equal(matchedRejection.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.equal(matchedRejection.elements['verification-title'].textContent, 'Matched the plan: Braintree rejected this as planned.');
 
   const approvedAgainstPlan = await runCardAgainst((body) => oneTimeReply(body, {
     status: 422,
@@ -3790,6 +3790,64 @@ test('the proof headline follows the comparison: matched decline, matched reject
   const mismatchTitle = paypalMismatch.elements['verification-title'].textContent;
   assert.equal(mismatchTitle, "Mismatch: Braintree's answer differs from the plan");
   assert.doesNotMatch(mismatchTitle, /Confirmed/);
+});
+
+test('a matched decline is neutral: no green tick, no Confirmed, and it says Braintree declined it as planned', async () => {
+  const matchedDecline = await runCardAgainst((body) => oneTimeReply(body, {
+    expected: 'processor_declined',
+    actual: 'processor_declined',
+  }));
+  const card = matchedDecline.elements['verification-card'];
+  const title = matchedDecline.elements['verification-title'].textContent;
+  assert.equal(title, 'Matched the plan: Braintree declined this as planned.');
+  assert.doesNotMatch(title, /Confirmed|Approved/);
+  assert.equal(matchedDecline.elements['verification-icon'].textContent, '•');
+  assert.equal(card.classList.values.has('status--passed'), false);
+  assert.equal(card.classList.values.has('status--failed'), false);
+  assert.equal(card.classList.values.has('is-failed'), false);
+  assert.equal(card.classList.values.has('is-neutral'), true);
+  assert.doesNotMatch(matchedDecline.elements['verification-copy'].textContent, /\bapproved\b/i);
+});
+
+test('a matched approval keeps the green Confirmed headline and tick', async () => {
+  const approved = await runCardAgainst((body) => oneTimeReply(body, {
+    paymentApproved: true,
+    expected: 'approved',
+    actual: 'approved',
+  }));
+  const card = approved.elements['verification-card'];
+  assert.equal(approved.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.equal(approved.elements['verification-icon'].textContent, '✓');
+  assert.equal(card.classList.values.has('status--passed'), true);
+  assert.equal(card.classList.values.has('is-neutral'), false);
+});
+
+test('a fraud preset that Braintree declines as planned is not called Approved when no fraud decision came back', async () => {
+  const fraudPreset = {
+    scenarioId: 'gbp-fraud-rejected',
+    currency: 'GBP',
+    paymentType: 'one_time',
+    amount: '10.00',
+    transactionMode: 'submit_for_settlement',
+    expectedOutcome: 'gateway_rejected',
+    paymentMethod: 'card',
+    fraudCardNumber: '4000111111111511',
+  };
+  const harness = createClientHarness('authorized', {
+    presets: [fraudPreset],
+    paymentResponse: (body) => oneTimeReply({ ...body, scenarioId: 'gbp-fraud-rejected' }, {
+      expected: 'gateway_rejected',
+      actual: 'gateway_rejected',
+    }),
+  });
+  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+  await harness.elements['demo-payment-form'].dispatch('submit');
+  await waitFor(() => !harness.elements['verification-card'].hidden);
+
+  const title = harness.elements['verification-title'].textContent;
+  assert.equal(title, 'Matched the plan: Braintree rejected this as planned.');
+  assert.doesNotMatch(title, /Approved/);
+  assert.equal(harness.elements['verification-card'].classList.values.has('status--passed'), false);
 });
 
 test('How this payment ran is hidden until a run, then shows the server steps in order, with the API name only as Technical', async () => {

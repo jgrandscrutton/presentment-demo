@@ -116,6 +116,18 @@ test('the basket shows the PayPal area above Checkout, with the Pay Later messag
   assert.ok(!/href="#"/.test(cart.text));
 });
 
+test('the basket puts the PayPal buttons before the wallet note, so the buttons stay in the 1280x720 first view', async () => {
+  const request = browser();
+  await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
+  const cart = await request('/cart');
+  const paypalAt = cart.text.indexOf('data-paypal-buttons');
+  const availabilityAt = cart.text.indexOf('data-wallet-availability');
+  const checkoutAt = cart.text.indexOf('class="btn btn-primary cart-checkout"');
+  assert.ok(paypalAt > 0 && availabilityAt > 0 && checkoutAt > 0);
+  assert.ok(paypalAt < availabilityAt, 'the PayPal buttons come before the long wallet note');
+  assert.ok(availabilityAt < checkoutAt, 'the wallet note stays above Checkout');
+});
+
 test('the basket line subtotals add up to the displayed total, in pence', async () => {
   const request = browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });

@@ -365,7 +365,7 @@ function messageHarness({ render, close } = {}) {
     Messages(options) {
       calls.push(options);
       const instance = {
-        render: target => (render ? render(target, insert) : (insert(target), Promise.resolve())),
+        render: target => (render ? render(target, insert, options) : (insert(target, { amount: options.amount }), Promise.resolve())),
         close: () => { closes.push(options.amount); return close ? close() : Promise.resolve(); },
       };
       return instance;
@@ -381,7 +381,13 @@ function messageHarness({ render, close } = {}) {
       body,
       querySelector: () => null,
       querySelectorAll: selector => (selector.includes('data-paylater') ? elements : []),
-      createElement: () => ({ textContent: '', classList: { add() {}, remove() {} } }),
+      // A small DOM node: enough for a message slot (dataset, children, isConnected, remove) and for status text.
+      createElement: () => ({
+        textContent: '', classList: { add() {}, remove() {} }, dataset: {}, children: [], parent: null,
+        get childElementCount() { return this.children.length; },
+        get isConnected() { return Boolean(this.parent && this.parent.children.includes(this)); },
+        remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; },
+      }),
     },
     braintree: { client: { create: async () => ({}) }, paypalCheckout: { create: async () => ({ loadPayPalSDK: async () => {} }) } },
   };
@@ -391,7 +397,11 @@ function messageHarness({ render, close } = {}) {
     hidden: false,
     children: [],
     get childElementCount() { return this.children.length; },
-    replaceChildren(...nodes) { this.children.splice(0, this.children.length, ...nodes); },
+    replaceChildren(...nodes) {
+      for (const node of this.children) node.parent = null;
+      this.children.splice(0, this.children.length, ...nodes);
+      for (const node of nodes) node.parent = this;
+    },
     closest: () => (inStrip ? strip : null),
   });
   return {
@@ -418,8 +428,26 @@ test('a device page amount is shown after a storage change, even when the old me
   await harness.setAmount(message, '1329');
   assert.equal(harness.calls.at(-1).amount, 1329, 'a new message is rendered with the new amount');
   assert.equal(message.children.length, 1, 'exactly one message is shown');
+  assert.deepEqual(message.children[0].children.map(frame => frame.amount), [1329], 'the shown message carries the new amount');
   assert.equal(message.hidden, false);
   assert.deepEqual(harness.closes, [1199], 'the old message is asked to close');
+});
+
+test('a late frame from the old amount never stays on screen after a storage change', async () => {
+  // The first render (1199) lands its frame after the second render (1529) has started, as the live Sandbox showed.
+  const harness = messageHarness({
+    render: (target, insert, options) => {
+      if (options.amount === 1199) setTimeout(() => insert(target, { amount: 1199 }), 60);
+      else insert(target, { amount: options.amount });
+      return Promise.resolve();
+    },
+  });
+  const [message] = await harness.start([{ amount: '1199' }]);
+  await harness.setAmount(message, '1529');
+  await harness.flush(150);
+  assert.equal(message.children.length, 1, 'one slot on screen');
+  assert.deepEqual(message.children[0].children.map(frame => frame.amount), [1529], 'only the new amount is shown');
+  assert.equal(message.hidden, false);
 });
 
 test('a throwing close never blocks the new amount', async () => {
