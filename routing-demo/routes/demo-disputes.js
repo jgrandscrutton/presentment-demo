@@ -8,6 +8,7 @@ const { ApiProblem, sendProblem } = require('../lib/http');
 const eventStore = require('../lib/events/store');
 const { actionState, safeDisputeSummary } = require('../lib/disputes/summary');
 const { requireDisputeContext } = require('../lib/disputes/authority');
+const { disputeScenarioContext } = require('../lib/disputes/presets');
 const {
   activityRows,
   getDisputeStatus,
@@ -57,10 +58,18 @@ function createDemoDisputesRouter({
     logger,
   });
 
+  // The empty state links to the chargeback preset, and the cards name each
+  // sale by its preset title. Both are read from the runner's list per request.
   router.get('/', (req, res) => {
+    const presets = disputeScenarioContext(deps().catalog());
+    const chargeback = presets.chargebackPreset;
     return res.render('demo-disputes', {
       layout: false,
       title: 'Disputes',
+      chargebackPreset: chargeback
+        ? { ...chargeback, href: `/demo/payments?preset=${encodeURIComponent(chargeback.id)}` }
+        : null,
+      saleTitlesJson: JSON.stringify(presets.saleTitles),
     });
   });
 

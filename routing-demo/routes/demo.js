@@ -31,6 +31,11 @@ const PAYMENT_TYPE_LABELS = Object.freeze({
   recurring: 'Recurring',
 });
 
+// A link to one runner preset. Every preset id resolves through ?preset=.
+function presetHref(presetId) {
+  return `${RUNNER_PATH}?preset=${encodeURIComponent(presetId)}`;
+}
+
 const ASSIGNMENT_LABELS = Object.freeze({
   assigned: 'Assigned',
   available_not_assigned: 'Available · not assigned',
@@ -419,6 +424,8 @@ function buildDemoViewModel(
     }
 
     const firstScenario = scenarios[0] || null;
+    // The home one-time purchase: where a failed result sends the presenter next.
+    const homeScenario = scenarios.find((scenario) => scenario.role === 'purchase') || null;
     const focusScenario = requestedScenario || firstScenario;
     const initialCurrency = focusScenario?.currency || currencyOptions[0]?.code || '';
     const initialCurrencyOption = currencyOptions.find(
@@ -452,6 +459,8 @@ function buildDemoViewModel(
       firstScenario,
       activeScenarioId: focusScenario?.id || 'manual',
       preselectedScenarioId: requestedScenario?.id || null,
+      homePresetId: homeScenario?.id || null,
+      homePresetHref: homeScenario ? presetHref(homeScenario.id) : null,
       planOptions,
       planAvailability,
       hasPlans: planOptions.length > 0,

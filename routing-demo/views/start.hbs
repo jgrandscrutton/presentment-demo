@@ -6,14 +6,14 @@
     <section class="page-head" aria-labelledby="page-title">
       <div class="page-head-text">
         <h1 id="page-title">{{valueProposition}}</h1>
-        <p class="page-lead">Nine steps, in order. Each one opens the screen that shows it.</p>
+        <p class="page-lead">Eight steps, in order. Each one opens the screen that shows it.</p>
       </div>
       <div class="page-actions">
         {{#each doors}}
-          {{#if leavesConsole}}
-          <a class="secondary-button" href="{{href}}">{{linkLabel}}<span class="visually-hidden"> (leaves the console)</span></a>
+          {{#if primary}}
+          <a class="primary-button" href="{{href}}">{{linkLabel}}{{#if leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
           {{else}}
-          <a class="primary-button" href="{{href}}">{{linkLabel}}</a>
+          <a class="secondary-button" href="{{href}}">{{linkLabel}}</a>
           {{/if}}
         {{/each}}
       </div>
@@ -30,23 +30,34 @@
     <section class="start-story" aria-labelledby="story-title">
       <h2 id="story-title">The story</h2>
       <ol class="beat-list">
-        {{#each beats}}
+        {{#each steps}}
           <li class="beat-card" id="beat-{{id}}">
             <span class="beat-number" aria-hidden="true">{{number}}</span>
-            <div class="beat-body">
-              <h3>{{title}}</h3>
-              <p class="beat-value">{{value}}</p>
-              {{#if products.length}}
-              <p class="beat-products">Shows: {{#each products}}{{#unless @first}}, {{/unless}}{{this}}{{/each}}</p>
+            <h3 class="beat-title">{{title}}</h3>
+            <p class="beat-value">{{value}}</p>
+            <p class="beat-meta">Ends on {{endsOn}}.{{#if products.length}} Shows: {{#each products}}{{#unless @first}}, {{/unless}}{{this}}{{/each}}.{{/if}}</p>
+            <div class="beat-actions">
+              {{#if link}}
+              <a class="beat-link" href="{{link.href}}">{{link.label}}{{#if link.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
+              {{else}}
+              {{#if unavailable}}<p class="beat-unavailable">{{unavailable}}</p>{{/if}}
               {{/if}}
-              {{#if link.note}}
-              <p class="beat-note" data-audience="technical">{{link.note}}</p>
+              {{#if secondaryLink}}
+              <a class="beat-link beat-link-secondary" href="{{secondaryLink.href}}">{{secondaryLink.label}}{{#if secondaryLink.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
               {{/if}}
             </div>
-            <a class="beat-link" href="{{link.href}}">{{link.label}}</a>
+            {{#if link.note}}
+            <p class="beat-note" data-audience="technical">{{link.note}}</p>
+            {{/if}}
           </li>
         {{/each}}
       </ol>
+
+      <div class="story-close">
+        <h3>{{close.title}}</h3>
+        <p class="story-close-value">{{close.value}}</p>
+        <a class="beat-link" href="{{close.link.href}}">{{close.link.label}}</a>
+      </div>
     </section>
 
     <details class="start-coverage">

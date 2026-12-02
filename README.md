@@ -30,7 +30,7 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
 | URL | What it is |
 | --- | --- |
 | `http://localhost:3000/` | Shopper storefront (Merchant & Co.) |
-| `http://localhost:3000/demo` | **Start here**: the story in pitch order, with links to each part |
+| `http://localhost:3000/demo` | **Start here**: the eight steps in pitch order, then the Reports close, with links to each part |
 | `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
 | `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every step |
 | `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send sample notification" |
@@ -57,7 +57,7 @@ Port `3000` is the default (`PORT`). Storefront paths include `/devices`, `/cart
 | `npm test` | Runs the unit tests (`node --test`). They use fakes and do not call Braintree | No |
 | `npm run demo:webhooks` | Starts the signed-webhook receiver for the console on `127.0.0.1:WEBHOOK_PORT` (default `3001`) | No. It receives and verifies notifications only |
 | `npm run demo:smoke` | Drives the console in headless Chrome against fixture data and fake keys. Set `SMOKE_SCREENSHOT_DIR` to keep screenshots. Needs Chrome (or `CHROME_PATH`) | No |
-| `npm run demo:verify` | Runs a routed sale for each selected route and checks the returned account, currency and instrument | **Yes.** Submits sales to the Sandbox |
+| `npm run demo:verify` | Runs a routed sale for each selected route and checks the returned account, currency and instrument. Run it with card `--scenario` IDs, or it stops before any sale (PayPal needs a fresh browser approval) | **Yes.** Submits sales to the Sandbox |
 | `npm run demo:verify:lifecycle` | Authorise, partial capture, settle, refund, void, decline and rejection checks on one currency | **Yes** |
 | `npm run demo:verify:recurring` | Creates demo customers, vaults and recurring sales, and a subscription where a plan exists (cancelled afterwards) | **Yes** |
 

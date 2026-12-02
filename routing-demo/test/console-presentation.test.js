@@ -60,6 +60,7 @@ test('browser 404 and 503 responses render the branded console page with a way b
   assert.match(notFoundBody, /could not find that page/);
   assert.match(notFoundBody, /Back to Start here/);
   assert.match(notFoundBody, /class="routing-demo"/);
+  assert.match(notFoundBody, /Open the storefront<span class="visually-hidden"> \(leaves the console\)<\/span>/);
 
   const unavailable = await fetch(`${base}/demo/broken`, { headers: html });
   assert.equal(unavailable.status, 503);
@@ -383,4 +384,39 @@ test('the Presenter menu list has no bullets, and the open Menu marker sits insi
   const marker = css.match(/\.console-menu\[open\] > \.console-nav-list a\[aria-current="page"\]::after \{([^}]*)\}/);
   assert.ok(marker, 'the open Menu marker rule exists');
   assert.match(marker[1], /left: var\(--space-1\);/, 'the 3px marker sits at 8px, clear of the 16px text inset');
+});
+
+test('the console head serves an inline favicon, so the browser never requests a missing icon', () => {
+  const head = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'head.hbs'), 'utf8');
+  assert.match(head, /<link rel="icon" href="data:image\/svg\+xml,/);
+  assert.doesNotMatch(head, /favicon\.ico/);
+});
+
+test('the forbidden page marks its storefront link as leaving the console', () => {
+  for (const view of ['error.hbs', 'forbidden.hbs']) {
+    const source = fs.readFileSync(path.join(ROOT, 'views', view), 'utf8');
+    assert.match(source, /href="\/">Open the storefront<span class="visually-hidden"> \(leaves the console\)<\/span>/, view);
+  }
+});
+
+test('the storefront explains Apple Pay in Safari only while Apple Pay is not offered, and names no browser it cannot verify', () => {
+  const script = fs.readFileSync(path.join(ROOT, '..', 'public', 'scripts', 'storefront-payment.js'), 'utf8');
+  assert.match(script, /if \(!results\[3\]\.value\) notes\.push\('Apple Pay appears in Safari on Apple devices, on secure \(HTTPS\) pages\.'\);/);
+  assert.match(script, /if \(!results\[4\]\.value\) notes\.push\('Google Pay appears in supported browsers when enabled for this store\.'\);/);
+  assert.doesNotMatch(script, /Apple Pay and Google Pay appear on supported devices/);
+  assert.doesNotMatch(script, /Chrome/);
+});
+
+test('progress text during a card payment uses the neutral busy colour, and only errors keep the red', () => {
+  const script = fs.readFileSync(path.join(ROOT, '..', 'public', 'scripts', 'storefront-payment.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.match(script, /feedback\.classList\.add\('is-busy'\);\s*feedback\.textContent = 'Processing securely…';/);
+  assert.match(script, /cardFeedback\.classList\.add\('is-busy'\); cardFeedback\.textContent = 'Authenticating your card…';/);
+  assert.match(script, /feedback\.classList\.remove\('is-busy'\);\s*cardFeedback\?\.classList\.remove\('is-busy'\);/);
+  const base = css.match(/\.payment-feedback \{[^}]*\}/);
+  assert.ok(base && /color: #9b2c2c/.test(base[0]), 'the error red stays on the base rule');
+  const busy = css.match(/\.payment-feedback\.is-busy \{([^}]*)\}/);
+  assert.ok(busy, 'the busy rule exists');
+  assert.doesNotMatch(busy[1], /9b2c2c/);
+  assert.match(busy[1], /color: #2C2E2F/);
 });

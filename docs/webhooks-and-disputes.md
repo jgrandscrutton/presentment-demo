@@ -8,7 +8,7 @@ Only disputes on sales made in this demo can be acted on. Everything else is rea
 
 | Route | Button or source | Where it comes from | How it shows | Can you act on it? |
 | --- | --- | --- | --- | --- |
-| 1. Disputes API check | **Check for disputes now** | The console asks Braintree directly about the most recent sales in this demo | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
+| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales in this demo | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
 | 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | Technical only: Source "Signed webhook" | Yes, on the same condition |
 | 3. Sample | **Send sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A **Sample** tag on the card. Technical only: Source "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
 
@@ -17,6 +17,7 @@ Only disputes on sales made in this demo can be acted on. Everything else is rea
 - Asks Braintree about up to **ten** of the most recent sales in this demo, on the current gateway.
 - Read-only. It changes nothing in Braintree.
 - Only one check runs at a time. If one is already running, the page says so.
+- The result says what changed, for example "Found 2 disputes: 1 new, 1 with a status update." If there is nothing, it says "No disputes found."
 - If there are no recent sales from this demo, the page says: "There are no recent sales from this demo to check yet. Make a payment first."
 - It works without a tunnel, so it is the safest way to show a live dispute.
 
@@ -42,7 +43,14 @@ Use **Send sample notification** when a tunnel is not available. Choose one of t
 - Subscription payment failed
 - Subscription past due
 
-The sample is signed locally by the Braintree SDK and recorded as if Braintree had sent it. Its card carries a **Sample** tag. Its ID does not exist in Braintree, so it cannot be checked, accepted, evidenced or finalised. Say so if asked. A sample proves that the console parses and records notifications. It does not prove that Braintree can reach this computer.
+The sample is signed locally by the Braintree SDK and recorded as if Braintree had sent it. Its card carries a **Sample** tag, and its amount is in the store's home currency, not US dollars. Its ID does not exist in Braintree, so it cannot be checked, accepted, evidenced or finalised. Say so if asked. A sample proves that the console parses and records notifications. It does not prove that Braintree can reach this computer.
+
+## Reading the inbox
+
+- The page refreshes every five seconds. When Braintree sends an update, it says "Braintree update received. The list refreshes shortly."
+- The count line keeps real disputes and samples apart, for example "2 disputes · 1 sample".
+- A linked card says it belongs to a sale made in this demo. Where the sale is known, the card also has **Open this payment in Activity**, which opens that sale's row in Activity. A sample says "Sample, not a real sale".
+- With no disputes yet, the page offers **Run a chargeback dispute**, which opens the dispute preset in the runner. If the Sandbox has no dispute route, it says "No dispute test route in this Sandbox."
 
 ## When a dispute can be acted on
 
@@ -56,7 +64,7 @@ If a dispute is not open, its buttons are disabled and the card says "Read-only:
 
 **Accept dispute** and **Finalise evidence** ask you to confirm first. Accepting concedes the disputed amount and cannot be undone. Finalising sends the added evidence to the bank.
 
-To add evidence, open **Add text evidence**, type the text and select **Submit evidence**. Evidence text is limited to 4,000 characters, and the console does not keep it in the activity history. In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` loses it. See [sandbox-test-data.md](sandbox-test-data.md#dispute-outcome) for the dispute test card.
+To add evidence, open **Add text evidence**, type the text and select **Submit evidence**. The form closes once the text is sent, and **Finalise evidence** unlocks. Evidence text is limited to 4,000 characters, and the console does not keep it in the activity history. In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` loses it. See [sandbox-test-data.md](sandbox-test-data.md#dispute-outcome) for the dispute test card.
 
 Dispute actions always run from this computer, through the console's own pages.
 

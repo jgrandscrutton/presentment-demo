@@ -147,12 +147,12 @@ test('demo view model derives scenarios, currencies, precision, and assignments 
       'cad-recurring',
       'cad-subscription',
       'cad-authorize-capture',
+      'cad-dispute',
       'cad-processor-declined',
       'cad-gateway-rejected',
-      'cad-dispute',
+      'chf-no-route',
       'cad-fraud-review',
       'cad-fraud-rejected',
-      'chf-no-route',
     ]
   );
   assert.deepEqual(
@@ -467,18 +467,18 @@ test('runner presets lead with the home purchase and label what each one needs',
     model.scenarios.map((scenario) => scenario.id),
     [
       'gbp-one-time',
-      'eur-sca',
       'usd-one-time',
+      'eur-sca',
       'gbp-paypal',
       'gbp-recurring',
       'gbp-subscription',
       'gbp-authorize-capture',
+      'gbp-dispute',
       'gbp-processor-declined',
       'gbp-gateway-rejected',
-      'gbp-dispute',
+      'jpy-no-route',
       'gbp-fraud-review',
       'gbp-fraud-rejected',
-      'jpy-no-route',
     ]
   );
   assert.equal(model.initialScenarioId, 'gbp-one-time', 'the UK purchase is the default selection');
@@ -574,4 +574,66 @@ test('the runner words a rejected or ignored routing policy the same way as the 
     service.getState = () => ({ ...state, policyStatus });
     assert.equal(buildDemoViewModel(service).policyStatusLabel, expected, policyStatus);
   }
+});
+
+test('every runner preset id opens its own preset from ?preset=', () => {
+  const service = serviceWith();
+  const { scenarios } = buildDemoViewModel(service);
+  assert.ok(scenarios.length >= 8, 'the default catalog offers several presets');
+
+  for (const scenario of scenarios) {
+    const model = buildDemoViewModel(service, { presetId: scenario.id });
+    assert.equal(model.preselectedScenarioId, scenario.id, scenario.id);
+    assert.equal(model.initialScenarioId, scenario.id, scenario.id);
+  }
+});
+
+test('the no-route notice links to the approved purchase and the readiness check, and the form carries the home link', async () => {
+  const model = buildDemoViewModel(serviceWith());
+  const html = await render(model);
+
+  assert.match(
+    html,
+    /<a href="\/demo\/payments\?preset(?:=|&#x3D;)cad-one-time">Run the approved purchase<\/a>/
+  );
+  assert.match(html, /<a href="\/demo\/preflight">Readiness check<\/a>/);
+  assert.match(
+    html,
+    /<form id="demo-payment-form"[^>]*data-home-href="\/demo\/payments\?preset(?:=|&#x3D;)cad-one-time"/
+  );
+  assert.match(html, /<a id="next-step-secondary-link"[^>]*hidden>/);
+  assert.match(html, /<a id="recurring-next-link"[^>]*hidden>Run a payment<\/a>/);
+});
+
+test('the bank check card hint says the typed card decides the result (R12)', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+
+  assert.match(html, /Type this card for the result you chose/);
+  assert.match(html, /The card you type decides the bank check\./);
+  assert.doesNotMatch(html, /Choosing a result changes the card/);
+});
+
+test('the presenter notes follow the eight steps and describe currencies and trigger amounts by role', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  const notes = html.slice(html.indexOf('id="presenter-notes"'));
+  const section = notes.slice(0, notes.indexOf('</section>'));
+
+  for (const step of ['Step 2, routing', 'Step 3, bank check', 'Step 4, PayPal', 'Step 5, recurring', 'Step 6, operations', 'Step 7, disputes', 'Step 8, failures']) {
+    assert.match(section, new RegExp(step), step);
+  }
+  assert.doesNotMatch(section, /2001|5001|JPY|GBP|EUR/, 'no literal currencies or trigger amounts in the notes');
+  assert.match(section, /4000 0000 0000 2701/);
+  assert.match(section, /enter <code>1234<\/code>/);
+});
+
+test('fraud presets are marked optional, and the authorise-capture preset says it is captured in Activity', () => {
+  const model = buildDemoViewModel(serviceWith());
+  const byId = Object.fromEntries(model.scenarios.map((scenario) => [scenario.id, scenario]));
+
+  for (const id of ['cad-fraud-review', 'cad-fraud-rejected']) {
+    assert.equal(byId[id].optional, true, id);
+    assert.match(byId[id].subtitle, /^Optional\. Needs Fraud Protection Advanced in the Sandbox\./, id);
+  }
+  assert.equal(byId['cad-authorize-capture'].subtitle, 'Holds the funds until you capture them in Activity.');
+  assert.equal(model.scenarios.at(-1).optional, true, 'the optional group stays last');
 });

@@ -322,7 +322,7 @@ test('recurring mandate evidence is labelled as vault setup rather than transact
   assert.equal(model.rows.length, 2);
   assert.equal(
     byId.get('recurring-setup-current').threeDSecureLabel,
-    'Saved card set-up · Authenticated · Fraud chargeback liability moved to the bank'
+    'Checked when saved · Authenticated · Fraud chargeback liability moved to the bank'
   );
   assert.equal(
     byId.get('recurring-setup-current').threeDSecureClass,
@@ -330,7 +330,7 @@ test('recurring mandate evidence is labelled as vault setup rather than transact
   );
   assert.equal(
     byId.get('recurring-setup-without-authentication-flag').threeDSecureLabel,
-    'Saved card set-up · Authenticated · Fraud chargeback liability moved to the bank'
+    'Checked when saved · Authenticated · Fraud chargeback liability moved to the bank'
   );
   assert.equal(
     byId.get('recurring-setup-without-authentication-flag').threeDSecureClass,
@@ -372,7 +372,7 @@ test('recurring evidence fails neutral when scope is legacy or transaction authe
 
   assert.equal(
     byId.get('legacy-recurring-setup').threeDSecureLabel,
-    'Saved payment · No bank check on this charge'
+    'Saved payment · Not run on this charge'
   );
   assert.equal(
     byId.get('legacy-recurring-setup').threeDSecureClass,
@@ -380,7 +380,7 @@ test('recurring evidence fails neutral when scope is legacy or transaction authe
   );
   assert.equal(
     byId.get('unauthenticated-subscription-transaction').threeDSecureLabel,
-    'Recurring charge · Transaction not authenticated'
+    'Recurring charge · Not run on this charge'
   );
   assert.equal(
     byId.get('unauthenticated-subscription-transaction').threeDSecureClass,
@@ -452,7 +452,7 @@ test('transaction log distinguishes failed, optional, and legacy 3D Secure proof
   assert.equal(byId.get('transaction-failed-3ds').threeDSecureClass, 'is-failed');
   assert.equal(
     byId.get('transaction-optional-3ds').threeDSecureLabel,
-    'Optional · Not performed · Bank result not returned'
+    'Optional · Not run on this charge · Bank result not returned'
   );
   assert.equal(byId.get('transaction-optional-3ds').threeDSecureClass, 'is-neutral');
   assert.equal(byId.get('transaction-without-3ds-fields').threeDSecureLabel, 'Not recorded');
@@ -702,13 +702,13 @@ test('the table cell keeps the 3D Secure outcome when the full label leads with 
   });
   const byId = new Map(model.rows.map((row) => [row.id, row]));
 
-  assert.equal(byId.get('failed-saved-card-setup').threeDSecureShortLabel, 'Authentication rejected');
-  assert.equal(byId.get('unauthenticated-subscription-transaction').threeDSecureShortLabel, 'Not authenticated');
+  assert.equal(byId.get('failed-saved-card-setup').threeDSecureShortLabel, 'Check failed when saved');
+  assert.equal(byId.get('unauthenticated-subscription-transaction').threeDSecureShortLabel, 'Not run on this charge');
 
   const html = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), model);
-  assert.match(html, /<span class="log-three-d-secure is-failed">Authentication rejected<\/span>/);
-  assert.match(html, /<span class="log-three-d-secure is-neutral">Not authenticated<\/span>/);
-  assert.doesNotMatch(html, /<span class="log-three-d-secure is-failed">Saved card set-up<\/span>/);
+  assert.match(html, /<span class="log-three-d-secure is-failed">Check failed when saved<\/span>/);
+  assert.match(html, /<span class="log-three-d-secure is-neutral">Not run on this charge<\/span>/);
+  assert.doesNotMatch(html, /Saved card set-up|Not authenticated|No bank check/);
 });
 
 test('the empty state says nothing is recorded only when the store is empty', async () => {
@@ -726,5 +726,7 @@ test('the empty state says nothing is recorded only when the store is empty', as
   assert.equal(filteredOut.nothingRecorded, false);
   const filteredHtml = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), filteredOut);
   assert.doesNotMatch(filteredHtml, /Nothing has been recorded yet/);
-  assert.match(filteredHtml, /Try other filters to see more\./);
+  assert.match(filteredHtml, /<strong>No payments yet<\/strong>/);
+  assert.match(filteredHtml, /1 route decision hidden in this view\./);
+  assert.doesNotMatch(filteredHtml, /No events match these filters/);
 });

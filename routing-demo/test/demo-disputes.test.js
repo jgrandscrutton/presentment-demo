@@ -54,6 +54,19 @@ function webhookEvent(overrides = {}) {
   };
 }
 
+// A successful text evidence audit, as this app writes it after Braintree accepts evidence.
+function evidenceAudit(overrides = {}) {
+  return {
+    id: 'evidence-audit',
+    type: 'dispute_action',
+    gatewayMerchantId: 'gateway-demo',
+    action: 'evidence',
+    outcome: 'succeeded',
+    disputeId: 'dispute-demo',
+    ...overrides,
+  };
+}
+
 function fakeCatalog(overrides = {}) {
   const accounts = overrides.accounts || [{
     merchantAccountId: 'usd-sales',
@@ -355,13 +368,14 @@ test('text evidence is validated, sent once, and never persisted or returned', a
 });
 
 test('finalize requires an open dispute and explicit confirmation', async () => {
-  const closed = harness({ gateway: fakeGateway({ status: 'won' }) });
+  const withEvidence = () => fakeStore([rootEvent(), webhookEvent(), evidenceAudit()]);
+  const closed = harness({ store: withEvidence(), gateway: fakeGateway({ status: 'won' }) });
   const closedResponse = await closed.action('finalize', { confirm: true });
   assert.equal(closedResponse.status, 409);
   assert.equal(closedResponse.body.error.code, 'ACTION_NOT_ALLOWED');
   assert.deepEqual(closed.gateway.calls.finalize, []);
 
-  const open = harness();
+  const open = harness({ store: withEvidence() });
   const response = await open.action('finalize', { confirm: true });
   assert.equal(response.status, 200);
   assert.equal(response.body.dispute.status, 'disputed');
@@ -370,6 +384,51 @@ test('finalize requires an open dispute and explicit confirmation', async () => 
     disputeId: 'dispute-demo',
     merchantAccountId: 'usd-sales',
   }]);
+});
+
+test('finalize without text evidence from this app is refused before any Braintree call', async () => {
+  const demo = harness();
+  const response = await demo.action('finalize', { confirm: true });
+  assert.equal(response.status, 409);
+  assert.equal(response.body.error.code, 'ACTION_NOT_ALLOWED');
+  assert.equal(response.body.error.message, 'Add text evidence to this dispute before finalising it.');
+  assert.deepEqual(demo.gateway.calls.find, []);
+  assert.deepEqual(demo.gateway.calls.finalize, []);
+  assert.deepEqual(demo.store.appended, []);
+});
+
+test('a failed evidence submission does not unlock finalise', async () => {
+  const store = fakeStore([rootEvent(), webhookEvent(), evidenceAudit({ outcome: 'failed' })]);
+  const demo = harness({ store });
+  const response = await demo.action('finalize', { confirm: true });
+  assert.equal(response.status, 409);
+  assert.deepEqual(demo.gateway.calls.finalize, []);
+});
+
+test('evidence submitted in an earlier session still unlocks finalise after a reload', async () => {
+  const demo = harness({ store: fakeStore([rootEvent(), webhookEvent(), evidenceAudit()]) });
+  const response = await demo.status();
+  assert.equal(response.status, 200);
+  assert.equal(response.body.actions.evidenceSubmitted, true);
+  assert.equal(response.body.actions.finalize.allowed, true);
+  assert.equal(response.body.actions.finalize.reason, null);
+});
+
+test('a dispute with no evidence from this app reports finalise as locked, with a reason', async () => {
+  const demo = harness();
+  const response = await demo.status();
+  assert.equal(response.body.actions.evidenceSubmitted, false);
+  assert.equal(response.body.actions.finalize.allowed, false);
+  assert.equal(response.body.actions.finalize.reason, 'Add text evidence to this dispute before finalising it.');
+  assert.equal(response.body.actions.evidence.allowed, true);
+});
+
+test('a successful evidence submit reports finalise as available in the same response', async () => {
+  const demo = harness();
+  const response = await demo.action('evidence', { evidence: 'Signed delivery note' });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.actions.evidenceSubmitted, true);
+  assert.equal(response.body.actions.finalize.allowed, true);
 });
 
 test('an ambiguous gateway error disables retry and does not persist supplied evidence', async () => {
@@ -429,7 +488,8 @@ test('concurrent actions for one dispute are rejected before a second mutation',
     await pending;
     return originalAccept(request);
   };
-  const demo = harness({ gateway });
+  // Evidence is on record, so the finalise probe reaches the lock instead of the evidence check.
+  const demo = harness({ gateway, store: fakeStore([rootEvent(), webhookEvent(), evidenceAudit()]) });
 
   const first = demo.action('accept', { confirm: true });
   await new Promise((resolve) => setImmediate(resolve));
@@ -464,6 +524,7 @@ test('concurrent actions through different webhook events for one dispute share 
       id: 'webhook-event-b',
       webhookTimestamp: '2026-11-02T12:05:00.000Z',
     }),
+    evidenceAudit(),
   ]);
   const demo = harness({ gateway, store });
 
@@ -502,6 +563,9 @@ test('helpers derive trusted context and expose only allowlisted dispute fields'
   assert.equal(summary.customer, undefined);
   assert.equal(actionState({ status: 'open' }).accept.allowed, true);
   assert.equal(actionState({ status: 'lost' }).accept.allowed, false);
+  assert.equal(actionState({ status: 'open' }).finalize.allowed, false);
+  assert.equal(actionState({ status: 'open' }, { evidenceSubmitted: true }).finalize.allowed, true);
+  assert.equal(actionState({ status: 'lost' }, { evidenceSubmitted: true }).finalize.allowed, false);
 });
 
 test('browser dispute UI polls without reload, preserves drafts, and uses textContent', () => {
@@ -525,4 +589,57 @@ test('browser dispute UI polls without reload, preserves drafts, and uses textCo
   assert.doesNotMatch(view, /<div id="dispute-list"[^>]*aria-live/);
   const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'disputes.css'), 'utf8');
   assert.doesNotMatch(css, /dispute-tool-status\[data-state="(?:success|error)"\]::before/);
+  // The empty state's run link is rendered from the request-time preset, never a literal id.
+  assert.match(view, /<a class="primary-link" href="\{\{chargebackPreset\.href\}\}">Run a chargeback dispute<\/a>/);
+  assert.match(view, /No dispute test route in this Sandbox\./);
+  assert.doesNotMatch(view, /gbp-dispute|usd-dispute|eur-dispute/);
+});
+
+// A catalogue that the runner can build presets from, with the same account
+// shape the scenario tests use. Only what the preset builder reads is set.
+function presetAccount(merchantAccountId, currency, { isDefault = false, threeDSecurePolicy = 'optional' } = {}) {
+  return {
+    merchantAccountId,
+    currency,
+    label: merchantAccountId,
+    status: 'active',
+    paymentTypes: ['one_time'],
+    assignmentState: 'assigned',
+    routingReasons: { one_time: 'Matched by test policy' },
+    isDefault,
+    threeDSecurePolicy,
+  };
+}
+
+function presetCatalog(accounts) {
+  return {
+    ...fakeCatalog(),
+    getPublicMerchantAccounts: () => structuredClone(accounts),
+  };
+}
+
+test('the empty state links to the chargeback preset the runner builds, and sales carry their preset titles', async () => {
+  const demo = harness({
+    catalog: presetCatalog([presetAccount('gbp-sales', 'GBP', { isDefault: true })]),
+  });
+  const page = await demo.page();
+
+  assert.equal(page.body.chargebackPreset.id, 'gbp-dispute');
+  assert.equal(page.body.chargebackPreset.href, '/demo/payments?preset=gbp-dispute');
+  const titles = JSON.parse(page.body.saleTitlesJson);
+  assert.equal(titles['gbp-dispute'], 'GBP chargeback dispute');
+  assert.equal(typeof titles['gbp-one-time'], 'string');
+});
+
+test('with no dispute test route, or no readable catalogue, the page has no run link', async () => {
+  const noRoute = await harness({
+    catalog: presetCatalog([presetAccount('gbp-sales', 'GBP', { isDefault: true, threeDSecurePolicy: 'required' })]),
+  }).page();
+  assert.equal(noRoute.body.chargebackPreset, null);
+  assert.equal(Object.hasOwn(JSON.parse(noRoute.body.saleTitlesJson), 'gbp-dispute'), false);
+
+  const unreadable = await harness().page();
+  assert.equal(unreadable.status, 200, 'the page still renders without a catalogue list');
+  assert.equal(unreadable.body.chargebackPreset, null);
+  assert.equal(unreadable.body.saleTitlesJson, '{}');
 });

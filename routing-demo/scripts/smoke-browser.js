@@ -1007,23 +1007,25 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'document.querySelector("h1")?.textContent.trim() === "Every payment routed to the right merchant account, with proof." && document.querySelectorAll(".beat-card").length === 9',
-    'the Start here hub with nine story beats'
+    'document.querySelector("h1")?.textContent.trim() === "Every payment routed to the right merchant account, with proof." && document.querySelectorAll(".beat-card").length === 8',
+    'the Start here hub with eight story steps'
   );
   const hub = await evaluate(
     client,
     sessionId,
     `(() => ({
       doors: document.querySelectorAll('.page-actions a').length,
+      steps: document.querySelectorAll('.beat-card').length,
       beatLinks: [...document.querySelectorAll('.beat-link')].map((link) => link.getAttribute('href')),
       shown: document.querySelectorAll('.coverage-shown .product-chips li').length,
       alsoAvailable: document.querySelectorAll('.coverage-also li').length,
     }))()`
   );
   assert.equal(hub.doors, 2, 'the hub offers two doors');
-  assert.equal(hub.beatLinks.length, 9, 'each story beat has one primary link');
+  assert.equal(hub.steps, 8, 'the hub offers eight numbered steps');
+  assert.ok(hub.beatLinks.length >= 1, 'at least one step links to a screen; the others show a note');
   assert.ok(hub.shown >= 9 && hub.alsoAvailable === 7, 'the coverage map lists shown and also-available products');
-  process.stdout.write('✓ Start here shows two doors, nine story beats and the coverage map\n');
+  process.stdout.write('✓ Start here shows two doors, eight story steps and the coverage map\n');
   await auditHubLayout(client, sessionId, screenshotDirectory);
   await captureDesignShots(client, sessionId, baseUrl, screenshotDirectory);
 
@@ -1250,7 +1252,7 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'document.body.textContent.includes("No events match these filters")',
+    'document.body.textContent.includes("No activity yet")',
     'the clean local event log'
   );
   assert.equal(store.list().length, 0);

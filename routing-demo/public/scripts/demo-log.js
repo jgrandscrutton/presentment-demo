@@ -121,9 +121,13 @@
 
     controls.hidden = allowedCount === 0;
     if (noActions) noActions.hidden = allowedCount !== 0;
+    // Braintree keeps the original settled status after a refund, so say so here.
+    const refunded = Array.isArray(payload.transaction?.refundIds) &&
+      payload.transaction.refundIds.length > 0;
+    const liveStatus = `${plainLiveStatus(payload.transaction?.status)}${refunded ? ' and refunded' : ''}`;
     setStatus(
       entry,
-      `Live status: ${plainLiveStatus(payload.transaction?.status)}. ${allowedCount} action${allowedCount === 1 ? '' : 's'} available.`,
+      `Live status: ${liveStatus}. ${allowedCount} action${allowedCount === 1 ? '' : 's'} available.`,
       allowedCount > 0 ? 'success' : ''
     );
     if (payload.transaction?.status) {

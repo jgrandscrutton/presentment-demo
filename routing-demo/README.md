@@ -38,7 +38,7 @@ Pages (the labels below are the same in the top navigation and on each page):
 
 | URL | Purpose |
 | --- | --- |
-| `/demo` | "Start here" hub: the story beats in pitch order, each linked to the storefront or to a runner preset, plus the product coverage list. Built by `presentation/hub.js` from `presentation/story.js` |
+| `/demo` | "Start here" hub: the eight story steps in pitch order, then the Reports close line. Each step links to the storefront or to a runner preset. Built by `presentation/hub.js` from `presentation/story.js` |
 | `/demo/payments` | Runner ("Run a payment"): presets, payment fields, "Check where it goes", decision trace, inspector, account registry, presenter notes |
 | `/demo/log` | Activity: redacted event log with filters and the local reset ("Clear activity history") |
 | `/demo/disputes` | Disputes: "Check for disputes now", "Send sample notification", dispute inbox (polls the activity feed every 5 seconds) |
@@ -68,7 +68,7 @@ Other endpoints used by the pages:
 
 - `GET /demo/payments`: the runner. Accepts `?preset=<scenario id>` to open with a preset selected (the hub's links use this).
 - `GET /demo/log`: filters are query parameters from the log form (`view`, `gateway`, `currency`, `account`). `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" and the Activity page's "Clear activity history" both call this endpoint.
-- `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). Order IDs are shown only in the Technical view.
+- `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). A sale settled today appears in the batch for the next settlement date, so it may not show yet. Order IDs are shown only in the Technical view.
 - `POST /demo/disputes/check`: Disputes API check of up to 10 recent verified sales (one check at a time; a second request returns `409 DISPUTE_CHECK_IN_PROGRESS`).
 - `POST /demo/disputes/sample-webhook`: body `kind` (`dispute_opened`, `dispute_won`, `dispute_lost`, `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`). Signed locally, recorded with `sample: true`, read-only.
 - `GET /demo/disputes/:eventId/status` and `POST /demo/disputes/:eventId/actions/:action`, where action is `accept`, `evidence` or `finalize`. Accept and finalize need explicit confirmation.
@@ -219,7 +219,8 @@ Amounts and currency:
 Disputes:
 
 - **Dispute preset** uses Sandbox card `4023 8984 9398 8028`. The card is submitted without 3D Secure, so the preset is offered only for a currency whose one-time route is optional. The console checks the default account's currency first, then the others.
-- **Evidence** is capped at 4,000 characters and sent to Braintree once. It is not returned, logged or stored.
+- **Evidence** is capped at 4,000 characters and sent to Braintree once. It is not returned, logged or stored. **Finalise evidence** is enabled only after text evidence has been submitted in the browser session, so it is not offered on an untouched dispute.
+- **Samples** are signed locally, never actionable, shown in the store's home currency, and counted apart from real disputes in the inbox's count line.
 - **Accept and finalise** need explicit confirmation. Completed or ambiguous actions are not replayable from the UI.
 - **Inbox limits.** The dispute projection shows at most 50 rows. The page polls the activity feed every 5 seconds. Live dispute status is cached in the browser for 30 seconds (`LIVE_STATUS_TTL_MS`). There is no server-side cache.
 
@@ -227,16 +228,17 @@ Presentation and log:
 
 - **Local reset** clears `events.json` only. It makes no Braintree call and changes no gateway object.
 - **Restore starting routing** (`/demo/routes`, passcode, with the confirmation checkbox) reapplies the local baseline. It does not create or delete any Braintree object.
+- **Saved-card charges are read-only in Activity.** A one-off or later-cycle charge on a saved card is linked to its recurring payment, so Activity cannot void or refund it. Its row names the Sandbox Control Panel and links to it. Capture, settle, refund and void rows show 3D Secure as "Not run on this charge", because they run no bank check of their own.
 - **Log filters.** The log shows the connected gateway by default. Events from before `gatewayMerchantId` was recorded remain readable as legacy or historical records.
 
 ## Known limitations and outstanding live checks
 
-Not yet verified live (from the build records):
+Live checks that are still open, or only partly covered (from the build records and the last Sandbox rehearsal):
 
 - **Live webhook callback.** The receiver has been checked locally with SDK-generated sample notifications and a loopback form post. A public HTTPS callback from Braintree has not been rehearsed. The tunnel client was not approved on the build machine.
-- **Dispute live review.** Dispute acceptance and evidence against a live Sandbox dispute are not recorded as passed.
+- **Dispute live review.** Accept, evidence and finalise were run against live Sandbox disputes in the last rehearsal. Samples cannot be checked against Braintree, by design.
 - **Linked PayPal payment.** A successful payment needs a fresh browser approval with a Sandbox buyer. Static nonces are not a substitute.
-- **Live 3D Secure challenge.** The browser issuer challenge and liability-shift outcome have not been rehearsed. Gateway rejection checks used test nonces only.
+- **Live 3D Secure challenge.** A challenge (test card `4000 0000 0000 2503`) and a failed check (`2925`) were run in the Sandbox in the last rehearsal. The EUR bank check path, and liability-shift outcomes on EUR routes, have not been confirmed live.
 - **Second gateway.** Portability across gateways has been tested with fakes only.
 - **Presenter rehearsal.** Run the full checklist against the intended Sandbox before any external demo. Include a fresh discovery refresh from `/demo/preflight`, the Card and PayPal routes, the 3D Secure paths, the dispute and webhook steps, and a restore of the route baseline.
 
@@ -255,7 +257,7 @@ Known scope limits:
 | `npm test` | Runs `node --test` on the unit tests (fakes, no Braintree calls) | No |
 | `npm start` | Starts the app. Runs read-only discovery before listening | No |
 | `npm run demo:webhooks` | Starts the webhook-only receiver on `127.0.0.1:WEBHOOK_PORT` | No (receives and verifies notifications only) |
-| `npm run demo:verify` | Runs a routed sale for each selected route, then checks the returned account, currency and instrument. Selection: `--scenario <id>` (repeatable). `--allow-mocked-paypal` allows PayPal test nonces. With no `--scenario`, PayPal scenarios are selected and the run stops before any mutation unless that flag is set. Scenario IDs look like `verify-routing-gbp-one-time-card` | **Yes.** Submits sales for settlement |
+| `npm run demo:verify` | Runs a routed sale for each selected route, then checks the returned account, currency and instrument. Selection: `--scenario <id>` (repeatable). `--allow-mocked-paypal` allows PayPal test nonces. With no `--scenario`, PayPal scenarios are selected and the run stops before any mutation unless that flag is set. So run it with card `--scenario` IDs, for example `verify-routing-gbp-one-time-card`, or it stops by design. | **Yes.** Submits sales for settlement |
 | `npm run demo:verify:lifecycle` | On one currency, the first one-time route found, starting with the default account's currency: authorise, partial capture, Sandbox settle, partial refund; authorise and void; processor decline (`2001`); gateway rejection (`5001`) | **Yes** |
 | `npm run demo:verify:recurring` | Creates demo customers and verified vaults, Model A sales (`recurring_first`, `recurring`), the same-vault one-time comparison, and a Model B subscription where a plan exists (cancelled afterwards) | **Yes** |
 | `npm run demo:smoke` | Starts a loopback server with fixture data and an isolated Chrome profile, then drives it over the Chrome DevTools Protocol. Blocks the Braintree JS CDN and fails if any mutation router is called | No. Needs Chrome or `CHROME_PATH` |
@@ -376,7 +378,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 
 | File | Responsibility |
 | --- | --- |
-| `story.js` | The nine story beats for the hub, the product list and the "also available" list. Copy lives here |
+| `story.js` | The eight story steps and the Reports close line for the hub, the product list and the "also available" list. Copy lives here |
 | `hub.js` | Turns the story into the hub view model, choosing each preset link from the discovered catalog |
 
 ### Library (`lib/`)

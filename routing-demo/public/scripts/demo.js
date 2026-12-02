@@ -110,6 +110,7 @@
     nextStep: document.querySelector('#next-step'),
     nextStepCopy: document.querySelector('#next-step-copy'),
     nextStepLink: document.querySelector('#next-step-link'),
+    nextStepSecondaryLink: document.querySelector('#next-step-secondary-link'),
     traceCount: document.querySelector('#trace-count'),
     decisionTrace: document.querySelector('#decision-trace'),
     requestJson: document.querySelector('#request-json'),
@@ -130,6 +131,11 @@
     threeDSecureStatusProof: document.querySelector('#three-d-secure-status-proof'),
     liabilityShiftPossibleProof: document.querySelector('#liability-shift-possible-proof'),
     liabilityShiftedProof: document.querySelector('#liability-shifted-proof'),
+    vaultCheckProofRow: document.querySelector('#vault-check-proof-row'),
+    vaultCheckProof: document.querySelector('#vault-check-proof'),
+    exemptionProofRow: document.querySelector('#exemption-proof-row'),
+    exemptionProof: document.querySelector('#exemption-proof'),
+    recurringNextLink: document.querySelector('#recurring-next-link'),
     recurringProof: document.querySelector('#recurring-proof'),
     recurringModelProof: document.querySelector('#recurring-model-proof'),
     transactionSourceProof: document.querySelector('#transaction-source-proof'),
@@ -248,6 +254,8 @@
   let fraudScenarioCardNumber = null;
   let completedPaymentMethod = null;
   let threeDSecurePolicy = null;
+  // Whether the bank check on the current attempt moved liability to the bank.
+  let bankCheckLiabilityShifted = false;
   // The Data Collector for the payment's client. Its deviceData travels with a
   // payment request and is never stored or displayed.
   let dataCollectorInstance = null;
@@ -258,6 +266,8 @@
   // The merchant account the recurring record was first charged on, so a
   // one-off charge can be compared with it.
   let recurringAccount = null;
+  // Whether the bank check on the current attempt asked for the low-value exemption.
+  let exemptionRequestedForResult = false;
 
   function selectedPaymentMethod() {
     return elements.paymentMethodPayPal?.checked
@@ -293,6 +303,19 @@
         elements.threeDSecurePanel.removeAttribute('aria-busy');
       }
     }
+  }
+
+  // Presets that test fraud screening or disputes run without a bank check of their own.
+  function readyBankCheckMessage() {
+    if (fraudScenarioCardNumber || disputeScenarioSelected) {
+      return 'No bank check on this test.';
+    }
+    if (threeDSecurePolicy === 'required') {
+      return 'Ready. The bank check must pass before the payment is sent.';
+    }
+    return elements.threeDSecureEnabled?.checked
+      ? 'Ready. The bank check runs when you pay.'
+      : 'Bank check off for this payment.';
   }
 
   function useThreeDSecureForCard() {
@@ -941,6 +964,8 @@
       elements.runButtonLabel.textContent = authenticatingCard
         ? 'Check card, save it and take first payment'
         : `Save ${methodLabel.toLowerCase()} and take first payment`;
+    } else if (fraudScenarioCardNumber) {
+      elements.runButtonLabel.textContent = 'Run the fraud test';
     } else if (expectedOutcome === 'processor_declined') {
       elements.runButtonLabel.textContent = 'Run the bank decline test';
     } else if (expectedOutcome === 'gateway_rejected') {
@@ -1154,11 +1179,57 @@
   function resetNextStep() {
     if (elements.nextStep) elements.nextStep.hidden = true;
     if (elements.nextStepCopy) elements.nextStepCopy.textContent = '';
+    if (elements.nextStepSecondaryLink) elements.nextStepSecondaryLink.hidden = true;
+  }
+
+  // The runner's home one-time preset: where a failed result sends the presenter.
+  function homeRunHref() {
+    return form?.dataset?.homeHref || '/demo/payments';
+  }
+
+  function presetIdsWhere(predicate) {
+    return new Set(
+      elements.presets
+        .filter(predicate)
+        .map((preset) => preset.dataset.scenarioId)
+    );
+  }
+
+  function disputePresetIds() {
+    return presetIdsWhere((preset) => preset.dataset.disputeScenario === 'true');
+  }
+
+  function fraudPresetIds() {
+    return presetIdsWhere((preset) => Boolean(preset.dataset.fraudCardNumber));
+  }
+
+  // The Activity row for a result, when the server recorded one.
+  function activityHrefFor(payload) {
+    const eventId = typeof payload?.auditEventId === 'string' ? payload.auditEventId.trim() : '';
+    return eventId !== '' ? `/demo/log#event-${encodeURIComponent(eventId)}` : null;
+  }
+
+  // Next-step links: one primary action and at most one secondary link.
+  function showNextStep({ copy, primary, secondary = null }) {
+    if (!elements.nextStep || !elements.nextStepLink) return;
+    elements.nextStepCopy.textContent = copy;
+    elements.nextStepLink.textContent = primary.label;
+    elements.nextStepLink.href = primary.href;
+    if (elements.nextStepSecondaryLink) {
+      elements.nextStepSecondaryLink.hidden = !secondary;
+      if (secondary) {
+        elements.nextStepSecondaryLink.textContent = secondary.label;
+        elements.nextStepSecondaryLink.href = secondary.href;
+      }
+    }
+    elements.nextStep.hidden = false;
   }
 
   function resetThreeDSecureProof() {
     if (elements.threeDSecureProof) elements.threeDSecureProof.hidden = true;
     if (elements.threeDSecureResultRows) elements.threeDSecureResultRows.hidden = true;
+    if (elements.vaultCheckProofRow) elements.vaultCheckProofRow.hidden = true;
+    if (elements.exemptionProofRow) elements.exemptionProofRow.hidden = true;
     if (elements.threeDSecurePolicyProof) {
       elements.threeDSecurePolicyProof.textContent = '—';
     }
@@ -1197,6 +1268,20 @@
     return normalized
       .replaceAll('_', ' ')
       .replace(/\b\w/g, (character) => character.toUpperCase());
+  }
+
+  // The bank check shown for the charge on screen. A charge taken from a saved
+  // card has no bank check of its own; its check happened when the card was saved.
+  function ownBankCheckLabel(verification) {
+    if (verification?.evidenceScope === 'vault_setup') return 'Checked when saved';
+    if (verification?.transactionAuthenticated === false) return 'Not run on this charge';
+    return readableThreeDSecureStatus(verification?.status) ||
+      (verification?.performed ? 'Bank check run' : 'Bank check not run');
+  }
+
+  function storedBankCheckLabel(verification) {
+    return readableThreeDSecureStatus(verification?.status) ||
+      (verification?.performed ? 'Bank check run' : 'Bank check not run');
   }
 
   function renderLiabilityValue(element, value, { notApplicable = false } = {}) {
@@ -1252,9 +1337,8 @@
         ? scopeLabels[verification.evidenceScope] || 'This payment'
         : 'Not applicable';
     }
-    const readableStatus = readableThreeDSecureStatus(verification.status);
     elements.threeDSecureStatusProof.textContent = applicable
-      ? readableStatus || (verification.performed ? 'Bank check run' : 'Bank check not run')
+      ? ownBankCheckLabel(verification)
       : 'Not applicable';
     if (verification.passed === false) {
       elements.threeDSecureStatusProof.dataset.state = 'failed';
@@ -1263,16 +1347,34 @@
     } else {
       delete elements.threeDSecureStatusProof.dataset.state;
     }
+    // No liability moves on a payment that was not approved.
+    const notPaid = payload.paymentApproved === false;
     renderLiabilityValue(
       elements.liabilityShiftPossibleProof,
       verification.liabilityShiftPossible,
-      { notApplicable: !applicable }
+      { notApplicable: !applicable || notPaid }
     );
     renderLiabilityValue(
       elements.liabilityShiftedProof,
       verification.liabilityShifted,
-      { notApplicable: !applicable }
+      { notApplicable: !applicable || notPaid }
     );
+    // The exemption is shown as requested only; Braintree's result is not read here.
+    if (elements.exemptionProofRow) {
+      elements.exemptionProofRow.hidden = !(applicable && hasResult && exemptionRequestedForResult);
+    }
+    if (elements.exemptionProof) {
+      elements.exemptionProof.textContent = 'Exemption requested. The bank decides.';
+    }
+    // A saved-card charge shows the check made when the card was saved, separately.
+    const savedCheck = payload.vaultThreeDSecureVerification || null;
+    const savedCheckShown = Boolean(
+      applicable && hasResult && savedCheck && verification.evidenceScope !== 'vault_setup'
+    );
+    if (elements.vaultCheckProofRow) elements.vaultCheckProofRow.hidden = !savedCheckShown;
+    if (elements.vaultCheckProof) {
+      elements.vaultCheckProof.textContent = storedBankCheckLabel(savedCheck);
+    }
   }
 
   function resetRecurringProof() {
@@ -1419,6 +1521,7 @@
       availablePaymentMethods = new Set(['card']);
       refreshPaymentMethodPresentation();
       setInspectorState('Stopped: no account', 'blocked');
+      setThreeDSecureStatus('No bank check, because no account takes this payment.', 'unavailable');
       setCheckoutStatus('Nothing will be sent to Braintree, because no merchant account takes this payment.', 'blocked');
     } else {
       const configuredMethods = Array.isArray(route.account?.paymentMethods)
@@ -1537,27 +1640,31 @@
 
     if (threeDSecure && threeDSecure.applicable !== false) {
       const required = threeDSecure.required === true;
-      const readableStatus = readableThreeDSecureStatus(threeDSecure.status);
+      const notPaid = payload.paymentApproved === false;
       if (required) {
         rows.push({
           check: 'Bank check (3D Secure)',
           expected: 'Required: must pass',
-          returned: readableStatus || (threeDSecure.performed ? 'Bank check run' : 'Bank check not run'),
+          returned: ownBankCheckLabel(threeDSecure),
           state: threeDSecure.passed === true ? 'match' : 'mismatch',
         });
         rows.push({
           check: 'Fraud chargeback liability moves to the bank',
           expected: 'Yes',
-          returned: threeDSecure.liabilityShifted === true
-            ? 'Yes'
-            : threeDSecure.liabilityShifted === false ? 'No' : 'Not returned yet',
-          state: threeDSecure.liabilityShifted === true ? 'match' : 'mismatch',
+          returned: notPaid
+            ? 'Not applicable'
+            : threeDSecure.liabilityShifted === true
+              ? 'Yes'
+              : threeDSecure.liabilityShifted === false ? 'No' : 'Not returned yet',
+          state: notPaid
+            ? 'neutral'
+            : threeDSecure.liabilityShifted === true ? 'match' : 'mismatch',
         });
       } else {
         rows.push({
           check: 'Bank check (3D Secure)',
           expected: 'Optional',
-          returned: readableStatus || 'Not run',
+          returned: ownBankCheckLabel(threeDSecure),
           state: 'neutral',
         });
       }
@@ -1613,7 +1720,7 @@
         match: { cls: 'status--passed', icon: '✓', text: 'Match' },
         mismatch: { cls: 'status--failed', icon: '✕', text: 'Mismatch' },
         pending: { cls: '', icon: '…', text: 'Pending' },
-        neutral: { cls: '', icon: '–', text: 'Not required' },
+        neutral: { cls: '', icon: '–', text: 'Not counted' },
       }[row.state] || { cls: '', icon: '…', text: 'Pending' };
       badge.className = `status expected-result is-${row.state} ${statusByState.cls}`.trim();
       const icon = document.createElement('span');
@@ -1629,8 +1736,14 @@
     elements.expectedReturnedRows.replaceChildren(...tableRows);
 
     const summary = elements.expectedReturnedSummary;
-    if (mismatches.length > 0) {
-      summary.textContent = `Mismatch: Braintree returned a different ${mismatches.map((row) => row.check.toLowerCase()).join(', ')} than planned. Do not retry. Open this payment in Activity to review it.`;
+    // A different result counts as a mismatch even when every value matched.
+    const resultMismatch = payload.demoOutcome?.matched === false;
+    const differences = [
+      ...mismatches.map((row) => row.check.toLowerCase()),
+      ...(resultMismatch ? ['result'] : []),
+    ];
+    if (differences.length > 0) {
+      summary.textContent = `Mismatch: Braintree returned a different ${differences.join(', ')} than planned. Do not retry. Open this payment in Activity to review it.`;
       summary.setAttribute('role', 'alert');
       summary.dataset.state = 'mismatch';
     } else if (pending.length > 0) {
@@ -1643,7 +1756,7 @@
       summary.dataset.state = 'match';
     }
     elements.expectedReturned.hidden = false;
-    elements.expectedReturned.dataset.state = mismatches.length > 0 ? 'mismatch' : 'match';
+    elements.expectedReturned.dataset.state = differences.length > 0 ? 'mismatch' : 'match';
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
   }
 
@@ -1656,7 +1769,14 @@
       payload.paymentMethodVerification,
       payload.threeDSecureVerification,
     ].filter(Boolean);
-    const passed = checks.every((check) => check.passed === true);
+    // A different result from the one this test expects is never a pass (R1).
+    const resultMismatch = payload.demoOutcome?.matched === false ||
+      payload.error?.code === 'UNEXPECTED_DEMO_OUTCOME';
+    const passed = !resultMismatch && checks.every((check) => check.passed === true);
+    // A fraud test with no fraud decision: say so, instead of a plain confirmation (R9).
+    const fraudNoDecision = passed &&
+      fraudPresetIds().has(payload.request?.scenarioId) &&
+      !payload.braintreeResult?.transaction?.riskData?.decision;
     const threeDSecure = payload.threeDSecureVerification;
     const vaultSetupEvidence = threeDSecure?.evidenceScope === 'vault_setup';
     const vaultSetupVerified = Boolean(
@@ -1668,22 +1788,43 @@
     elements.verificationCard.classList.toggle('status--failed', !passed);
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
     elements.verificationIcon.textContent = passed ? '✓' : '✕';
-    elements.verificationTitle.textContent = passed
-      ? vaultSetupVerified
-        ? 'Confirmed: the card was saved as planned'
-        : 'Confirmed: Braintree processed this as planned'
-      : "Mismatch: Braintree's answer differs from the plan";
+    elements.verificationTitle.textContent = resultMismatch
+      ? 'Different from the plan'
+      : !passed
+        ? "Mismatch: Braintree's answer differs from the plan"
+        : fraudNoDecision
+          ? 'Approved. No fraud review decision was returned.'
+          : vaultSetupVerified
+            ? 'Confirmed: the card was saved as planned'
+            : 'Confirmed: Braintree processed this as planned';
     const verifiedMethod = payload.paymentMethodVerification?.actualPaymentMethod || payload.request?.paymentMethod;
     const verifiedMethodLabel = paymentMethodLabels[verifiedMethod] || 'payment';
     const transactionAuthenticationDisclaimed =
       vaultSetupEvidence || threeDSecure?.transactionAuthenticated === false;
-    elements.verificationCopy.textContent = passed
-      ? vaultSetupVerified
-        ? `Braintree returned the planned account, ${verifiedMethodLabel} and currency. The bank check covers saving the card as a recurring mandate, not this transaction.`
-        : transactionAuthenticationDisclaimed
-          ? 'Braintree returned the planned account, payment method and currency. No transaction-level 3D Secure authentication was recorded.'
-          : `Braintree returned the ${verifiedMethodLabel} payment on the planned merchant account and currency. The table below shows each check.`
-      : 'Do not retry. The table below shows which values differ. Check the payment in Activity, then check the Braintree Sandbox Control Panel before you try again.';
+    elements.verificationCopy.textContent = resultMismatch
+      ? mismatchCopy(payload)
+      : fraudNoDecision
+        ? 'Fraud Protection Advanced may be off in this Sandbox.'
+        : passed
+          ? vaultSetupVerified
+            ? `Braintree returned the planned account, ${verifiedMethodLabel} and currency. The bank check covers saving the card as a recurring mandate, not this transaction.`
+            : transactionAuthenticationDisclaimed
+              ? 'Braintree returned the planned account, payment method and currency. No transaction-level 3D Secure authentication was recorded.'
+              : `Braintree returned the ${verifiedMethodLabel} payment on the planned merchant account and currency. The table below shows each check.`
+          : 'Do not retry. The table below shows which values differ. Check the payment in Activity, then check the Braintree Sandbox Control Panel before you try again.';
+  }
+
+  // The copy for a result that differs from the plan. Nothing here retries.
+  function mismatchCopy(payload) {
+    if (payload.paymentApproved === true) {
+      return 'Braintree approved this payment, but this test expected it to fail. Do not retry. Check it in Activity first.';
+    }
+    const actual = expectedOutcomeLabels[payload.demoOutcome?.actual];
+    const expected = expectedOutcomeLabels[payload.demoOutcome?.expected];
+    if (actual && expected) {
+      return `Braintree returned "${actual}", not "${expected}". Do not retry. Check it in Activity first.`;
+    }
+    return 'Braintree returned a different result from the one this test expects. Do not retry. Check it in Activity first.';
   }
 
   function renderControlPanelLink(payload) {
@@ -1705,37 +1846,86 @@
     }
   }
 
-  // After a payment that still needs an operator's next step, point to the
-  // matching row in Activity. Capture and refund use the log's own actions.
+  // After an approved payment, point to the matching next action. Capture and
+  // refund use the log's own actions; a dispute sale points to Disputes.
   function renderNextStep(payload) {
-    if (!elements.nextStep || !elements.nextStepLink) return;
-    const eventId = typeof payload?.auditEventId === 'string' ? payload.auditEventId.trim() : '';
-    const link = eventId !== ''
-      ? `/demo/log#event-${encodeURIComponent(eventId)}`
-      : '/demo/log';
+    const activityHref = activityHrefFor(payload) || '/demo/log';
     const status = String(payload?.transactionStatus || '').toLowerCase();
-    let copy = null;
-    let action = null;
 
-    if (payload?.transactionStatus === 'authorized') {
-      copy = 'This payment is authorised but not yet captured. The money is held until you capture it.';
-      action = 'Capture this payment in Activity';
-    } else if (status === 'settled') {
-      copy = 'This payment has settled. You can refund it from Activity.';
-      action = 'Refund this payment in Activity';
-    } else if (settledStatuses.includes(status)) {
-      copy = 'This payment is waiting to settle. In Activity you can simulate settlement (Sandbox only), then refund it.';
-      action = 'Open this payment in Activity';
-    }
-
-    if (!copy) {
-      resetNextStep();
+    if (disputePresetIds().has(payload?.request?.scenarioId)) {
+      showNextStep({
+        copy: 'The sale is recorded. A dispute can take a short time to appear, so check Disputes shortly.',
+        primary: { label: 'Open disputes', href: '/demo/disputes' },
+      });
       return;
     }
-    elements.nextStepCopy.textContent = copy;
-    elements.nextStepLink.textContent = action;
-    elements.nextStepLink.href = link;
-    elements.nextStep.hidden = false;
+    if (payload?.transactionStatus === 'authorized') {
+      showNextStep({
+        copy: 'This payment is authorised but not yet captured. The money is held until you capture it.',
+        primary: { label: 'Capture this payment in Activity', href: activityHref },
+      });
+    } else if (status === 'settled') {
+      showNextStep({
+        copy: 'This payment has settled. You can refund it from Activity.',
+        primary: { label: 'Refund this payment in Activity', href: activityHref },
+      });
+    } else if (settledStatuses.includes(status)) {
+      showNextStep({
+        copy: 'This payment is waiting to settle. In Activity you can simulate settlement (Sandbox only), then refund it.',
+        primary: { label: 'Open this payment in Activity', href: activityHref },
+      });
+    } else {
+      resetNextStep();
+    }
+  }
+
+  // A failed result (decline or rejection): nothing was approved. The primary
+  // link is the approved purchase; the Activity row is the secondary link.
+  function renderFailedResultNextStep(payload) {
+    const activityHref = activityHrefFor(payload);
+    showNextStep({
+      copy: 'Nothing was approved, so there is nothing to capture or refund.',
+      primary: { label: 'Run the approved purchase', href: homeRunHref() },
+      secondary: activityHref
+        ? { label: 'Open this payment in Activity', href: activityHref }
+        : null,
+    });
+  }
+
+  // A stopped bank check: retry on this page. The secondary link is the Activity
+  // row when the server recorded one; otherwise it is the approved purchase.
+  function renderBankCheckStoppedNextStep(payload) {
+    const activityHref = activityHrefFor(payload);
+    showNextStep({
+      copy: 'The bank check stopped the payment, so nothing was approved. You can try the bank check again on this page.',
+      primary: { label: 'Try the bank check again', href: '#three-d-secure-scenarios' },
+      secondary: activityHref
+        ? { label: 'Open this payment in Activity', href: activityHref }
+        : { label: 'Run the approved purchase', href: homeRunHref() },
+    });
+  }
+
+  function bankCheckFinishedPrefix() {
+    return bankCheckLiabilityShifted ? 'Bank check passed.' : 'Bank check finished.';
+  }
+
+  // Once the server has answered, the bank check line repeats its answer, so the line agrees with the proof table.
+  function renderBankCheckAnswer(payload) {
+    const verification = payload?.threeDSecureVerification;
+    if (!verification || verification.applicable === false || verification.performed !== true) {
+      return;
+    }
+    if (verification.liabilityShifted === true) {
+      setThreeDSecureStatus('Bank check passed.', 'authenticated');
+      return;
+    }
+    const answer = verification.status === 'authenticate_frictionless_failed'
+      ? 'Bank check failed without a challenge.'
+      : `Bank check result: ${readableThreeDSecureStatus(verification.status) || 'not reported'}.`;
+    setThreeDSecureStatus(
+      `${answer} Liability for fraud chargebacks did not move to the bank.`,
+      'failed'
+    );
   }
 
   function renderPaymentResult(payload, httpOk, outcomeUncertain = false) {
@@ -1746,6 +1936,7 @@
     elements.resultJson.textContent = formatJson(payload.braintreeResult || payload.error || {});
 
     renderThreeDSecureProof(payload);
+    renderBankCheckAnswer(payload);
     renderCardProof(payload);
     renderVerification(payload);
     renderExpectedReturned(payload);
@@ -1764,7 +1955,7 @@
       const succeededMessage = expectedFailureObserved
         ? `${expectedOutcomeLabels[actualOutcome]} as planned. No payment was approved, and Braintree's answer matches the plan.`
         : payload.transactionStatus === 'authorized'
-          ? 'Authorised, not yet captured. Braintree matched the plan. Capture it in Activity when you are ready.'
+          ? 'Authorised, not yet captured. Braintree confirmed the account and currency. Capture it in Activity when you are ready.'
           : `${paymentMethodLabels[payload.request?.paymentMethod] || 'Payment'} confirmed. Braintree processed it on the account we planned.`;
 
       if (auditWarning) {
@@ -1782,7 +1973,11 @@
         );
         setCheckoutStatus(succeededMessage, 'success');
       }
-      renderNextStep(payload);
+      if (expectedFailureObserved) {
+        renderFailedResultNextStep(payload);
+      } else {
+        renderNextStep(payload);
+      }
       return;
     }
 
@@ -1800,6 +1995,7 @@
           'The bank check stopped the payment. Nothing was sent, so it is safe to try again.',
         'blocked'
       );
+      renderBankCheckStoppedNextStep(payload);
       return;
     }
 
@@ -1828,11 +2024,25 @@
     if (payload.error?.code === 'UNEXPECTED_DEMO_OUTCOME') {
       freshPreviewRequired = true;
       setInspectorState('Different from the plan', 'blocked');
+      // Plain copy for the approved case, whatever the server text says.
+      const expectedPlain = {
+        gateway_rejected: 'to be rejected',
+        processor_declined: 'to be declined by the bank',
+      }[payload.demoOutcome?.expected] || 'a different result';
       setCheckoutStatus(
-        payload.error.message ||
-          'Braintree returned a different result from the one this test simulates. Check the payment again before retrying.',
+        payload.paymentApproved === true
+          ? `Braintree approved this payment, but this test expected it ${expectedPlain}. Do not retry.`
+          : payload.error.message ||
+            'Braintree returned a different result from the one this test simulates. Check the payment again before retrying.',
         payload.paymentApproved ? 'warning' : 'blocked'
       );
+      const mismatchActivity = activityHrefFor(payload);
+      if (mismatchActivity) {
+        showNextStep({
+          copy: 'Check this payment in Activity before you try again.',
+          primary: { label: 'Open this payment in Activity', href: mismatchActivity },
+        });
+      }
       return;
     }
 
@@ -2160,6 +2370,7 @@
 
   async function performRecurringAction(action) {
     if (!currentRecurringEventId || recurringActionRunning) return;
+    if (elements.recurringNextLink) elements.recurringNextLink.hidden = true;
 
     if (
       action === 'subscription_cancel' &&
@@ -2272,6 +2483,10 @@
         elements.recurringActionStatus.textContent =
           'Subscription cancelled. Braintree will not charge it again.';
         elements.cancelSubscriptionButton.hidden = true;
+        if (elements.recurringNextLink) {
+          elements.recurringNextLink.href = homeRunHref();
+          elements.recurringNextLink.hidden = false;
+        }
         if (typeof elements.recurringActionStatus?.focus === 'function') {
           elements.recurringActionStatus.setAttribute('tabindex', '-1');
           elements.recurringActionStatus.focus();
@@ -2403,6 +2618,10 @@
         setRunnerProgress('pay');
         setInspectorState('Ready to pay', 'ready');
         setCheckoutStatus('PayPal was closed before approval. No payment was sent.', 'neutral');
+        showNextStep({
+          copy: 'Nothing was sent. You can approve PayPal again on this page.',
+          primary: { label: 'Run the approved purchase', href: homeRunHref() },
+        });
       },
       onError: (error) => {
         handleClientPaymentError(error, submittedIntent || currentIntent(), false);
@@ -2646,14 +2865,7 @@
       setPaymentSetupAvailability(true);
       setRunnerProgress('pay');
       if (threeDSecureInstance) {
-        setThreeDSecureStatus(
-          threeDSecurePolicy === 'required'
-            ? 'Ready. The bank check must pass before the payment is sent.'
-            : elements.threeDSecureEnabled?.checked
-              ? 'Ready. The bank check runs when you pay.'
-              : 'Bank check off for this payment.',
-          'ready'
-        );
+        setThreeDSecureStatus(readyBankCheckMessage(), 'ready');
       }
       if (isSubscriptionModel() && !hasPlansForSelectedCurrency()) {
         setCheckoutStatus(
@@ -3011,12 +3223,7 @@
     resetTransactionProof();
     updateRunButtonLabel();
     updateThreeDSecurePresentation();
-    setThreeDSecureStatus(
-      elements.threeDSecureEnabled.checked
-        ? 'Ready. The bank check runs when you pay.'
-        : 'Bank check off for this payment.',
-      'ready'
-    );
+    setThreeDSecureStatus(readyBankCheckMessage(), 'ready');
   });
   for (const option of elements.threeDSecureScenarioOptions) {
     option.addEventListener('change', () => {
@@ -3091,6 +3298,8 @@
     { invalidatePreview = true } = {}
   ) {
     paymentRunning = true;
+    resetNextStep();
+    exemptionRequestedForResult = false;
     if (invalidatePreview) previewGeneration += 1;
     form.setAttribute('aria-busy', 'true');
     elements.runButton.disabled = true;
@@ -3122,6 +3331,8 @@
     const active = document.activeElement;
     const focusLost = !active || active === document.body || active === elements.runButton;
     paymentRunning = false;
+    // A later charge (for example a one-off from a saved card) must not inherit this request.
+    exemptionRequestedForResult = false;
     form.removeAttribute('aria-busy');
     elements.runButton.removeAttribute('aria-busy');
     setIntentControlsDisabled(catalogUnavailable);
@@ -3148,6 +3359,7 @@
         'This card was secured for an earlier check. No payment was sent. Check the payment again.'
       );
     }
+    bankCheckLiabilityShifted = false;
     if (!useThreeDSecureForCard()) return paymentMethod.nonce;
     if (!threeDSecureInstance) {
       throw createThreeDSecureClientError(
@@ -3169,6 +3381,8 @@
       'Checking the card with the bank. If the bank asks the customer to confirm, follow the Sandbox page.'
     );
 
+    const requestsExemption = elements.exemptionEnabled?.checked === true && exemptionOffered();
+    exemptionRequestedForResult = requestsExemption;
     let verification;
     try {
       verification = await threeDSecureInstance.verifyCard({
@@ -3177,7 +3391,7 @@
         bin: paymentMethod.details.bin,
         collectDeviceData: true,
         // A request only. The issuer may decline it and ask for a challenge.
-        ...(elements.exemptionEnabled?.checked === true && exemptionOffered()
+        ...(requestsExemption
           ? { requestedExemptionType: 'low_value' }
           : {}),
         onLookupComplete(_data, next) {
@@ -3221,9 +3435,11 @@
       );
     }
 
+    // Braintree's answer to the browser. renderBankCheckAnswer shows the server's answer once it arrives.
+    bankCheckLiabilityShifted = verification.liabilityShifted === true;
     setThreeDSecureStatus(
-      'Bank check passed. The server is checking the result independently.',
-      'authenticated'
+      bankCheckLiabilityShifted ? 'Bank check passed.' : 'Bank check finished. Sending the payment…',
+      bankCheckLiabilityShifted ? 'authenticated' : 'ready'
     );
     return verification.nonce;
   }
@@ -3244,6 +3460,7 @@
 
     if (error?.threeDSecureFailure) {
       setThreeDSecureStatus('The bank check stopped the payment.', 'failed');
+      renderBankCheckStoppedNextStep({});
       setInspectorState('Bank check stopped', 'blocked');
       setRunnerProgress('pay');
       setCheckoutStatus(
@@ -3310,8 +3527,8 @@
       setCheckoutStatus(
         authenticatedCard
           ? submittedRecurring
-            ? 'Bank check passed. Saving the card and starting billing…'
-            : 'Bank check passed. Sending the payment…'
+            ? `${bankCheckFinishedPrefix()} Saving the card and starting billing…`
+            : `${bankCheckFinishedPrefix()} Sending the payment…`
           : submittedRecurring
             ? 'Card secured. Saving it and starting billing…'
             : 'Card secured. Sending the payment…'

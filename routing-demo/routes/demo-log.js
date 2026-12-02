@@ -65,6 +65,21 @@ const STATUS_LABELS = new Map([
   ['recorded', 'Recorded'],
 ]);
 
+// Row titles for follow-up actions, so a presenter can see what each row did.
+// The original payment's preset name stays on the row as context.
+const ACTION_ROW_TITLES = Object.freeze({
+  capture: 'Capture',
+  void: 'Void',
+  settle: 'Settled in Sandbox',
+  refund: 'Refund',
+});
+const REFUND_STATUSES = new Set([
+  'submitted_for_settlement',
+  'settling',
+  'settlement_pending',
+  'settled',
+]);
+
 const THREE_D_SECURE_LABELS = new Map([
   ['authenticate_successful', 'Authenticated'],
   ['authenticate_attempt_successful', 'Attempted'],
@@ -211,6 +226,16 @@ function threeDSecureSummary(event) {
     };
   }
 
+  // A capture, settle, refund or void is a follow-up to a payment that was
+  // already checked. It runs no bank check of its own, so it uses the same
+  // wording as any other charge without one.
+  if (event.type === 'transaction_action') {
+    return {
+      label: NOT_RUN_ON_CHARGE,
+      className: 'is-neutral',
+    };
+  }
+
   const verification = event.threeDSecureVerification &&
     typeof event.threeDSecureVerification === 'object' &&
     !Array.isArray(event.threeDSecureVerification)
@@ -248,7 +273,7 @@ function threeDSecureSummary(event) {
       ? 'Optional'
       : 'Policy not recorded';
   const statusLabel = readableThreeDSecureStatus(status) ||
-    (performed === false ? 'Not performed' : 'Status unavailable');
+    (performed === false ? NOT_RUN_ON_CHARGE : 'Status unavailable');
   const liabilityLabel = liabilityShifted === true
     ? 'Fraud chargeback liability moved to the bank'
     : liabilityShifted === false
@@ -261,14 +286,14 @@ function threeDSecureSummary(event) {
 
   if (!evidenceScope && recurringEvidence) {
     return {
-      label: 'Saved payment · No bank check on this charge',
-      className: failed ? 'is-failed' : 'is-neutral',
+      label: `Saved payment · ${NOT_RUN_ON_CHARGE}`,
+      className: 'is-neutral',
     };
   }
 
   if (evidenceScope === 'vault_setup') {
     return {
-      label: `Saved card set-up · ${statusLabel} · ${
+      label: `Checked when saved · ${statusLabel} · ${
         liabilityShifted === true
           ? 'Fraud chargeback liability moved to the bank'
           : liabilityShifted === false
@@ -286,8 +311,8 @@ function threeDSecureSummary(event) {
         ? 'One-off charge on a saved card'
         : '3D Secure evidence';
     return {
-      label: `${scopeLabel} · Transaction not authenticated`,
-      className: failed ? 'is-failed' : 'is-neutral',
+      label: `${scopeLabel} · ${NOT_RUN_ON_CHARGE}`,
+      className: 'is-neutral',
     };
   }
 
@@ -329,15 +354,21 @@ function verificationTone(verified) {
 // outcome: the scope or policy segment is skipped, so a failed check keeps its
 // failure wording (the red colour is only a secondary cue).
 const SCOPED_THREE_D_SECURE_LABELS = [
-  'Required', 'Optional', 'Policy not recorded', 'Saved card set-up',
+  'Required', 'Optional', 'Policy not recorded', 'Checked when saved',
   'Recurring charge', 'One-off charge on a saved card',
 ];
+const NOT_RUN_ON_CHARGE = 'Not run on this charge';
+const SAVED_CARD_CHARGE_REASON = 'This charge was taken from a saved card, so Activity cannot refund or void it. Use the Sandbox Control Panel link below.';
 
-function threeDSecureShortLabel(label) {
+// A saved-card check is named for when it happened, so it is never read as the
+// bank check on the charge. Its table cell keeps whether that check failed.
+function threeDSecureShortLabel(label, className = '') {
   const text = String(label || '').trim();
   if (text === '') return 'Not recorded';
-  if (text.startsWith('Saved payment')) return 'No bank check';
-  if (text.endsWith('Transaction not authenticated')) return 'Not authenticated';
+  if (text.endsWith(NOT_RUN_ON_CHARGE)) return NOT_RUN_ON_CHARGE;
+  if (text.startsWith('Checked when saved')) {
+    return className === 'is-failed' ? 'Check failed when saved' : 'Checked when saved';
+  }
   const parts = text.split(' · ');
   if (parts.length >= 3 && SCOPED_THREE_D_SECURE_LABELS.includes(parts[0])) {
     return parts[1];
@@ -401,6 +432,50 @@ function technicalReferenceFor(event) {
     event.disputeReason ? `Reason code ${event.disputeReason}` : null,
     `Type ${event.type || 'unknown'}`,
   ].filter(Boolean).join(' · ');
+}
+
+// Later actions change where a payment is, so its row shows the latest
+// successful action rather than the authorisation it started as. Refunds are
+// added up against the original amount, so a part refund reads as partly
+// refunded. Events arrive oldest first, so the last action in the list is the
+// latest one.
+function currentStateByPayment(events) {
+  const rootsById = new Map(events.map((event) => [event.id, event]));
+  const actionsByRoot = new Map();
+  for (const event of events) {
+    if (event.type !== 'transaction_action' || event.verified !== true) continue;
+    if (typeof event.relatedEventId !== 'string') continue;
+    const succeeded = eventStatus(event) && statusTone(eventStatus(event)) !== 'failed';
+    if (!succeeded) continue;
+    const list = actionsByRoot.get(event.relatedEventId) || [];
+    list.push(event);
+    actionsByRoot.set(event.relatedEventId, list);
+  }
+
+  const current = new Map();
+  for (const [rootId, actions] of actionsByRoot) {
+    const refunds = actions.filter((event) => event.action === 'refund');
+    if (refunds.length > 0) {
+      const refunded = refunds.reduce((sum, event) => sum + (Number(event.amount) || 0), 0);
+      const original = Number(rootsById.get(rootId)?.amount);
+      const partly = Number.isFinite(original) && refunded + 1e-9 < original;
+      current.set(rootId, partly ? 'partially_refunded' : 'refunded');
+    } else {
+      current.set(rootId, eventStatus(actions[actions.length - 1]));
+    }
+  }
+  return current;
+}
+
+function statusLabelForRow(event, statusRaw) {
+  if (
+    event.type === 'transaction_action' &&
+    event.action === 'refund' &&
+    REFUND_STATUSES.has(String(statusRaw || '').toLowerCase())
+  ) {
+    return 'Refunded';
+  }
+  return statusLabelFor(statusRaw) || 'Recorded';
 }
 
 function labelForAccount(accountId, accountMap) {
@@ -489,6 +564,7 @@ function buildDemoLogViewModel({
       .filter((account) => account.status === 'active')
       .map((account) => account.merchantAccountId)
   );
+  const currentStates = currentStateByPayment(allEvents);
   const rows = filtered.reverse().map((event) => {
     const accountId = accountIdFrom(event);
     const account = labelForAccount(accountId, accountMap);
@@ -508,23 +584,41 @@ function buildDemoLogViewModel({
       event.braintreeId &&
       activeAccountIds.has(accountId)
     );
+    // A charge taken from a saved card (one-off or a later cycle) is linked to
+    // its recurring payment. Activity cannot act on it, so it names the Control
+    // Panel as the place to refund or void it.
+    const savedCardCharge = event.type === 'transaction' && Boolean(event.relatedEventId);
+    const controlPanelUrl = sample
+      ? null
+      : event.type === 'subscription' || event.type === 'subscription_action'
+        ? buildSandboxSubscriptionUrl(event.gatewayMerchantId, event.subscriptionId)
+        : buildSandboxTransactionUrl(event.gatewayMerchantId, event.braintreeId);
     const threeDSecure = threeDSecureSummary(event);
-    const statusRaw = eventStatus(event) || event.outcome || null;
+    const currentRaw = event.type === 'transaction' ? currentStates.get(event.id) : null;
+    const statusRaw = currentRaw || eventStatus(event) || event.outcome || null;
+    const scenarioLabel = scenarioLabelFor(event, presetTitles);
+    const actionTitle = event.type === 'transaction_action'
+      ? ACTION_ROW_TITLES[event.action]
+      : undefined;
+    const paymentMethod = paymentMethodLabel(event.paymentMethodType);
 
     return {
       ...event,
       timestampLabel: displayTimestamp(event.timestamp),
       amountLabel: displayAmount(event),
-      scenarioLabel: scenarioLabelFor(event, presetTitles),
+      scenarioLabel,
+      // An action row is named for what it did; its context is the payment.
+      rowTitle: actionTitle || scenarioLabel,
+      rowContext: actionTitle ? scenarioLabel : paymentMethod,
       scenarioId: event.scenarioId || null,
       technicalReference: technicalReferenceFor(event),
       eventTypeLabel: eventTypeLabel(event),
       categoryLabel: CATEGORY_BY_TYPE.get(event.type) || 'Activity',
       accountLabel: account.label,
       accountId: account.raw,
-      statusLabel: statusLabelFor(statusRaw) || 'Recorded',
+      statusLabel: statusLabelForRow(event, statusRaw),
       statusRaw,
-      paymentMethodLabel: paymentMethodLabel(event.paymentMethodType),
+      paymentMethodLabel: paymentMethod,
       threeDSecureLabel: threeDSecure.label,
       threeDSecureRecorded: threeDSecure.label !== 'Not recorded',
       threeDSecureClass: threeDSecure.className,
@@ -537,7 +631,7 @@ function buildDemoLogViewModel({
       verificationIcon: TONE_ICONS[verificationTone(event.verified)],
       statusTone: statusTone(statusRaw),
       statusIcon: TONE_ICONS[statusTone(statusRaw)],
-      threeDSecureShortLabel: threeDSecureShortLabel(threeDSecure.label),
+      threeDSecureShortLabel: threeDSecureShortLabel(threeDSecure.label, threeDSecure.className),
       canOperate,
       operationHeading: canOperate
         ? 'Live transaction controls'
@@ -556,8 +650,10 @@ function buildDemoLogViewModel({
                 ? 'This route decision is a record only. Use Run a payment for any next step.'
                 : !isTransactionRecord
                   ? 'This saved method or subscription record is a record only. Use Run a payment for any next step.'
-                  : !isRootTransaction
-                    ? 'Only original transaction rows can be operated on.'
+                  : savedCardCharge
+                    ? SAVED_CARD_CHARGE_REASON
+                    : !isRootTransaction
+                      ? 'Only original transaction rows can be operated on.'
                     : !isCurrentGateway
                       ? 'Historical and legacy gateway events are read-only.'
                       : !activeAccountIds.has(accountId)
@@ -565,11 +661,10 @@ function buildDemoLogViewModel({
                         : 'The original route was not verified.',
       isFollowUp: Boolean(event.relatedEventId),
       inspectorJson: JSON.stringify(event, null, 2),
-      controlPanelUrl: sample
-        ? null
-        : event.type === 'subscription' || event.type === 'subscription_action'
-          ? buildSandboxSubscriptionUrl(event.gatewayMerchantId, event.subscriptionId)
-          : buildSandboxTransactionUrl(event.gatewayMerchantId, event.braintreeId),
+      controlPanelUrl,
+      // The one read-only charge whose refund or void happens in the Control
+      // Panel. Its link is shown to the business view too, not only the technical view.
+      controlPanelOnly: Boolean(savedCardCharge && !sample && controlPanelUrl),
     };
   });
 
@@ -621,6 +716,12 @@ function buildDemoLogViewModel({
   const hiddenNote = viewFilter === VIEW_PAYMENTS && hiddenCount > 0
     ? `${hiddenCount} route ${hiddenCount === 1 ? 'decision' : 'decisions'} hidden in this view`
     : '';
+  // Only route decisions exist and the presenter chose no filter: nothing was
+  // filtered out, so the empty state must not say it was.
+  const filtersApplied = currencyFilter !== ALL_FILTER ||
+    accountFilter !== ALL_FILTER ||
+    gatewayFilter !== defaultGateway;
+  const hiddenRoutesOnly = inView.length === 0 && hiddenCount > 0 && !filtersApplied;
 
   return {
     title: 'Activity',
@@ -642,6 +743,7 @@ function buildDemoLogViewModel({
     totalCount: inView.length,
     hiddenCount,
     hiddenNote,
+    hiddenRoutesOnly,
   };
 }
 
