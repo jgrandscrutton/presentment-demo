@@ -8,7 +8,7 @@
 
   const elements = {
     scenarioId: document.querySelector('#scenario-id'),
-    paymentType: document.querySelector('#payment-type'),
+    paymentTypeOptions: Array.from(document.querySelectorAll('input[name="paymentType"]')),
     currency: document.querySelector('#currency'),
     transactionMode: document.querySelector('#transaction-mode'),
     expectedOutcome: document.querySelector('#expected-outcome'),
@@ -24,6 +24,8 @@
     currencyPrefix: document.querySelector('#currency-prefix'),
     demoRate: document.querySelector('#demo-rate'),
     sandboxOutcomeNotice: document.querySelector('#sandbox-outcome-notice'),
+    presetSummary: document.querySelector('#preset-summary'),
+    presetChip: document.querySelector('#preset-chip'),
     advancedOptions: document.querySelector('.advanced-options'),
     runnerSteps: Array.from(document.querySelectorAll('[data-runner-step]')),
     presets: Array.from(document.querySelectorAll('.scenario-preset')),
@@ -76,6 +78,7 @@
     threeDSecurePolicyBadge: document.querySelector('#three-d-secure-policy-badge'),
     threeDSecurePolicyCopy: document.querySelector('#three-d-secure-policy-copy'),
     threeDSecureOptionalControl: document.querySelector('#three-d-secure-optional-control'),
+    threeDSecureOptionalNote: document.querySelector('#three-d-secure-optional-note'),
     threeDSecureEnabled: document.querySelector('#three-d-secure-enabled'),
     threeDSecureScenarios: document.querySelector('#three-d-secure-scenarios'),
     threeDSecureScenarioOptions: Array.from(
@@ -98,6 +101,7 @@
     refreshSubscriptionButton: document.querySelector('#refresh-subscription'),
     cancelSubscriptionButton: document.querySelector('#cancel-subscription'),
     inspectorState: document.querySelector('#inspector-state'),
+    inspectorStateGlyph: document.querySelector('#inspector-state-glyph'),
     intentSummary: document.querySelector('#intent-summary'),
     accountSummary: document.querySelector('#account-summary'),
     accountIdProof: document.querySelector('#account-id-proof'),
@@ -118,7 +122,9 @@
     expectedReturned: document.querySelector('#expected-returned'),
     expectedReturnedSummary: document.querySelector('#expected-returned-summary'),
     expectedReturnedRows: document.querySelector('#expected-returned-rows'),
+    proofPlaceholder: document.querySelector('#proof-placeholder'),
     threeDSecureProof: document.querySelector('#three-d-secure-proof'),
+    threeDSecureResultRows: document.querySelector('#three-d-secure-result-rows'),
     threeDSecurePolicyProof: document.querySelector('#three-d-secure-policy-proof'),
     threeDSecureScopeProof: document.querySelector('#three-d-secure-scope-proof'),
     threeDSecureStatusProof: document.querySelector('#three-d-secure-status-proof'),
@@ -360,7 +366,7 @@
       const limitText = selectedCurrencyOption()?.dataset.lowValueExemptionLimit || '';
       const currency = elements.currency.value;
       elements.exemptionLimitCopy.textContent = limitText === ''
-        ? `No limit is listed for ${currency} in this demo. The bank decides.`
+        ? `No limit is listed for ${currency} in this demo.`
         : `This payment is under the ${Number.parseFloat(limitText)} ${currency} limit for this request.`;
     }
   }
@@ -386,10 +392,16 @@
       elements.threeDSecurePolicyBadge.className =
         `three-d-secure-policy-badge ${required ? 'is-required' : 'is-optional'}`;
     }
+    // Business view: a required check says what it means; an optional one
+    // says nothing more than the badge. The optional reason stays in Technical.
     if (elements.threeDSecurePolicyCopy) {
       elements.threeDSecurePolicyCopy.textContent = required
-        ? 'This account needs a bank check. The payment only goes ahead if the bank confirms the customer, and a successful check moves liability for fraud chargebacks to the bank.'
-        : 'This demo account lets you skip the bank check. That is this demo\'s routing setting, not the rule itself: strong customer authentication rules can still apply to UK and EEA payments, and the bank may ask for the check.';
+        ? 'The payment only goes ahead if the bank confirms the customer.'
+        : '';
+      elements.threeDSecurePolicyCopy.hidden = !required;
+    }
+    if (elements.threeDSecureOptionalNote) {
+      elements.threeDSecureOptionalNote.hidden = required;
     }
     if (elements.threeDSecureOptionalControl) {
       elements.threeDSecureOptionalControl.hidden = required;
@@ -413,7 +425,7 @@
     return {
       scenarioId: elements.scenarioId.value,
       currency: elements.currency.value,
-      paymentType: elements.paymentType.value,
+      paymentType: currentPaymentType(),
       amount: elements.amount.value,
       transactionMode: elements.transactionMode.value,
       expectedOutcome: elements.expectedOutcome.value,
@@ -421,8 +433,34 @@
     };
   }
 
+  // One-time or recurring, chosen by the segmented radios in the payment form.
+  function currentPaymentType() {
+    const selected = elements.paymentTypeOptions.find((option) => option.checked);
+    return selected ? selected.value : 'one_time';
+  }
+
+  function setPaymentType(value) {
+    for (const option of elements.paymentTypeOptions) {
+      option.checked = option.value === value;
+    }
+  }
+
   function isRecurringIntent() {
-    return elements.paymentType.value === 'recurring';
+    return currentPaymentType() === 'recurring';
+  }
+
+  // The line under "Payment details" describes the selected preset in full, with
+  // its one exception chip. With no preset (a manual choice) it shows the default.
+  const DEFAULT_PRESET_SUMMARY = 'Routing picks the merchant account automatically.';
+
+  function setPresetSummary(subtitle = '', chip = '') {
+    if (elements.presetSummary) {
+      elements.presetSummary.textContent = subtitle || DEFAULT_PRESET_SUMMARY;
+    }
+    if (elements.presetChip) {
+      elements.presetChip.textContent = chip || '';
+      elements.presetChip.hidden = !chip;
+    }
   }
 
   function isSubscriptionModel() {
@@ -461,7 +499,7 @@
       actual.intent?.currency === expected.intent?.currency &&
       actual.intent?.paymentType === expected.intent?.paymentType &&
       actual.intent?.currency === elements.currency.value &&
-      actual.intent?.paymentType === elements.paymentType.value &&
+      actual.intent?.paymentType === currentPaymentType() &&
       policy !== null && normalizeThreeDSecurePolicy(actual.account?.threeDSecurePolicy) === policy &&
       authorization.request?.paymentMethod === method &&
       Array.isArray(actual.account?.paymentMethods) && actual.account.paymentMethods.includes(method);
@@ -518,13 +556,28 @@
     return JSON.stringify(value, null, 2);
   }
 
+  // The glyph is a sibling, so setting the label text never removes it.
+  const INSPECTOR_GLYPHS = Object.freeze({ blocked: '✕', verified: '✓' });
+
   function setInspectorState(label, state) {
     elements.inspectorState.textContent = label;
     elements.inspectorState.className = `inspector-state is-${state}`;
+    if (elements.inspectorStateGlyph) {
+      elements.inspectorStateGlyph.textContent = INSPECTOR_GLYPHS[state] || '';
+      elements.inspectorStateGlyph.className = `status-glyph is-${state}`;
+    }
   }
 
-  function setCheckoutStatus(message, state = 'neutral') {
+  // technicalDetail is plain text shown only in the Technical view, beside the message.
+  function setCheckoutStatus(message, state = 'neutral', technicalDetail = '') {
     elements.checkoutStatus.textContent = message;
+    if (typeof technicalDetail === 'string' && technicalDetail.trim() !== '') {
+      const detail = document.createElement('span');
+      detail.dataset.audience = 'technical';
+      detail.className = 'checkout-status-technical';
+      detail.textContent = ` ${technicalDetail.trim()}`;
+      elements.checkoutStatus.append(detail);
+    }
     elements.checkoutStatus.dataset.state = state;
   }
 
@@ -663,7 +716,9 @@
   }
 
   function setIntentControlsDisabled(disabled) {
-    elements.paymentType.disabled = disabled;
+    for (const option of elements.paymentTypeOptions) {
+      option.disabled = disabled;
+    }
     elements.currency.disabled = disabled;
     elements.transactionMode.disabled = disabled || isRecurringIntent();
     elements.expectedOutcome.disabled =
@@ -863,7 +918,7 @@
       elements.amount.max = sandboxAmount || '0';
       if (sandboxAmount) elements.amount.value = sandboxAmount;
       if (elements.demoRate) {
-        elements.demoRate.textContent = `${expectedOutcomeLabels[expectedOutcome]} · fixed Sandbox test amount, not a converted price`;
+        elements.demoRate.textContent = `${expectedOutcomeLabels[expectedOutcome]}; fixed Sandbox test amount, not a converted price`;
       }
       elements.sandboxOutcomeNotice.hidden = false;
     }
@@ -1074,7 +1129,8 @@
 
   function resetTransactionProof() {
     elements.verificationCard.hidden = true;
-    elements.verificationCard.classList.remove('is-failed');
+    elements.verificationCard.classList.remove('is-failed', 'status--passed', 'status--failed');
+    if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = false;
     elements.resultJson.textContent = 'No payment has been sent.';
     elements.resultDetails.open = false;
     elements.controlPanelLink.hidden = true;
@@ -1102,6 +1158,7 @@
 
   function resetThreeDSecureProof() {
     if (elements.threeDSecureProof) elements.threeDSecureProof.hidden = true;
+    if (elements.threeDSecureResultRows) elements.threeDSecureResultRows.hidden = true;
     if (elements.threeDSecurePolicyProof) {
       elements.threeDSecurePolicyProof.textContent = '—';
     }
@@ -1158,7 +1215,8 @@
     }
   }
 
-  function renderThreeDSecureProof(payloadOrVerification) {
+  // Policy and expected route show before a payment; the result rows wait for a real result.
+  function renderThreeDSecureProof(payloadOrVerification, { hasResult = true } = {}) {
     if (!elements.threeDSecureProof) return;
     const payload = payloadOrVerification || {};
     const verification = payload.threeDSecureVerification || payload;
@@ -1180,6 +1238,7 @@
     }
 
     elements.threeDSecureProof.hidden = false;
+    if (elements.threeDSecureResultRows) elements.threeDSecureResultRows.hidden = !hasResult;
     elements.threeDSecurePolicyProof.textContent = applicable
       ? policy === 'required' ? 'Required' : 'Optional'
       : 'Not applicable to PayPal';
@@ -1256,7 +1315,7 @@
     updateThreeDSecurePresentation();
     const mode = transactionModeLabels[intent.transactionMode] || intent.transactionMode;
     const method = paymentMethodLabels[intent.paymentMethod] || intent.paymentMethod;
-    elements.intentSummary.textContent = `${intent.currency} · ${paymentTypeLabels[intent.paymentType] || intent.paymentType} · ${method} · ${mode}`;
+    elements.intentSummary.textContent = `${intent.currency}, ${paymentTypeLabels[intent.paymentType] || intent.paymentType}, ${method}, ${mode}`;
     elements.accountSummary.textContent = 'Working out the account…';
     if (elements.accountIdProof) elements.accountIdProof.textContent = '—';
     elements.routeReason.textContent = 'Checking every merchant account to find the one for this payment.';
@@ -1280,7 +1339,7 @@
     if (!route.matched) {
       return `No merchant account takes ${currency} ${type} payments, so nothing is sent to Braintree.`;
     }
-    return `Routed to ${route.account.label} because ${currency} ${type} payments go to that account.`;
+    return `${currency} ${type} payments go to this account.`;
   }
 
   function renderTrace(trace) {
@@ -1333,7 +1392,7 @@
       paymentType || '—',
       method,
       transactionMode,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join(', ');
     elements.accountSummary.textContent = route.matched
       ? route.account.label
       : 'No merchant account';
@@ -1406,7 +1465,7 @@
         liabilityShiftPossible: null,
         liabilityShifted: null,
       },
-    });
+    }, { hasResult: false });
   }
 
   // Business-readable name for each returned value; the raw ID stays in the
@@ -1472,6 +1531,7 @@
         state: methodCheck.passed === true
           ? 'match'
           : returnedMethod ? 'mismatch' : 'pending',
+        audience: 'technical',
       });
     }
 
@@ -1519,6 +1579,7 @@
     const tableRows = rows.map((row) => {
       const tr = document.createElement('tr');
       tr.dataset.state = row.state;
+      if (row.audience === 'technical') tr.dataset.audience = 'technical';
 
       const check = document.createElement('th');
       check.setAttribute('scope', 'row');
@@ -1548,14 +1609,18 @@
 
       const result = document.createElement('td');
       const badge = document.createElement('span');
-      badge.className = `expected-result is-${row.state}`;
-      const resultText = {
-        match: '✓ Match',
-        mismatch: '! Mismatch',
-        pending: 'Pending',
-        neutral: 'Not required',
-      }[row.state];
-      badge.textContent = resultText;
+      const statusByState = {
+        match: { cls: 'status--passed', icon: '✓', text: 'Match' },
+        mismatch: { cls: 'status--failed', icon: '✕', text: 'Mismatch' },
+        pending: { cls: '', icon: '…', text: 'Pending' },
+        neutral: { cls: '', icon: '–', text: 'Not required' },
+      }[row.state] || { cls: '', icon: '…', text: 'Pending' };
+      badge.className = `status expected-result is-${row.state} ${statusByState.cls}`.trim();
+      const icon = document.createElement('span');
+      icon.className = 'status-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = statusByState.icon;
+      badge.append(icon, statusByState.text);
       result.append(badge);
 
       tr.append(check, expected, returned, result);
@@ -1573,12 +1638,13 @@
       summary.removeAttribute('role');
       summary.dataset.state = 'pending';
     } else {
-      summary.textContent = `All ${rows.length} checks match the plan.`;
+      summary.textContent = 'All checks match the plan.';
       summary.removeAttribute('role');
       summary.dataset.state = 'match';
     }
     elements.expectedReturned.hidden = false;
     elements.expectedReturned.dataset.state = mismatches.length > 0 ? 'mismatch' : 'match';
+    if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
   }
 
   function renderVerification(payload) {
@@ -1598,7 +1664,10 @@
     );
     elements.verificationCard.hidden = false;
     elements.verificationCard.classList.toggle('is-failed', !passed);
-    elements.verificationIcon.textContent = passed ? '✓' : '!';
+    elements.verificationCard.classList.toggle('status--passed', passed);
+    elements.verificationCard.classList.toggle('status--failed', !passed);
+    if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
+    elements.verificationIcon.textContent = passed ? '✓' : '✕';
     elements.verificationTitle.textContent = passed
       ? vaultSetupVerified
         ? 'Confirmed: the card was saved as planned'
@@ -1786,11 +1855,12 @@
         : '';
       setCheckoutStatus(
         [failureMessage, auditWarning, retryWarning].filter(Boolean).join(' '),
-        'warning'
+        'warning',
+        payload.error?.technicalDetail
       );
     } else {
       setInspectorState('Not completed', 'blocked');
-      setCheckoutStatus(failureMessage, 'blocked');
+      setCheckoutStatus(failureMessage, 'blocked', payload.error?.technicalDetail);
     }
   }
 
@@ -1844,7 +1914,10 @@
       elements.cardProofNetworkTransactionId,
       elements.cardProofStoredCode,
     ]) {
-      if (field) field.textContent = '—';
+      if (field) {
+        field.textContent = '—';
+        delete field.dataset.state;
+      }
     }
   }
 
@@ -1868,14 +1941,22 @@
     const setText = (element, value) => {
       if (element) element.textContent = value;
     };
+    // Match and No match get the proof-list glyph (CSS data-state); other values stay plain text.
+    const setCheck = (element, value) => {
+      setText(element, value);
+      if (!element) return;
+      if (value === 'Match') element.dataset.state = 'passed';
+      else if (value === 'No match') element.dataset.state = 'failed';
+      else delete element.dataset.state;
+    };
     elements.cardProof.hidden = false;
     setText(elements.cardProofFraud, readableFraudDecision(riskData));
     setText(elements.cardProofDevice, readableYesNo(riskData?.deviceDataCaptured));
     setText(elements.cardProofNetworkToken, cardOnly(readableYesNo(transaction.processedWithNetworkToken)));
     setText(elements.cardProofStored, readableStoredCredential(source, vaultCharge, payload?.request?.paymentMethod));
-    setText(elements.cardProofPostal, cardOnly(readableAddressCheck(transaction.avsPostalCodeResponseCode)));
-    setText(elements.cardProofStreet, cardOnly(readableAddressCheck(transaction.avsStreetAddressResponseCode)));
-    setText(elements.cardProofSecurityCode, cardOnly(readableAddressCheck(transaction.cvvResponseCode)));
+    setCheck(elements.cardProofPostal, cardOnly(readableAddressCheck(transaction.avsPostalCodeResponseCode)));
+    setCheck(elements.cardProofStreet, cardOnly(readableAddressCheck(transaction.avsStreetAddressResponseCode)));
+    setCheck(elements.cardProofSecurityCode, cardOnly(readableAddressCheck(transaction.cvvResponseCode)));
     setText(elements.cardProofTool, riskData?.fraudServiceProvider ?? '—');
     setText(
       elements.cardProofRiskScore,
@@ -2014,7 +2095,7 @@
       setRunnerProgress('pay');
       setThreeDSecureStatus('Bank check stopped the card being saved.', 'failed');
       setInspectorState('Bank check stopped', 'blocked');
-      setCheckoutStatus(message, 'blocked');
+      setCheckoutStatus(message, 'blocked', payload?.error?.technicalDetail);
       return;
     }
     const retryUnsafe =
@@ -2027,11 +2108,12 @@
       setInspectorState('Result unknown', 'blocked');
       setCheckoutStatus(
         `${message} Do not retry until you have checked the Braintree Sandbox Control Panel, then check the payment again.`,
-        'warning'
+        'warning',
+        payload?.error?.technicalDetail
       );
     } else {
       setInspectorState('Not completed', 'blocked');
-      setCheckoutStatus(message, 'blocked');
+      setCheckoutStatus(message, 'blocked', payload?.error?.technicalDetail);
     }
   }
 
@@ -2119,7 +2201,7 @@
 
       const payload = response.data;
       if (payload.route) renderDecision(payload);
-      renderThreeDSecureProof(payload);
+      renderThreeDSecureProof(payload, { hasResult: Boolean(payload.verification) });
       renderCardProof(payload);
       renderVerification(payload);
       renderRecurringProof(payload, elements.recurringModel?.value);
@@ -2415,7 +2497,7 @@
 
     if (!window.braintree?.client || !window.braintree?.hostedFields) {
       setCheckoutStatus('The secure card fields could not load. Refresh the page and try again.', 'blocked');
-      setInspectorState('Not available', 'blocked');
+      setInspectorState("Checkout didn't load", 'blocked');
       return;
     }
 
@@ -2626,7 +2708,7 @@
 
     if (!window.braintree?.client || !window.braintree?.paypalCheckout) {
       setCheckoutStatus('The PayPal component could not load. Refresh the page and try again.', 'blocked');
-      setInspectorState('Not available', 'blocked');
+      setInspectorState("Checkout didn't load", 'blocked');
       return;
     }
 
@@ -2772,6 +2854,7 @@
     elements.scenarioId.value = 'manual';
     disputeScenarioSelected = false;
     fraudScenarioCardNumber = null;
+    setPresetSummary();
     refreshPaymentMethodPresentation();
     for (const preset of elements.presets) {
       preset.classList.remove('is-selected');
@@ -2837,7 +2920,8 @@
 
       elements.scenarioId.value = preset.dataset.scenarioId;
       elements.currency.value = preset.dataset.currency;
-      elements.paymentType.value = preset.dataset.paymentType;
+      setPaymentType(preset.dataset.paymentType);
+      setPresetSummary(preset.dataset.subtitle, preset.dataset.chip);
       elements.transactionMode.value =
         preset.dataset.transactionMode || 'submit_for_settlement';
       elements.expectedOutcome.value = preset.dataset.expectedOutcome || 'approved';
@@ -2877,15 +2961,18 @@
     previewRoute();
   });
 
-  elements.paymentType.addEventListener('change', () => {
-    selectManualScenario();
-    selectCardForUnknownRoute();
-    if (isRecurringIntent()) {
-      updateCurrencyConfiguration({ resetAmount: true });
-    }
-    updateRecurringConfiguration({ announce: true });
-    previewRoute();
-  });
+  for (const option of elements.paymentTypeOptions) {
+    option.addEventListener('change', () => {
+      if (!option.checked) return;
+      selectManualScenario();
+      selectCardForUnknownRoute();
+      if (isRecurringIntent()) {
+        updateCurrencyConfiguration({ resetAmount: true });
+      }
+      updateRecurringConfiguration({ announce: true });
+      previewRoute();
+    });
+  }
 
   elements.recurringModel?.addEventListener('change', () => {
     selectManualScenario();
@@ -3030,12 +3117,19 @@
   }
 
   function finishPaymentProcessing() {
+    // Disabling the run button while it has focus drops focus to the body, so
+    // move it to the result instead of leaving a keyboard user nowhere.
+    const active = document.activeElement;
+    const focusLost = !active || active === document.body || active === elements.runButton;
     paymentRunning = false;
     form.removeAttribute('aria-busy');
     elements.runButton.removeAttribute('aria-busy');
     setIntentControlsDisabled(catalogUnavailable);
     refreshPaymentMethodPresentation();
     updateRunButtonLabel();
+    if (focusLost && typeof elements.checkoutStatus?.focus === 'function') {
+      elements.checkoutStatus.focus();
+    }
   }
 
   function createThreeDSecureClientError(message) {
@@ -3436,6 +3530,28 @@
     window.addEventListener('hashchange', syncPresenterNotesWithHash);
   }
   syncPresenterNotesWithHash();
+
+  // The routing proof stays beside the form only while the whole panel fits
+  // the viewport (the 96px allows the header and margins). A taller panel stays
+  // in the page flow, so nothing is cut off behind an inner scroll box.
+  // Guarded for browsers and test shims without matchMedia or ResizeObserver.
+  const inspectorPanel = document.querySelector('.inspector-panel');
+  function syncInspectorSticky() {
+    if (!inspectorPanel) return;
+    const wide = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 1024px)').matches;
+    const fits = inspectorPanel.offsetHeight <= window.innerHeight - 96;
+    inspectorPanel.classList.toggle('is-sticky', Boolean(wide && fits));
+  }
+  if (inspectorPanel) {
+    syncInspectorSticky();
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', syncInspectorSticky);
+    }
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(syncInspectorSticky).observe(inspectorPanel);
+    }
+  }
 
   updateCurrencyConfiguration();
   updateRecurringConfiguration();

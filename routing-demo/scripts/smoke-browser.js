@@ -1273,6 +1273,12 @@ async function runSmoke(
   const reportText = await evaluate(client, sessionId, 'document.querySelector("main").textContent');
   assert.doesNotMatch(reportText, /undefined|NaN|\[object/, 'the report shows no broken values');
   assert.match(reportText, /Settlement batches for/, 'the settlement panel is present');
+  const totalsText = await evaluate(
+    client,
+    sessionId,
+    'document.querySelector("#totals-title")?.closest("section")?.textContent || ""'
+  );
+  assert.match(totalsText, /\d+\.\d{2}/, 'the totals table shows a money figure');
   process.stdout.write('✓ Payments across accounts renders read-only totals, rows and a settlement panel\n');
   await captureScreenshot(client, sessionId, process.env.SMOKE_SCREENSHOT_DIR || '', 'reports-1440.png');
 
@@ -1295,6 +1301,35 @@ async function runSmoke(
     sessionId,
     'document.querySelector("#presenter-reset-status")?.textContent.includes("Activity history cleared")',
     'the reset confirmation'
+  );
+  const resetStatusContrast = await evaluate(
+    client,
+    sessionId,
+    `(() => {
+      const parseRgb = (value) => (value.match(/[0-9.]+/g) || []).slice(0, 3).map(Number);
+      const luminance = (value) => {
+        const channels = parseRgb(value).map((channel) => {
+          const normalized = channel / 255;
+          return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+        });
+        return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
+      };
+      const element = document.querySelector('#presenter-reset-status');
+      const foreground = getComputedStyle(element).color;
+      let backdrop = element;
+      let background = getComputedStyle(backdrop).backgroundColor;
+      while ((background === 'rgba(0, 0, 0, 0)' || background === 'transparent') && backdrop.parentElement) {
+        backdrop = backdrop.parentElement;
+        background = getComputedStyle(backdrop).backgroundColor;
+      }
+      const lighter = Math.max(luminance(foreground), luminance(background));
+      const darker = Math.min(luminance(foreground), luminance(background));
+      return { foreground, background, ratio: (lighter + 0.05) / (darker + 0.05) };
+    })()`
+  );
+  assert.ok(
+    resetStatusContrast.ratio >= 4.5,
+    `the reset confirmation text must meet WCAG AA contrast: ${JSON.stringify(resetStatusContrast)}`
   );
   process.stdout.write('✓ Reset demo asks for confirmation, then clears the local activity history\n');
   await captureScreenshot(client, sessionId, process.env.SMOKE_SCREENSHOT_DIR || '', 'reset-demo-1440.png');
@@ -1333,10 +1368,10 @@ async function runSmoke(
     await evaluate(
       client,
       sessionId,
-      'document.querySelector(\'.dispute-card[data-source="sample"] [data-dispute-action="accept"]\').disabled'
+      'document.querySelector(\'.dispute-card[data-source="sample"] [data-dispute-action]\') === null'
     ),
     true,
-    'a sample dispute cannot be accepted'
+    'a sample dispute offers no action control'
   );
   await evaluate(client, sessionId, 'document.querySelector("#check-disputes-button").click(); true');
   await waitFor(

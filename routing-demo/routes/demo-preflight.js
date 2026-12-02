@@ -43,9 +43,9 @@ function readableWebhookKind(value) {
 }
 
 function routingSetUpLabel(policyStatus) {
-  if (policyStatus === 'applied') return 'Routing rules applied';
-  if (typeof policyStatus !== 'string' || policyStatus === 'not_loaded') {
-    return 'Routing rules not loaded';
+  if (policyStatus === 'applied') return 'Your routing rules are in use';
+  if (typeof policyStatus !== 'string' || ['not_loaded', 'none'].includes(policyStatus)) {
+    return 'Automatic routing only';
   }
   return 'Routing rules need review';
 }
@@ -86,24 +86,43 @@ function accountView(account) {
       : '—',
     status,
     statusLabel: status === 'active' ? 'Active' : 'Not active',
-    statusClass: status === 'active' ? 'is-passed' : 'is-failed',
     isDefault: account?.isDefault === true,
     routeLabel: paymentTypes.length > 0
       ? paymentTypes.map((value) => PAYMENT_TYPE_LABELS[value]).join(' · ')
       : 'Not used for payments yet',
-    routeClass: paymentTypes.length > 0 ? 'is-passed' : 'is-neutral',
     methodLabel: paymentMethods.length > 0
       ? paymentMethods.map((value) => PAYMENT_METHOD_LABELS[value]).join(' · ')
       : 'None switched on',
-    methodClass: paymentMethods.length > 0 ? 'is-passed' : 'is-failed',
     threeDSecureLabel: threeDSecurePolicy
       ? THREE_D_SECURE_LABELS[threeDSecurePolicy]
       : 'Not configured',
-    threeDSecureClass: threeDSecurePolicy === 'required'
-      ? 'is-warning'
-      : threeDSecurePolicy === 'optional'
-        ? 'is-passed'
-        : 'is-failed',
+    statusTone: status === 'active' ? 'passed' : 'failed',
+  };
+}
+
+// Presentation only: each readiness check reads as a glyph plus a label. A
+// verdict line counts the checks that need attention.
+const TONE_ICONS = Object.freeze({ passed: '✓', warning: '!', failed: '✕' });
+const STATE_TONES = Object.freeze({ 'is-passed': 'passed', 'is-warning': 'warning' });
+
+function toneFor(stateClass) {
+  return STATE_TONES[stateClass] || 'failed';
+}
+
+function readinessSummary(checks) {
+  const readyCount = checks.filter((check) => check.tone === 'passed').length;
+  const attention = checks.length - readyCount;
+  const anyFailed = checks.some((check) => check.tone === 'failed');
+  const verdictTone = attention === 0 ? 'passed' : anyFailed ? 'failed' : 'warning';
+  return {
+    checks: checks.map((check) => ({ ...check, icon: TONE_ICONS[check.tone] })),
+    readyCount,
+    checkCount: checks.length,
+    verdictTone,
+    verdictIcon: TONE_ICONS[verdictTone],
+    verdictLabel: attention === 0
+      ? 'Ready to present'
+      : `${attention} of ${checks.length} checks need attention`,
   };
 }
 
@@ -198,8 +217,7 @@ function webhookConfiguration(environment = process.env) {
       state: 'unconfigured',
       stateClass: 'is-warning',
       label: 'Notification address not set up',
-      explanation:
-        'The notification address is not set up for this demo yet. Set it up before showing live notifications from Braintree.',
+      shortLabel: 'Not set up',
       technicalDetail:
         'WEBHOOK_PUBLIC_URL is not set. Start the dedicated receiver and approved HTTPS tunnel before a live webhook demo.',
     };
@@ -221,8 +239,7 @@ function webhookConfiguration(environment = process.env) {
       state: 'misconfigured',
       stateClass: 'is-failed',
       label: 'Notification address needs attention',
-      explanation:
-        'The notification address is not in the secure form this demo needs. Reachability was not checked.',
+      shortLabel: 'Needs attention',
       technicalDetail:
         'WEBHOOK_PUBLIC_URL must be an HTTPS URL ending at /api/webhooks/braintree.',
     };
@@ -232,8 +249,7 @@ function webhookConfiguration(environment = process.env) {
     state: 'unconfirmed',
     stateClass: 'is-warning',
     label: 'Address set up · not yet confirmed',
-    explanation:
-      'A secure notification address is set up, but this page does not contact it or claim that Braintree can currently reach it.',
+    shortLabel: 'Not confirmed',
     technicalDetail:
       'WEBHOOK_PUBLIC_URL is configured. This page does not call it.',
   };
@@ -312,27 +328,77 @@ function buildPreflightViewModel({
   const webhookEvidence = latestWebhookEvidence(store);
   const webhook = webhookConfiguration(environment);
   const planDiscoveryStatus = safeText(state.planDiscovery?.status, 'not_run');
+  const activeCount = accounts.filter((account) => account.status === 'active').length;
+  const routingClass = state.policyStatus === 'applied' ? 'is-passed' : 'is-warning';
+  const planClass = planDiscoveryStatus === 'ok' && missingPlanCurrencies === 0
+    ? 'is-passed'
+    : planDiscoveryStatus === 'failed'
+      ? 'is-failed'
+      : 'is-warning';
+  const readiness = readinessSummary([
+    {
+      label: 'Merchant accounts',
+      tone: toneFor(catalogAvailable ? 'is-passed' : 'is-failed'),
+      stateLabel: catalogAvailable ? 'Ready' : 'Unavailable',
+      detail: `${activeCount} of ${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'} active`,
+      anchor: '#discovery',
+    },
+    {
+      label: 'Routing set-up',
+      tone: toneFor(routingClass),
+      stateLabel: routingSetUpLabel(state.policyStatus),
+      detail: warnings.length > 0
+        ? `${warnings.length} account ${warnings.length === 1 ? 'warning' : 'warnings'} to review`
+        : 'No account warnings',
+      anchor: '#discovery',
+    },
+    {
+      label: 'Payment methods',
+      tone: toneFor(methods.length > 0 ? 'is-passed' : 'is-failed'),
+      stateLabel: methods.length > 0 ? 'Ready' : 'None found',
+      detail: methods.length > 0
+        ? methods.map((method) => PAYMENT_METHOD_LABELS[method]).join(', ')
+        : 'No active account accepts a payment method yet',
+      anchor: '#accounts',
+    },
+    {
+      label: 'Subscription plans',
+      tone: toneFor(planClass),
+      stateLabel: planDiscoveryStatus === 'ok'
+        ? missingPlanCurrencies === 0 ? 'Ready' : 'Gaps found'
+        : planDiscoveryStatus === 'failed' ? 'Could not load' : 'Not checked',
+      detail: coverage.length === 0
+        ? 'No recurring route needs a plan right now'
+        : `${coverage.length - missingPlanCurrencies} of ${coverage.length} recurring ${coverage.length === 1 ? 'currency has' : 'currencies have'} a plan`,
+      anchor: '#plans',
+    },
+    {
+      label: 'Notifications',
+      tone: toneFor(webhook.stateClass),
+      stateLabel: webhook.shortLabel,
+      detail: 'Live notifications are not confirmed yet',
+      anchor: '#webhook',
+    },
+  ]);
 
   return {
     title: 'Readiness check',
+    readiness,
     refreshResult,
     catalogAvailable,
     catalogStatus: safeText(state.status, 'not_run'),
-    catalogStatusLabel: catalogAvailable ? 'Ready' : 'Unavailable',
-    catalogStatusClass: catalogAvailable ? 'is-passed' : 'is-failed',
     gatewayMerchantId: safeText(state.gatewayMerchantId, 'Not configured'),
     discoveredAtLabel: state.discoveredAt
       ? displayTimestamp(state.discoveredAt)
       : 'Not yet checked',
+    // Empty when the snapshot is current: the page says nothing it does not need to.
     discoveryMessage: catalogAvailable
-      ? 'Using the latest merchant account details loaded for this demo.'
+      ? ''
       : safeText(
           state.error?.message,
           'Merchant account details have not been loaded yet.'
         ),
-    policyStatusLabel: routingSetUpLabel(state.policyStatus),
     policyStatusRaw: safeText(state.policyStatus, 'not_loaded'),
-    policyStatusClass: state.policyStatus === 'applied' ? 'is-passed' : 'is-warning',
     warnings,
     hasWarnings: warnings.length > 0,
     accountCount: accounts.length,
@@ -342,7 +408,6 @@ function buildPreflightViewModel({
     methodLabel: methods.length > 0
       ? methods.map((method) => PAYMENT_METHOD_LABELS[method]).join(' · ')
       : 'None found yet',
-    methodStateClass: methods.length > 0 ? 'is-passed' : 'is-failed',
     planDiscoveryStatus,
     planDiscoveryLabel: planDiscoveryStatus === 'ok'
       ? missingPlanCurrencies === 0
@@ -351,12 +416,6 @@ function buildPreflightViewModel({
       : planDiscoveryStatus === 'failed'
         ? 'Plans could not be loaded'
         : 'Plans not checked',
-    planDiscoveryClass:
-      planDiscoveryStatus === 'ok' && missingPlanCurrencies === 0
-        ? 'is-passed'
-        : planDiscoveryStatus === 'failed'
-          ? 'is-failed'
-          : 'is-warning',
     planDiscoveryMessage: planDiscoveryStatus === 'failed'
       ? 'Braintree subscription plans could not be loaded. Refresh the details to try again.'
       : coverage.length === 0

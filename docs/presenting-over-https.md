@@ -23,9 +23,9 @@ Use this when you need Apple Pay on a device. The tunnel gives the storefront a 
 5. Keep the console on the presenting computer:
    - Open a second browser tab on `http://localhost:3000/demo` (or `http://localhost:3000/demo/payments`) **on the presenting computer**.
    - Do not open the console through the tunnel address. A tunnel that sends forwarding headers (ngrok and cloudflared do) is refused with a 403 and the page "The merchant console runs on the presenting computer."
-   - On the tunnel address the storefront's presenter bar shows no console links, only the note "The merchant console runs on the presenting computer." Use the `localhost` tab instead.
+   - On the tunnel address the storefront's presenter bar has no console links. It shows **Storefront** and the note "The merchant console runs on the presenting computer." Use the `localhost` tab instead.
 
-The console's refusal is deliberate. Tunnelled requests that carry forwarding headers, or a Host name that is not `localhost`, are refused, so refunds, captures and dispute actions stay on the presenting computer. The check is not a guarantee against every relay: a relay that adds no forwarding headers and keeps a loopback Host (raw `ssh -R` port forwarding, or a proxy with its default Host) looks like this computer. Use a tunnel that sends those headers for the storefront, and never tunnel the console's port.
+The console's refusal is deliberate. Tunnelled requests that carry forwarding headers, or a Host name that is not `localhost`, are refused, so refunds, captures and dispute actions stay on the presenting computer. The check is not a guarantee against every relay: a relay that adds no forwarding headers and keeps a loopback Host (for example a proxy that rewrites the Host header to `localhost` and adds no forwarding headers, such as nginx with default settings) looks like this computer. Use a tunnel that sends those headers for the storefront, and never tunnel the console's port.
 
 ## Option B: show Apple Pay without a device
 

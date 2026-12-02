@@ -82,9 +82,10 @@ function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
-function codedError(code, message) {
+function codedError(code, message, technicalDetail) {
   const error = new Error(message);
   error.code = code;
+  if (technicalDetail) error.technicalDetail = technicalDetail;
   return error;
 }
 
@@ -165,16 +166,19 @@ function createFakeCatalog({
         );
       }
       const found = state.plans.find((plan) => plan.id === planId);
+      // Same shape as lib/catalog/service.js: plain message, raw ID in technicalDetail.
       if (!found) {
         throw codedError(
           'PLAN_NOT_FOUND',
-          `Subscription plan ${planId || '(missing)'} is unavailable.`
+          'That subscription plan is not available any more. Refresh the page and choose a plan again.',
+          `Subscription plan ${planId || '(missing)'} is not in the current catalog.`
         );
       }
       if (found.currency !== String(currency).trim().toUpperCase()) {
         throw codedError(
           'PLAN_ROUTE_MISMATCH',
-          `Subscription plan ${planId} does not match the routed currency.`
+          'That subscription plan is not available for this route.',
+          `Subscription plan ${planId} is not available for the ${String(currency).trim().toUpperCase()} recurring route.`
         );
       }
       return clone(found);
@@ -814,6 +818,8 @@ test('required recurring 3D Secure blocks unverified card nonces before vaulting
 
   assert.equal(response.status, 422);
   assert.equal(response.body.error.code, 'THREE_D_SECURE_REQUIRED');
+  assert.match(response.body.error.message, /bank check \(3D Secure\) before saving the card/);
+  assert.match(response.body.error.message, /Nothing was saved\./);
   assert.equal(response.body.retrySafe, true);
   assert.equal(response.body.route.account.threeDSecurePolicy, 'required');
   assert.equal(response.body.threeDSecureVerification.passed, false);
@@ -912,6 +918,8 @@ test('required 3D Secure Model B stops before vaulting because setup proof canno
     response.body.error.code,
     'THREE_D_SECURE_SUBSCRIPTION_REAUTH_REQUIRED'
   );
+  assert.match(response.body.error.message, /cannot safely carry a one-use authentication/);
+  assert.match(response.body.error.message, /no customer or subscription was requested/);
   assert.equal(response.body.retrySafe, true);
   assert.equal(response.body.threeDSecureVerification.passed, true);
   assert.equal(response.body.threeDSecureVerification.evidenceScope, 'vault_setup');
@@ -1085,6 +1093,8 @@ test('Model B validates plan availability and routed currency before vaulting', 
 
     assert.equal(response.status, 422);
     assert.equal(response.body.error.code, 'PLAN_NOT_FOUND');
+    assert.doesNotMatch(response.body.error.message, /missing-plan/, 'no plan ID in the Business message');
+    assert.match(response.body.error.technicalDetail, /missing-plan/, 'the plan ID travels as technical detail');
     assert.deepEqual(harness.calls.vault, []);
     assert.deepEqual(harness.calls.subscriptionCreate, []);
     assert.deepEqual(timeline, ['plan:missing-plan:USD']);
@@ -1114,6 +1124,8 @@ test('Model B validates plan availability and routed currency before vaulting', 
 
     assert.equal(response.status, 422);
     assert.equal(response.body.error.code, 'PLAN_ROUTE_MISMATCH');
+    assert.doesNotMatch(response.body.error.message, /eur-monthly/, 'no plan ID in the Business message');
+    assert.match(response.body.error.technicalDetail, /eur-monthly/);
     assert.deepEqual(harness.calls.vault, []);
     assert.deepEqual(harness.calls.subscriptionCreate, []);
     assert.deepEqual(timeline, ['plan:eur-monthly:USD']);

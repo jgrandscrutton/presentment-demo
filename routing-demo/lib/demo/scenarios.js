@@ -31,14 +31,6 @@ function discoveredCurrencies(catalog) {
     .sort();
 }
 
-function describeRoute(decision) {
-  if (!decision.matched) {
-    return 'No active route · stops before Braintree';
-  }
-
-  return `Routes to ${decision.account.label}`;
-}
-
 // The home currency leads the presentation: the gateway default account's
 // currency when it can take a one-time payment, otherwise the first
 // discovered currency that can.
@@ -104,7 +96,6 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
 
   // 1. Home one-time purchase.
   if (home) {
-    const decision = oneTimeRoute(home);
     scenarios.push(withPaymentDefaults({
       id: scenarioId(home, 'one-time'),
       role: 'purchase',
@@ -112,7 +103,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(home),
       title: `${home} one-time purchase`,
-      subtitle: describeRoute(decision),
+      subtitle: `A one-time card payment in ${home}.`,
     }));
   }
 
@@ -123,15 +114,14 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     currency !== home && isRequiredRoute(oneTimeRoute(currency))
   ) || (home && isRequiredRoute(oneTimeRoute(home)) ? home : null);
   if (scaCurrency) {
-    const decision = oneTimeRoute(scaCurrency);
     scenarios.push(withPaymentDefaults({
       id: scenarioId(scaCurrency, 'sca'),
       role: 'sca',
       currency: scaCurrency,
       paymentType: 'one_time',
       amount: getDemoAmount(scaCurrency),
-      title: `${scaCurrency} one-time purchase with a bank check`,
-      subtitle: `Strong Customer Authentication · ${describeRoute(decision)}`,
+      title: `${scaCurrency} purchase with 3D Secure`,
+      subtitle: `A one-time card payment in ${scaCurrency} that needs a bank check (Strong Customer Authentication).`,
     }));
   }
 
@@ -143,7 +133,6 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     !isRequiredRoute(oneTimeRoute(currency))
   ) || alternateCandidates[0] || null;
   if (alternateCurrency) {
-    const decision = oneTimeRoute(alternateCurrency);
     scenarios.push(withPaymentDefaults({
       id: scenarioId(alternateCurrency, 'one-time'),
       role: 'alternate-purchase',
@@ -151,7 +140,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(alternateCurrency),
       title: `${alternateCurrency} one-time purchase`,
-      subtitle: describeRoute(decision),
+      subtitle: `A one-time card payment in ${alternateCurrency}.`,
     }));
   }
 
@@ -163,7 +152,6 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       decision.account.paymentMethods.includes(PAYMENT_METHOD_PAYPAL);
   }) || null;
   if (paypalCurrency) {
-    const decision = oneTimeRoute(paypalCurrency);
     scenarios.push(withPaymentDefaults({
       id: scenarioId(paypalCurrency, PAYMENT_METHOD_PAYPAL),
       role: 'wallet',
@@ -171,8 +159,8 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       paymentMethod: PAYMENT_METHOD_PAYPAL,
       amount: getDemoAmount(paypalCurrency),
-      title: `PayPal one-time purchase · ${paypalCurrency}`,
-      subtitle: `The customer approves in PayPal · ${describeRoute(decision)}`,
+      title: `${paypalCurrency} PayPal purchase`,
+      subtitle: 'The customer approves the payment in PayPal.',
     }));
   }
 
@@ -190,10 +178,10 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: home,
       paymentType: 'recurring',
       amount: getDemoAmount(home),
-      title: `${home} recurring billing · you run the schedule`,
+      title: `${home} recurring billing`,
       subtitle: usesDifferentAccount
-        ? `Save the card, then bill each cycle · separate route to ${recurring.account.label}`
-        : `Save the card, then bill each cycle · routes to ${recurring.account.label}`,
+        ? 'You run the schedule: save the card, then bill each cycle, on a separate account.'
+        : 'You run the schedule: save the card, then bill each cycle.',
       recurringModel: 'merchant_managed',
       usesDifferentAccount,
     }));
@@ -208,7 +196,6 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       !isRequiredRoute(decision);
   }) || null;
   if (subscriptionCurrency) {
-    const decision = recurringRoute(subscriptionCurrency);
     const plan = planList.find((candidate) => candidate.currency === subscriptionCurrency);
     scenarios.push(withPaymentDefaults({
       id: scenarioId(subscriptionCurrency, 'subscription'),
@@ -216,8 +203,8 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: subscriptionCurrency,
       paymentType: 'recurring',
       amount: getDemoAmount(subscriptionCurrency),
-      title: `${subscriptionCurrency} Braintree Subscription · Braintree runs the schedule`,
-      subtitle: `Plan ${plan.name} · ${describeRoute(decision)}`,
+      title: `${subscriptionCurrency} Braintree Subscription`,
+      subtitle: `Braintree runs the schedule · Plan ${plan.name}`,
       recurringModel: 'braintree_subscription',
       planId: plan.id,
       usesDifferentAccount: false,
@@ -226,7 +213,6 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
 
   // 7. Authorise now, capture later, on the home purchase route.
   if (home && oneTimeRoute(home).matched) {
-    const decision = oneTimeRoute(home);
     scenarios.push(withPaymentDefaults({
       id: scenarioId(home, 'authorize-capture'),
       role: 'authorize-capture',
@@ -234,7 +220,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(home),
       title: `${home} authorise now, capture later`,
-      subtitle: `Holds the funds until you capture them · ${describeRoute(decision)}`,
+      subtitle: 'Holds the funds until you capture them.',
       transactionMode: 'authorize_only',
     }));
   }
@@ -248,7 +234,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: sandboxCurrency,
       paymentType: 'one_time',
       amount: getSandboxOutcomeAmount(sandboxCurrency, 'processor_declined'),
-      title: `${sandboxCurrency} bank decline · test amount`,
+      title: `${sandboxCurrency} bank decline`,
       subtitle: 'Simulated card decline · fixed Sandbox trigger amount',
       expectedOutcome: 'processor_declined',
     }));
@@ -258,7 +244,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: sandboxCurrency,
       paymentType: 'one_time',
       amount: getSandboxOutcomeAmount(sandboxCurrency, 'gateway_rejected'),
-      title: `${sandboxCurrency} Braintree rejection · test amount`,
+      title: `${sandboxCurrency} Braintree rejection`,
       subtitle: 'Simulated gateway rejection · fixed Sandbox trigger amount',
       expectedOutcome: 'gateway_rejected',
     }));
@@ -297,7 +283,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: fraudCurrency,
       paymentType: 'one_time',
       amount: getDemoAmount(fraudCurrency),
-      title: `${fraudCurrency} fraud screening · review`,
+      title: `${fraudCurrency} fraud review`,
       subtitle: 'Needs Fraud Protection Advanced enabled in the Sandbox · the payment is approved for review',
       fraudScenario: 'review',
       fraudCardNumber: FRAUD_REVIEW_TEST_CARD,
@@ -308,7 +294,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: fraudCurrency,
       paymentType: 'one_time',
       amount: getDemoAmount(fraudCurrency),
-      title: `${fraudCurrency} fraud rejection · test card`,
+      title: `${fraudCurrency} fraud rejection`,
       subtitle: 'Needs Fraud Protection Advanced enabled in the Sandbox · Braintree rejects it for fraud',
       expectedOutcome: 'gateway_rejected',
       fraudScenario: 'rejected',
@@ -329,8 +315,8 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       currency: unsupportedCurrency,
       paymentType: 'one_time',
       amount: getDemoAmount(unsupportedCurrency),
-      title: `${unsupportedCurrency} not supported · safe stop`,
-      subtitle: 'No merchant account handles this currency, so nothing is sent to Braintree',
+      title: `${unsupportedCurrency} not supported`,
+      subtitle: 'No merchant account takes this currency, so nothing is sent to Braintree.',
       unsupported: true,
     }));
   }

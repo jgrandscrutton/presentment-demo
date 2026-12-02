@@ -193,7 +193,7 @@ test('route decisions are hidden by default and shown only by the all-events vie
   assert.equal(unknown.viewOptions.find((option) => option.selected).value, VIEW_PAYMENTS);
   assert.equal(
     all.viewOptions.find((option) => option.value === VIEW_ALL).label,
-    'All events including route decisions'
+    'Include route decisions'
   );
 });
 
@@ -287,7 +287,7 @@ test('dispute_opened and dispute_search rows read as plain disputes with their r
   assert.equal(search.scenarioLabel, 'Reason · Product not received');
   assert.equal(search.canOperate, false);
   assert.equal(search.operationHeading, 'Recorded event');
-  assert.equal(byId.get('dispute-action-1').eventTypeLabel, 'Dispute · Accept');
+  assert.equal(byId.get('dispute-action-1').eventTypeLabel, 'Dispute accepted');
   assert.equal(byId.get('dispute-action-1').categoryLabel, 'Disputes');
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
@@ -333,7 +333,6 @@ test('a sample disputes or webhook record never shows canOperate even when its i
 
   for (const row of model.rows) {
     assert.equal(row.canOperate, false, row.id);
-    assert.equal(row.isPaymentRow, false, row.id);
   }
 });
 
@@ -394,8 +393,8 @@ test('the show select is labelled and kept in the filter form with the other fil
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
 
   assert.match(html, /<span>Show<\/span>\s*<select name="view">/);
-  assert.match(html, /<option value="payments" selected>Payments, lifecycle, disputes and webhooks<\/option>/);
-  assert.match(html, /<option value="all" >All events including route decisions<\/option>/);
+  assert.match(html, /<option value="payments" selected>Payments, disputes and webhooks<\/option>/);
+  assert.match(html, /<option value="all" >Include route decisions<\/option>/);
   assert.match(html, /<select name="gateway">/);
 });
 
@@ -412,7 +411,7 @@ test('the empty state links to Run a payment and keeps the no-match heading', as
   assert.match(html, /1 route decision hidden in this view/);
 });
 
-test('the newest visible payment is marked for the default opener and rows stay newest first', async () => {
+test('rows stay newest first and no row is open until a presenter or deep link opens it', async () => {
   const store = storeWith([
     transaction({ id: 'older', timestamp: '2026-10-19T09:00:00.000Z' }),
     routeDecision({ id: 'newer-route', timestamp: '2026-10-21T09:00:00.000Z' }),
@@ -420,11 +419,26 @@ test('the newest visible payment is marked for the default opener and rows stay 
   ]);
   const model = buildDemoLogViewModel({ service: catalogService(), store });
   assert.deepEqual(model.rows.map((row) => row.id), ['newest', 'older']);
-  assert.equal(model.rows[0].isPaymentRow, true);
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
-  assert.match(html, /id="event-newest"[^>]*data-payment-row="true"/);
-  assert.match(html, /id="event-older"[^>]*data-payment-row="false"|id="event-older"[^>]*data-payment-row="true"/);
+  assert.match(html, /id="event-newest"[^>]*data-operable=/);
+  assert.match(html, /id="event-older"[^>]*data-operable=/);
+  assert.doesNotMatch(html, /<details class="transaction-log-entry"[^>]*\sopen[\s>]/);
+  assert.doesNotMatch(html, /data-payment-row/);
+});
+
+test('a payment with no recorded 3D Secure shows a dash with the words for screen readers only', async () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([transaction({ id: 'no-3ds', threeDSecurePolicy: null })]),
+  });
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+
+  assert.match(
+    html,
+    /<span class="log-three-d-secure is-neutral"><span aria-hidden="true">–<\/span><span class="visually-hidden">Not recorded<\/span><\/span>/
+  );
+  assert.doesNotMatch(html, /<dt>3D Secure<\/dt><dd>Not recorded<\/dd>/);
 });
 
 test('log CSS and the log view never use text under 12px', () => {
@@ -452,4 +466,106 @@ test('the lifecycle logger text no longer uses internal stage numbering', () => 
     assert.doesNotMatch(message, /Stage \d/);
   }
   assert.match(source, /stage: 2/);
+});
+
+test('a live payment row offers its controls under a matching heading, and a read-only row does not', async () => {
+  const live = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([transaction({ id: 'live-payment' })]),
+  });
+  const liveRow = rowsById(live).get('live-payment');
+  assert.equal(liveRow.canOperate, true);
+  assert.equal(liveRow.operationHeading, 'Live transaction controls');
+  const liveHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), live);
+  assert.match(liveHtml, /<strong>Capture payment<\/strong>/);
+  assert.doesNotMatch(liveHtml, /Capture authorization/);
+
+  const followUp = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([
+      transaction({ id: 'original-payment' }),
+      transaction({
+        id: 'follow-up-action',
+        type: 'transaction_action',
+        action: 'capture',
+        relatedEventId: 'original-payment',
+      }),
+    ]),
+  });
+  const followUpRow = rowsById(followUp).get('follow-up-action');
+  assert.equal(followUpRow.canOperate, false);
+  assert.equal(followUpRow.operationHeading, 'Transaction details');
+  const followUpHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), followUp);
+  // The original payment is still listed and keeps its own live heading; the
+  // follow-up row must not add a second one.
+  assert.equal(followUpHtml.match(/Live transaction controls/g).length, 1);
+  assert.match(followUpHtml, /Only original transaction rows can be operated on\./);
+});
+
+test('a read-only row on an inactive account uses plain copy, not catalog jargon', () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService({ accounts: [account({ status: 'inactive' })] }),
+    store: storeWith([transaction({ id: 'retired-account-payment' })]),
+  });
+  const row = rowsById(model).get('retired-account-payment');
+  assert.equal(row.canOperate, false);
+  assert.equal(row.operationReason, 'This account is no longer in use, so this payment is read-only.');
+  assert.doesNotMatch(row.operationReason, /catalog/);
+});
+
+test('dispute steps read in the same words as the Disputes page', () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([
+      transaction({ id: 'payment-for-dispute' }),
+      ...['accept', 'evidence', 'finalize'].map((action) => ({
+        id: `dispute-${action}`,
+        timestamp: '2026-10-20T10:30:00.000Z',
+        gatewayMerchantId: 'gateway-current',
+        type: 'dispute_action',
+        action,
+        verified: true,
+        amount: '10.00',
+        currency: 'GBP',
+        outcome: 'succeeded',
+        braintreeId: 'txn-1',
+        relatedEventId: 'payment-for-dispute',
+      })),
+    ]),
+  });
+  const byId = rowsById(model);
+  assert.equal(byId.get('dispute-accept').eventTypeLabel, 'Dispute accepted');
+  assert.equal(byId.get('dispute-evidence').eventTypeLabel, 'Evidence added');
+  assert.equal(byId.get('dispute-finalize').eventTypeLabel, 'Evidence finalised');
+});
+
+test('the Activity list is not a live region, but the reset status still announces', async () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([transaction({ id: 'listed-payment' })]),
+  });
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+  assert.match(html, /<div class="log-list">/);
+  assert.doesNotMatch(html, /class="log-list" aria-live/);
+  assert.match(html, /id="local-reset-status" class="log-reset-status" role="status" aria-live="polite"/);
+});
+
+test('an empty store says No activity yet, and a filter that hides everything says so', async () => {
+  const empty = buildDemoLogViewModel({ service: catalogService(), store: storeWith([]) });
+  const emptyHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), empty);
+  assert.match(emptyHtml, /<strong>No activity yet<\/strong>/);
+  assert.match(emptyHtml, /Run a payment to see it here\./);
+  assert.doesNotMatch(emptyHtml, /No events match these filters/);
+
+  // Only a route decision is recorded, and the default view hides it.
+  const filteredOut = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([routeDecision()]),
+  });
+  assert.equal(filteredOut.hasRows, false);
+  assert.equal(filteredOut.nothingRecorded, false);
+  const filteredHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), filteredOut);
+  assert.match(filteredHtml, /<strong>No events match these filters<\/strong>/);
+  assert.match(filteredHtml, /Try other filters to see more\./);
+  assert.doesNotMatch(filteredHtml, /No activity yet/);
 });

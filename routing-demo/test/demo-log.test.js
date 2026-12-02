@@ -380,7 +380,7 @@ test('recurring evidence fails neutral when scope is legacy or transaction authe
   );
   assert.equal(
     byId.get('unauthenticated-subscription-transaction').threeDSecureLabel,
-    'Subscription transaction · Transaction not authenticated'
+    'Recurring charge · Transaction not authenticated'
   );
   assert.equal(
     byId.get('unauthenticated-subscription-transaction').threeDSecureClass,
@@ -668,4 +668,63 @@ test('log router resolves the current catalog service for every request', () => 
   assert.equal(rendered[0].view, 'demo-log');
   assert.equal(rendered[0].model.currentGateway, 'gateway-one');
   assert.equal(rendered[1].model.currentGateway, 'gateway-two');
+});
+
+test('the table cell keeps the 3D Secure outcome when the full label leads with a scope', async () => {
+  const failedSetup = {
+    ...events().find((event) => event.id === 'transaction-current'),
+    id: 'failed-saved-card-setup',
+    recurringModel: 'merchant_managed',
+    transactionSource: 'recurring_first',
+    threeDSecureEvidenceScope: 'vault_setup',
+    threeDSecureStatus: 'authenticate_rejected',
+    threeDSecureVerification: {
+      policy: 'required',
+      performed: true,
+      status: 'authenticate_rejected',
+      liabilityShifted: false,
+      passed: false,
+    },
+  };
+  const unauthenticatedSubscription = {
+    ...events().find((event) => event.id === 'transaction-current'),
+    id: 'unauthenticated-subscription-transaction',
+    type: 'subscription',
+    recurringModel: 'braintree_subscription',
+    transactionSource: null,
+    threeDSecureEvidenceScope: 'subscription_transaction',
+    transactionThreeDSecureAuthenticated: false,
+    threeDSecureVerification: { policy: 'required', performed: true, status: 'authenticate_successful', passed: true },
+  };
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([failedSetup, unauthenticatedSubscription]),
+  });
+  const byId = new Map(model.rows.map((row) => [row.id, row]));
+
+  assert.equal(byId.get('failed-saved-card-setup').threeDSecureShortLabel, 'Authentication rejected');
+  assert.equal(byId.get('unauthenticated-subscription-transaction').threeDSecureShortLabel, 'Not authenticated');
+
+  const html = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), model);
+  assert.match(html, /<span class="log-three-d-secure is-failed">Authentication rejected<\/span>/);
+  assert.match(html, /<span class="log-three-d-secure is-neutral">Not authenticated<\/span>/);
+  assert.doesNotMatch(html, /<span class="log-three-d-secure is-failed">Saved card set-up<\/span>/);
+});
+
+test('the empty state says nothing is recorded only when the store is empty', async () => {
+  const empty = buildDemoLogViewModel({ service: catalogService(), store: storeWith([]) });
+  assert.equal(empty.nothingRecorded, true);
+  const emptyHtml = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), empty);
+  assert.match(emptyHtml, /No activity yet/);
+  assert.match(emptyHtml, /Run a payment to see it here\./);
+  assert.doesNotMatch(emptyHtml, /No events match these filters/);
+
+  const filteredOut = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith(events().filter((event) => event.id === 'route-current')),
+  });
+  assert.equal(filteredOut.nothingRecorded, false);
+  const filteredHtml = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), filteredOut);
+  assert.doesNotMatch(filteredHtml, /Nothing has been recorded yet/);
+  assert.match(filteredHtml, /Try other filters to see more\./);
 });

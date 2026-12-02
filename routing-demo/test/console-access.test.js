@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const express = require('express');
+const os = require('node:os');
 
 const { createRoutingDemoApp, describeConsoleAccess, isLocalRequest } = require('..');
 const { createDemoRoutesRouter } = require('../routes/demo-routes');
@@ -109,11 +110,62 @@ test('console pages and APIs refuse tunnelled or rebinding requests but the stor
   });
 });
 
-test('ROUTING_DEMO_ALLOW_REMOTE=true opts out of the local-only guard', async () => {
-  await withHost({ ROUTING_DEMO_ALLOW_REMOTE: 'true' }, async (request) => {
-    const response = await request('/demo', { headers: { host: 'demo.example', 'x-forwarded-for': '203.0.113.9' } });
-    assert.equal(response.status, 200);
+test('ROUTING_DEMO_ALLOW_REMOTE=true lets network devices in by IP address or computer name only', async () => {
+  const machine = os.hostname().trim().toLowerCase().replace(/\.$/, '');
+  await withHost({ ROUTING_DEMO_ALLOW_REMOTE: 'true', HOST: 'demo.internal' }, async (request) => {
+    const lan = await request('/demo', { headers: { host: '192.168.1.20:3000', 'x-forwarded-for': '203.0.113.9' } });
+    assert.equal(lan.status, 200, 'an IP-literal Host is accepted');
+
+    const byName = await request('/demo', { headers: { host: 'LOCALHOST:3000' } });
+    assert.equal(byName.status, 200, 'localhost, case-insensitively');
+
+    const configured = await request('/demo', { headers: { host: 'Demo.Internal:3000' } });
+    assert.equal(configured.status, 200, 'the configured HOST name');
+
+    const computer = await request('/demo', { headers: { host: `${machine}:3000` } });
+    assert.equal(computer.status, 200, 'this computer\'s name');
+    const local = await request('/demo', { headers: { host: `${machine}.local:3000` } });
+    assert.equal(local.status, 200, 'this computer\'s .local name');
+
+    const foreign = await request('/demo', { headers: { host: 'demo.example:3000' } });
+    assert.equal(foreign.status, 403, 'a foreign DNS name is refused, which blocks DNS rebinding');
+
+    const foreignApi = await request('/api/demo/transactions', { headers: { host: 'evil.test:3000' } });
+    assert.equal(foreignApi.status, 403);
+    assert.equal(JSON.parse(foreignApi.text).error.code, 'CONSOLE_LOCAL_ONLY');
+
+    const storefront = await request('/shop', { headers: { host: 'demo.example:3000' } });
+    assert.equal(storefront.status, 200, 'the storefront is not guarded');
   });
+});
+
+test('the presenter bar flag and the console guard agree on which Hosts are reachable', async () => {
+  const consoleAvailable = async (environment, host) => {
+    let value;
+    await withHost(environment, async (request) => {
+      value = JSON.parse((await request('/locals', { headers: { host } })).text).consoleAvailable;
+    });
+    return value;
+  };
+  const remote = { ROUTING_DEMO_ALLOW_REMOTE: 'true' };
+  assert.equal(await consoleAvailable(remote, '192.168.1.20:3000'), true);
+  assert.equal(await consoleAvailable(remote, 'demo.example:3000'), false);
+  assert.equal(await consoleAvailable({}, '192.168.1.20:3000'), false, 'without the flag, only this computer');
+});
+
+test('a LAN HOST refusal names the fix instead of pointing at localhost', async () => {
+  const environment = { HOST: '192.168.1.20' };
+  await withHost(environment, async (request) => {
+    const page = await request('/demo/log', { headers: { host: '192.168.1.20:3000', accept: 'text/html' } });
+    assert.equal(page.status, 403);
+    const text = page.text.replaceAll('&#x3D;', '=');
+    assert.match(text, /HOST=0\.0\.0\.0/);
+    assert.match(text, /http:\/\/localhost on the presenting computer/);
+
+    const api = await request('/api/demo/transactions', { headers: { host: '192.168.1.20:3000' } });
+    assert.equal(api.status, 403);
+    assert.match(JSON.parse(api.text).error.message, /HOST=0\.0\.0\.0/);
+  }, {});
 });
 
 test('every request, storefront included, learns whether the console is reachable', async () => {
@@ -295,7 +347,7 @@ test('ROUTING_DEMO_ALLOW_REMOTE=true is announced prominently and changes what t
   const wildcard = describeConsoleAccess({ host: '0.0.0.0', port: 3000, environment, addresses: ['192.168.1.20'] });
   assert.match(wildcard.lines[2], /and the same address on your network/);
   assert.equal(wildcard.warnings.length, 1);
-  assert.match(wildcard.warnings[0], /^ROUTING_DEMO_ALLOW_REMOTE=true: .*accepts requests from any device/);
+  assert.match(wildcard.warnings[0], /^ROUTING_DEMO_ALLOW_REMOTE=true: .*open it by IP address or by this computer/);
 
   const loopback = describeConsoleAccess({ host: '127.0.0.1', port: 3000, environment, addresses: [] });
   assert.equal(loopback.warnings.length, 1);

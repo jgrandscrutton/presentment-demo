@@ -33,8 +33,8 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
 | `http://localhost:3000/demo` | **Start here**: the story in pitch order, with links to each part |
 | `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
 | `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every step |
-| `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", sample notifications |
-| `http://localhost:3000/demo/reports` | **Reports**: payments across every merchant account |
+| `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send sample notification" |
+| `http://localhost:3000/demo/reports` | **Reports**: payments across every account (read-only) |
 | `http://localhost:3000/demo/preflight` | **Readiness check** (includes **Reset demo**) |
 | `http://localhost:3000/demo/routes` | **Routing rules** (presenter passcode) |
 | `http://localhost:3000/health` | Local liveness check (does not call Braintree) |

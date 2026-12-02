@@ -54,3 +54,10 @@ html:not([data-audience="technical"]) [data-audience="technical"] {
     padding: 0 var(--space-1);
   }
 }
+
+/* Small phones: the 44px-wide options keep their label room, with less side padding. */
+@media (max-width: 479px) {
+  .audience-option {
+    padding: 0 var(--space-0-5);
+  }
+}

@@ -62,6 +62,10 @@ class FakeElement {
     this.children.push(...children);
   }
 
+  focus() {
+    this.focusCount = (this.focusCount || 0) + 1;
+  }
+
   replaceChildren(...children) {
     this.children = children;
   }
@@ -93,7 +97,10 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
   const ids = [
     'demo-payment-form',
     'scenario-id',
-    'payment-type',
+    'payment-type-one-time',
+    'payment-type-recurring',
+    'preset-summary',
+    'preset-chip',
     'currency',
     'transaction-mode',
     'expected-outcome',
@@ -144,6 +151,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'refresh-subscription',
     'cancel-subscription',
     'inspector-state',
+    'inspector-state-glyph',
     'intent-summary',
     'account-summary',
     'route-reason',
@@ -207,7 +215,9 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
   elements['presenter-notes'].hidden = true;
   elements['scenario-id'].value = 'gbp-one-time';
-  elements['payment-type'].value = 'one_time';
+  elements['payment-type-one-time'].value = 'one_time';
+  elements['payment-type-one-time'].checked = true;
+  elements['payment-type-recurring'].value = 'recurring';
   elements.currency.value = 'GBP';
   elements['transaction-mode'].value = 'submit_for_settlement';
   elements['expected-outcome'].value = 'approved';
@@ -443,6 +453,16 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       if (options.catalogUnavailableAt === 'token') {
         return catalogUnavailableResponse();
       }
+      if (
+        options.paypalOneTimeTokenFails &&
+        body?.paymentType === 'one_time' &&
+        body?.paymentMethod === 'paypal'
+      ) {
+        return response(422, {
+          success: false,
+          error: { code: 'CLIENT_TOKEN_REJECTED', message: 'Braintree did not issue a client token.' },
+        });
+      }
       return response(200, {
         success: true,
         clientToken: 'test-client-authorization',
@@ -471,6 +491,9 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
     if (url === '/api/demo/recurring/start') {
       calls.recurringStart += 1;
+      if (options.recurringStartFailure) {
+        return response(422, options.recurringStartFailure);
+      }
       const recurringModel = body?.recurringModel || 'merchant_managed';
       const recurringRoute = routeFor(body, 'recurring');
       const vaultThreeDSecureVerification =
@@ -544,6 +567,17 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     );
     if (vaultOneTimeMatch) {
       calls.vaultOneTime += 1;
+      // The server refuses a saved PayPal one-time charge that arrives without device data.
+      if (options.vaultOneTimeNeedsDeviceData && !body?.deviceData) {
+        return response(422, {
+          success: false,
+          error: {
+            code: 'PAYPAL_VAULT_ONE_TIME_UNSUPPORTED',
+            message: 'This demo does not run a non-recurring PayPal vault charge without device-data collection.',
+          },
+          retrySafe: true,
+        });
+      }
       return response(200, {
         success: true,
         route: routeFor({ currency: 'GBP' }, 'one_time'),
@@ -811,6 +845,8 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     return element;
   });
   const document = {
+    // Tests set this to model where focus sits; null means nothing is focused.
+    activeElement: null,
     body: {
       dataset: {
         catalogAvailable: options.catalogAvailable === false ? 'false' : 'true',
@@ -825,6 +861,9 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       if (selector === '[data-catalog-stale-content]') return staleCatalogContent;
       if (selector === '[data-runner-step]') return runnerSteps;
       if (selector === '.scenario-preset') return presets;
+      if (selector === 'input[name="paymentType"]') {
+        return [elements['payment-type-one-time'], elements['payment-type-recurring']];
+      }
       if (selector === 'input[name="threeDSecureScenario"]') {
         return threeDSecureScenarioOptions;
       }
@@ -987,6 +1026,12 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
   if (options.threeDSecureAvailable === false) {
     delete window.braintree.threeDSecure;
   }
+  if (options.hostedFieldsAvailable === false) {
+    delete window.braintree.hostedFields;
+  }
+  if (options.paypalAvailable === false) {
+    delete window.braintree.paypalCheckout;
+  }
 
   const script = fs.readFileSync(
     path.join(__dirname, '..', 'public', 'scripts', 'demo.js'),
@@ -1003,6 +1048,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
   return {
     calls,
     elements,
+    document,
     refreshButton,
     refreshStatus,
     staleCatalogContent,
@@ -1010,6 +1056,15 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     threeDSecureScenarioOptions,
     presets,
   };
+}
+
+// Chooses one-time or recurring the way a presenter does: check its radio, then fire change.
+async function choosePaymentType(elements, paymentType) {
+  const target = elements[paymentType === 'recurring' ? 'payment-type-recurring' : 'payment-type-one-time'];
+  for (const id of ['payment-type-one-time', 'payment-type-recurring']) {
+    elements[id].checked = elements[id] === target;
+  }
+  await target.dispatch('change');
 }
 
 async function waitFor(predicate) {
@@ -1503,8 +1558,7 @@ test('PayPal vault flow uses a billing agreement and offers a one-time charge th
   const harness = createClientHarness('route-mismatch');
   await waitFor(() => harness.calls.hostedFields === 1);
 
-  harness.elements['payment-type'].value = 'recurring';
-  await harness.elements['payment-type'].dispatch('change');
+  await choosePaymentType(harness.elements, 'recurring');
   await waitFor(() => harness.calls.hostedFields === 2);
   await choosePayPal(harness);
 
@@ -1539,6 +1593,112 @@ test('PayPal vault flow uses a billing agreement and offers a one-time charge th
     harness.elements['recurring-action-status'].textContent,
     /PayPal account is saved/i
   );
+});
+
+// Saves a PayPal account for recurring billing, as far as the one-time action button.
+async function savePayPalForVault(harness) {
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePaymentType(harness.elements, 'recurring');
+  await waitFor(() => harness.calls.hostedFields === 2);
+  await choosePayPal(harness);
+  await harness.calls.paypalButtonConfig.createBillingAgreement();
+  await harness.calls.paypalButtonConfig.onApprove({ billingToken: 'sandbox-billing-token' });
+  await waitFor(() => harness.elements['run-vault-one-time'].hidden === false);
+}
+
+function vaultOneTimeRequestFor(harness) {
+  return harness.calls.requests.findLast(
+    (request) => request.url.startsWith('/api/demo/recurring/events/') && request.url.endsWith('/one-time')
+  );
+}
+
+test('a saved PayPal account one-time charge sends its device data with the request', async () => {
+  const harness = createClientHarness('route-mismatch', {
+    vaultOneTimeNeedsDeviceData: true,
+    deviceData: 'device-data-vault',
+  });
+  await savePayPalForVault(harness);
+
+  await harness.elements['run-vault-one-time'].dispatch('click');
+  await waitFor(() => harness.calls.vaultOneTime === 1);
+
+  const tokenRequest = harness.calls.requests.findLast(
+    (request) => request.url === '/api/demo/client-token' &&
+      request.body?.paymentType === 'one_time' &&
+      request.body?.paymentMethod === 'paypal'
+  );
+  assert.ok(tokenRequest, 'device data is collected with a one-time PayPal client token');
+  const oneTimeRequest = vaultOneTimeRequestFor(harness);
+  assert.equal(oneTimeRequest.method, 'POST');
+  assert.deepEqual(oneTimeRequest.body, { deviceData: 'device-data-vault' });
+});
+
+test('when the PayPal device-data token fails, the one-time request has no device data and the server refusal is shown', async () => {
+  const harness = createClientHarness('route-mismatch', {
+    vaultOneTimeNeedsDeviceData: true,
+    paypalOneTimeTokenFails: true,
+  });
+  await savePayPalForVault(harness);
+
+  await harness.elements['run-vault-one-time'].dispatch('click');
+  await waitFor(() => harness.calls.vaultOneTime === 1);
+
+  const oneTimeRequest = vaultOneTimeRequestFor(harness);
+  assert.equal(oneTimeRequest.body, null, 'no deviceData field is sent');
+  await waitFor(() => /device-data collection/.test(harness.elements['recurring-action-status'].textContent));
+  assert.match(
+    harness.elements['recurring-action-status'].textContent,
+    /does not run a non-recurring PayPal vault charge without device-data collection/
+  );
+});
+
+test('finishing a payment moves focus to the result when focus was lost', async () => {
+  const { calls, elements, document } = createClientHarness('authorized');
+  await waitFor(() => calls.hostedFields === 1);
+
+  // Disabling the run button drops focus; the harness models that as no focused element.
+  document.activeElement = null;
+  await elements['demo-payment-form'].dispatch('submit');
+
+  assert.equal(elements['checkout-status'].focusCount, 1);
+  assert.equal(elements['inspector-state'].textContent, 'Authorised');
+  assert.equal(elements['inspector-state-glyph'].textContent, '✓');
+});
+
+test('finishing a payment leaves focus alone when the presenter has moved to another control', async () => {
+  const { calls, elements, document } = createClientHarness('authorized');
+  await waitFor(() => calls.hostedFields === 1);
+
+  document.activeElement = elements.amount;
+  await elements['demo-payment-form'].dispatch('submit');
+
+  assert.equal(elements['checkout-status'].focusCount, undefined);
+});
+
+test('a recurring refusal shows a plain message, and its raw detail only in the Technical view', async () => {
+  const harness = createClientHarness('authorized', {
+    recurringStartFailure: {
+      success: false,
+      error: {
+        code: 'PLAN_NOT_FOUND',
+        message: 'That subscription plan is not available any more. Refresh the page and choose a plan again.',
+        technicalDetail: 'Subscription plan smoke-jpy-monthly is not available in the current catalog.',
+      },
+      retrySafe: true,
+    },
+  });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePaymentType(harness.elements, 'recurring');
+  await waitFor(() => harness.calls.hostedFields === 2);
+
+  await harness.elements['demo-payment-form'].dispatch('submit');
+
+  const status = harness.elements['checkout-status'];
+  assert.match(status.textContent, /not available any more/);
+  assert.doesNotMatch(status.textContent, /smoke-jpy-monthly/);
+  const technical = status.children.find((child) => child.dataset?.audience === 'technical');
+  assert.ok(technical, 'the raw detail is rendered for the Technical view');
+  assert.match(technical.textContent, /smoke-jpy-monthly is not available/);
 });
 
 test('runner progress advances from route preview to card entry and verification', async () => {
@@ -1692,8 +1852,7 @@ test('Model A vaults once, starts the first cycle, and follows up using only the
   elements['transaction-mode'].value = 'authorize_only';
   elements['expected-outcome'].value = 'processor_declined';
   elements.amount.value = '2001.00';
-  elements['payment-type'].value = 'recurring';
-  await elements['payment-type'].dispatch('change');
+  await choosePaymentType(elements, 'recurring');
   await waitFor(() => calls.hostedFields === 2 && !elements['run-payment'].disabled);
 
   assert.equal(elements['transaction-mode'].value, 'submit_for_settlement');
@@ -1773,8 +1932,7 @@ test('Model A presents required vault setup proof without claiming transaction a
   });
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['payment-type'].value = 'recurring';
-  await elements['payment-type'].dispatch('change');
+  await choosePaymentType(elements, 'recurring');
   await waitFor(() => calls.hostedFields === 2 && !elements['run-payment'].disabled);
   await elements['demo-payment-form'].dispatch('submit');
 
@@ -1807,8 +1965,7 @@ test('Model B submits the selected currency plan and exposes status and cancella
   const { calls, elements } = createClientHarness('route-mismatch');
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['payment-type'].value = 'recurring';
-  await elements['payment-type'].dispatch('change');
+  await choosePaymentType(elements, 'recurring');
   await waitFor(() => calls.hostedFields === 2);
   elements['recurring-model'].value = 'braintree_subscription';
   elements.amount.value = '77.00';
@@ -1895,8 +2052,7 @@ test('dismissing subscription cancellation leaves Braintree untouched', async ()
   });
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['payment-type'].value = 'recurring';
-  await elements['payment-type'].dispatch('change');
+  await choosePaymentType(elements, 'recurring');
   await waitFor(() => calls.hostedFields === 2);
   elements['recurring-model'].value = 'braintree_subscription';
   await elements['recurring-model'].dispatch('change');
@@ -1917,8 +2073,7 @@ test('Model B fails closed with the exact no-plan state while Model A remains us
   });
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['payment-type'].value = 'recurring';
-  await elements['payment-type'].dispatch('change');
+  await choosePaymentType(elements, 'recurring');
   await waitFor(() => calls.hostedFields === 2);
   elements['recurring-model'].value = 'braintree_subscription';
   await elements['recurring-model'].dispatch('change');
@@ -1944,8 +2099,7 @@ test('a terminal live subscription status hides cancellation and exposes its San
   });
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['payment-type'].value = 'recurring';
-  await elements['payment-type'].dispatch('change');
+  await choosePaymentType(elements, 'recurring');
   await waitFor(() => calls.hostedFields === 2);
   elements['recurring-model'].value = 'braintree_subscription';
   await elements['recurring-model'].dispatch('change');
@@ -1974,7 +2128,7 @@ test('an unavailable catalog at page load disables the runner without making an 
   assert.equal(calls.preview, 0);
   assert.equal(calls.token, 0);
   assert.equal(elements.currency.disabled, true);
-  assert.equal(elements['payment-type'].disabled, true);
+  assert.equal(elements['payment-type-recurring'].disabled, true);
   assert.equal(elements['preview-route'].disabled, true);
   assert.equal(elements['run-payment'].disabled, true);
   assert.match(elements['checkout-status'].textContent, /isn't reachable/i);
@@ -2029,7 +2183,7 @@ test('a failed catalog refresh immediately invalidates stale routing and catalog
   assert.equal(calls.refresh, 1);
   assert.equal(calls.reload, 0);
   assert.equal(elements.currency.disabled, true);
-  assert.equal(elements['payment-type'].disabled, true);
+  assert.equal(elements['payment-type-recurring'].disabled, true);
   assert.equal(elements.amount.disabled, true);
   assert.equal(elements['preview-route'].disabled, true);
   assert.equal(elements['run-payment'].disabled, true);
@@ -2133,11 +2287,29 @@ test('Card and PayPal setup stop when authorization returns a changed or missing
   }
 });
 
+test('a card SDK that fails to load says Checkout didn\'t load, not a bank-check or account state', async () => {
+  const harness = createClientHarness('authorized', { hostedFieldsAvailable: false });
+  await waitFor(() => harness.elements['inspector-state'].textContent === "Checkout didn't load");
+
+  assert.equal(harness.calls.hostedFields, 0);
+  assert.equal(harness.elements['run-payment'].disabled, true);
+  assert.match(harness.elements['checkout-status'].textContent, /secure card fields could not load/i);
+});
+
+test('a PayPal SDK that fails to load says Checkout didn\'t load and never renders the button', async () => {
+  const harness = createClientHarness('authorized', { paypalAvailable: false });
+  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+  await choosePayPal(harness).catch(() => undefined);
+  await waitFor(() => harness.elements['inspector-state'].textContent === "Checkout didn't load");
+
+  assert.equal(harness.calls.paypalRenders, 0);
+  assert.match(harness.elements['checkout-status'].textContent, /PayPal component could not load/i);
+});
+
 test('required-policy Card subscriptions are blocked before authorization and recover with Model A or PayPal', async () => {
   const harness = createClientHarness('authorized', { threeDSecurePolicy: 'required' });
   await waitFor(() => harness.calls.hostedFields === 1);
-  harness.elements['payment-type'].value = 'recurring';
-  await harness.elements['payment-type'].dispatch('change');
+  await choosePaymentType(harness.elements, 'recurring');
   await waitFor(() => harness.calls.hostedFields === 2);
   assert.equal(harness.elements['recurring-model'].options[1].disabled, true);
   assert.equal(harness.elements['recurring-availability'].hidden, false);
@@ -2145,6 +2317,7 @@ test('required-policy Card subscriptions are blocked before authorization and re
   harness.elements['recurring-model'].value = 'braintree_subscription';
   await harness.elements['recurring-model'].dispatch('change');
   await waitFor(() => harness.elements['inspector-state'].textContent === 'Not available on this account');
+  assert.notEqual(harness.elements['inspector-state'].textContent, "Checkout didn't load", 'a blocked subscription is not an SDK failure');
   assert.equal(harness.calls.token, tokenCount);
   assert.equal(harness.elements['card-fields'].disabled, true);
   assert.equal(harness.elements['run-payment'].disabled, true);
@@ -2180,7 +2353,9 @@ test('a returned payment that matches the plan shows every check in an expected-
     ['match', 'match', 'match', 'neutral'],
     'an optional bank check is shown as not required, not as a mismatch'
   );
-  assert.equal(elements['expected-returned-summary'].textContent, 'All 4 checks match the plan.');
+  assert.equal(elements['expected-returned-summary'].textContent, 'All checks match the plan.');
+  assert.equal(rows[1].dataset.audience, undefined, 'the currency check is a merchant-facing row');
+  assert.equal(rows[2].dataset.audience, 'technical', 'the payment method check is technical detail, not a Business row');
   assert.equal(elements['expected-returned-summary'].attributes.has('role'), false);
   assert.equal(elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
   assert.equal(elements['result-details'].open, false, 'the raw Braintree response stays closed by default');
@@ -2199,7 +2374,10 @@ test('a returned account that differs from the plan is flagged loudly in the tab
   assert.equal(merchantRow.children[1].children[0].textContent, 'UK Store – GBP');
   assert.equal(merchantRow.children[2].children[0].textContent, 'An account not in your list');
   assert.equal(merchantRow.children[2].children[1].textContent, 'vmUSD', 'the raw ID stays in the technical markup');
-  assert.equal(merchantRow.children[3].children[0].textContent, '! Mismatch');
+  const [mismatchBadge] = merchantRow.children[3].children;
+  assert.match(mismatchBadge.className, /\bstatus--failed\b/);
+  assert.equal(mismatchBadge.children[0].textContent, '✕', 'the mismatch glyph is visible text, not hidden');
+  assert.equal(mismatchBadge.children[1], 'Mismatch', 'the mismatch label is visible text');
   assert.equal(elements['expected-returned-summary'].attributes.get('role'), 'alert');
   assert.match(elements['expected-returned-summary'].textContent, /^Mismatch: Braintree returned a different merchant account than planned/);
   assert.equal(elements['verification-title'].textContent, "Mismatch: Braintree's answer differs from the plan");
@@ -2340,7 +2518,30 @@ test('a Braintree Subscription preset selects its plan and the recurring model',
   await harness.presets[0].dispatch('click');
   await waitFor(() => harness.elements['recurring-model'].value === 'braintree_subscription');
   assert.equal(harness.elements['plan-id'].value, 'gbp-monthly');
-  assert.equal(harness.elements['payment-type'].value, 'recurring');
+  assert.equal(harness.elements['payment-type-recurring'].checked, true);
+});
+
+test('choosing a preset puts its full description and exception chip beside Payment details', async () => {
+  const presets = [
+    { scenarioId: 'gbp-one-time', currency: 'GBP', paymentType: 'one_time', amount: '10.00', transactionMode: 'submit_for_settlement', expectedOutcome: 'approved', paymentMethod: 'card', subtitle: 'A one-time card payment in GBP.', chip: '' },
+    { scenarioId: 'gbp-subscription', currency: 'GBP', paymentType: 'recurring', amount: '10.00', transactionMode: 'submit_for_settlement', expectedOutcome: 'approved', recurringModel: 'braintree_subscription', planId: 'gbp-monthly', paymentMethod: 'card', subtitle: 'Braintree runs the schedule · Plan UK monthly', chip: 'Plan available' },
+  ];
+  const harness = createClientHarness('route-mismatch', { presets });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  const [purchase, subscription] = harness.presets;
+
+  await subscription.dispatch('click');
+  assert.equal(harness.elements['preset-summary'].textContent, 'Braintree runs the schedule · Plan UK monthly');
+  assert.equal(harness.elements['preset-chip'].textContent, 'Plan available');
+  assert.equal(harness.elements['preset-chip'].hidden, false);
+
+  await purchase.dispatch('click');
+  assert.equal(harness.elements['preset-summary'].textContent, 'A one-time card payment in GBP.');
+  assert.equal(harness.elements['preset-chip'].hidden, true);
+
+  // A manual change of currency leaves the presets, so the line returns to the default.
+  await harness.elements['currency'].dispatch('change');
+  assert.equal(harness.elements['preset-summary'].textContent, 'Routing picks the merchant account automatically.');
 });
 
 test('an authorise-then-capture preset uses the authorise-only gateway action', async () => {
@@ -2543,4 +2744,17 @@ test('the decision trace leads with account names, with raw IDs only in the Tech
   assert.equal(copy.children[1].textContent, 'Skipped EU Store – EUR: it takes EUR, not GBP');
   assert.equal(copy.children[2].dataset.audience, 'technical');
   assert.match(copy.children[2].textContent, /paypal · currency EUR ≠ GBP/);
+});
+
+test('the routing reason names the currency and payment type, not the merchant account again', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+
+  const reason = harness.elements['route-reason'].textContent;
+  assert.equal(reason, 'GBP one-time payments go to this account.');
+  assert.doesNotMatch(reason, /Routed to|because/);
+
+  await choosePaymentType(harness.elements, 'recurring');
+  await waitFor(() => harness.elements['route-reason'].textContent.includes('recurring'));
+  assert.equal(harness.elements['route-reason'].textContent, 'GBP recurring payments go to this account.');
 });

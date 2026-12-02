@@ -105,28 +105,38 @@
     applyAudience(doc, getAudience(target));
   }
 
-  // Header disclosures: the Presenter menu closes on Escape (focus returns to
-  // its summary) and on any click outside it; the primary Menu is open on wide
-  // screens and closed by default on narrow ones.
+  // Header disclosures. The Presenter menu, and the primary Menu on narrow
+  // screens, close on Escape (focus returns to the summary) and on any click
+  // outside them. The primary Menu is open on wide screens, so it stays open
+  // there and is only reset when the screen width changes.
+  var WIDE_QUERY = '(min-width: 1116px)';
   function bindConsoleChrome(doc, target) {
     if (!doc || !doc.addEventListener) return;
+    var menu = doc.querySelector ? doc.querySelector('.console-menu') : null;
+    var query = target && target.matchMedia ? target.matchMedia(WIDE_QUERY) : null;
+    var isWide = function () { return Boolean(query && query.matches); };
+    var openMenus = function () {
+      return doc.querySelectorAll ? doc.querySelectorAll('.presenter-menu[open], .console-menu[open]') : [];
+    };
+    var closes = function (node) {
+      return node.classList.contains('presenter-menu') || !isWide();
+    };
     doc.addEventListener('click', function (event) {
-      var menus = doc.querySelectorAll ? doc.querySelectorAll('.presenter-menu[open]') : [];
+      var menus = openMenus();
       for (var index = 0; index < menus.length; index += 1) {
-        if (!menus[index].contains(event.target)) menus[index].removeAttribute('open');
+        if (closes(menus[index]) && !menus[index].contains(event.target)) menus[index].removeAttribute('open');
       }
     });
     doc.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape' && event.key !== 'Esc') return;
-      var menus = doc.querySelectorAll ? doc.querySelectorAll('.presenter-menu[open]') : [];
+      var menus = openMenus();
       for (var index = 0; index < menus.length; index += 1) {
+        if (!closes(menus[index])) continue;
         var summary = menus[index].querySelector('summary');
         menus[index].removeAttribute('open');
         if (summary && summary.focus) summary.focus();
       }
     });
-    var menu = doc.querySelector ? doc.querySelector('.console-menu') : null;
-    var query = target && target.matchMedia ? target.matchMedia('(min-width: 1024px)') : null;
     if (!menu || !query) return;
     var sync = function () {
       if (query.matches) menu.setAttribute('open', '');

@@ -2,14 +2,21 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  MerchantAccountGateway,
-} = require('braintree/lib/braintree/merchant_account_gateway');
+const braintree = require('braintree');
 
 const {
   MerchantAccountDiscoveryError,
   discoverMerchantAccounts,
 } = require('../lib/braintree/discover-merchant-accounts');
+
+// The merchant-account gateway class, taken from the public SDK API rather than
+// a deep import into the SDK's internal files.
+const { constructor: MerchantAccountGateway } = new braintree.BraintreeGateway({
+  environment: braintree.Environment.Sandbox,
+  merchantId: 'test-merchant',
+  publicKey: 'test-public-key',
+  privateKey: 'test-private-key',
+}).merchantAccount;
 
 function rawAccount(id, currencyIsoCode, options = {}) {
   return {

@@ -24,7 +24,8 @@ Other exports (`configureRuntimeCatalog`, `createFailedCatalogService`, `describ
 ### Host contract
 
 - `app.js` mounts the sub-app with `app.use(createRoutingDemoApp())` straight after the request logger, before the storefront's body parsers, static files and session. Console requests are parsed, answered and error-handled inside the console and never create or reuse shopper sessions; everything else falls through to the storefront untouched.
-- **Local-only console.** `/demo*`, `/api/demo*` and `/health` answer only requests made on the presenting computer: a loopback socket, a `localhost`/`127.0.0.1`/`[::1]` Host header, and no proxy or tunnel headers (`X-Forwarded-For`, `Forwarded`, `CF-Connecting-IP`, ...). Anything else gets `403` (`CONSOLE_LOCAL_ONLY` for APIs). Tunnels such as ngrok and cloudflared send those headers, so their requests are refused and the storefront can be tunnelled for Apple Pay over HTTPS. The check trusts what the client and any relay send: a relay that adds none of those headers and keeps a loopback Host (raw `ssh -R` port forwarding, or a proxy with a default Host) looks like this computer and is not refused. So present the console from `http://localhost` on the presenting computer, expose only the storefront port through a tunnel that sends those headers, and never tunnel the console's port or use a header-less relay. `ROUTING_DEMO_ALLOW_REMOTE=true` disables the guard.
+- **Local-only console.** `/demo*`, `/api/demo*` and `/health` answer only requests made on the presenting computer: a loopback socket, a `localhost`/`127.0.0.1`/`[::1]` Host header, and no proxy or tunnel headers (`X-Forwarded-For`, `Forwarded`, `CF-Connecting-IP`, ...). Anything else gets `403` (`CONSOLE_LOCAL_ONLY` for APIs). Tunnels such as ngrok and cloudflared send those headers, so their requests are refused and the storefront can be tunnelled for Apple Pay over HTTPS. The check trusts what the client and any relay send: a relay that adds none of those headers and keeps a loopback Host (for example a proxy that rewrites the Host header to `localhost` and adds no forwarding headers, such as nginx with default settings) looks like this computer and is not refused. So present the console from `http://localhost` on the presenting computer, expose only the storefront port through a tunnel that sends those headers, and never tunnel the console's port or use a header-less relay.
+  - With `ROUTING_DEMO_ALLOW_REMOTE=true`, the forwarding-header check is switched off and the Host name is checked instead. Devices on your network can use the console when they open it by IP address, or by this computer's name (`localhost`, the `HOST` value if it is a name, this computer's name, or that name followed by `.local`). Any other host name is refused with `403`, which blocks DNS rebinding from a web page. Use the flag only on a network you trust.
 - **Cross-site writes are refused.** Any request to `/demo*` or `/api/demo*` other than `GET`, `HEAD` or `OPTIONS` gets `403` (`CONSOLE_CROSS_SITE_REQUEST` for APIs) when the browser sends `Sec-Fetch-Site: cross-site`, or when its `Origin` (or `Referer`, if there is no `Origin`) names another host. `same-origin` and `none` pass whatever `Origin` says, so the route editor's own forms work. Requests that send neither header (scripts, tests) are not checked. Browsers that send no Fetch Metadata are checked by `Origin` alone, so `Origin: null` is refused there.
 - **Clickjacking headers.** Every console response, refusals included, carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so no page can frame the console. `/demo/routes` also sends its own full Content-Security-Policy, which keeps `frame-ancestors 'none'`.
 - `server.js` loads `.env` before requiring the app, listens on `getServerHost()` straight away, then runs `startRoutingDemo()` in the background so the storefront never waits for, or fails because of, console discovery.
@@ -40,7 +41,7 @@ Pages (the labels below are the same in the top navigation and on each page):
 | `/demo` | "Start here" hub: the story beats in pitch order, each linked to the storefront or to a runner preset, plus the product coverage list. Built by `presentation/hub.js` from `presentation/story.js` |
 | `/demo/payments` | Runner ("Run a payment"): presets, payment fields, "Check where it goes", decision trace, inspector, account registry, presenter notes |
 | `/demo/log` | Activity: redacted event log with filters and the local reset ("Clear activity history") |
-| `/demo/disputes` | Disputes: "Check for disputes now", "Send a sample notification", dispute inbox (polls the activity feed every 5 seconds) |
+| `/demo/disputes` | Disputes: "Check for disputes now", "Send sample notification", dispute inbox (polls the activity feed every 5 seconds) |
 | `/demo/reports` | Reports: read-only payment totals and settlement batches for "Last 24 hours" or "Last 7 days" |
 | `/demo/preflight` | Readiness check: read-only status, "Refresh merchant account details", and "Reset demo" (`#reset-demo`) |
 | `/demo/routes` | Routing rules: presenter route editor, passcode-protected |
@@ -67,7 +68,7 @@ Other endpoints used by the pages:
 
 - `GET /demo/payments`: the runner. Accepts `?preset=<scenario id>` to open with a preset selected (the hub's links use this).
 - `GET /demo/log`: filters are query parameters from the log form (`view`, `gateway`, `currency`, `account`). `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" and the Activity page's "Clear activity history" both call this endpoint.
-- `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show payments, completed value, refunds (count and amount), net after refunds (completed minus refunded) and authorised-but-not-captured. The settlement section lists Braintree's settlement batches for today (UTC). Order IDs are shown only in the Technical view.
+- `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). Order IDs are shown only in the Technical view.
 - `POST /demo/disputes/check`: Disputes API check of up to 10 recent verified sales (one check at a time; a second request returns `409 DISPUTE_CHECK_IN_PROGRESS`).
 - `POST /demo/disputes/sample-webhook`: body `kind` (`dispute_opened`, `dispute_won`, `dispute_lost`, `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`). Signed locally, recorded with `sample: true`, read-only.
 - `GET /demo/disputes/:eventId/status` and `POST /demo/disputes/:eventId/actions/:action`, where action is `accept`, `evidence` or `finalize`. Accept and finalize need explicit confirmation.
@@ -96,7 +97,7 @@ Each rule below is a design requirement. The test names are the ones that enforc
 | After every transaction, the returned `merchantAccountId`, currency and payment instrument must match what was selected. A mismatch is a failure, not a success. | `routing-demo/test/demo-api.test.js` ("a successful gateway response with the wrong merchant account fails route verification"); `routing-demo/test/braintree-gateway.test.js` (merchant-account verification) |
 | Every payment method goes through Braintree. No direct PayPal REST, Orders, OAuth or server SDK paths. Every PayPal button is mediated by Braintree PayPal Checkout. | `routing-demo/test/source-invariants.test.js` ("runtime payment source contains no direct PPCP, PayPal REST, or OAuth integration", "every PayPal button is mediated by Braintree PayPal Checkout") |
 | Payment method does not affect routing. The same intent resolves to the same account for Card and PayPal. | `routing-demo/test/payment-methods.test.js`; `routing-demo/test/resolve-route.test.js` |
-| The USD one-time and recurring split (two USD merchant accounts) is merchant policy, not a Braintree restriction. Either variant can carry either payment type. | `routing-demo/test/resolve-route.test.js` ("routes USD one-time payments to processor variant vmUSD by merchant policy"); `routing-demo/test/dynamic-catalog.test.js` |
+| The USD one-time and recurring split (for example, two USD merchant accounts) is merchant policy, not a Braintree restriction. Either variant can carry either payment type. | `routing-demo/test/resolve-route.test.js` ("routes USD one-time payments to processor variant vmUSD by merchant policy"); `routing-demo/test/dynamic-catalog.test.js` |
 | The policy can label and assign discovered accounts. It cannot create accounts or change currency, status or default flag. | `routing-demo/test/dynamic-catalog.test.js` ("merchant ID mismatch ignores the whole policy with a warning", "missing policy accounts warn and are ignored while valid entries still apply") |
 | Discovery must find exactly one active default account. Otherwise discovery fails closed. | `routing-demo/test/dynamic-catalog.test.js` ("catalog validation rejects discovery with no default or multiple defaults", "an inactive default makes catalog refresh fail closed") |
 | Refresh failure clears the previous catalog. There is no cached fallback. | `routing-demo/test/dynamic-catalog.test.js` ("refresh failure clears the previous catalog and never serves a cached fallback") |
@@ -120,10 +121,10 @@ Environment variables read by the console (`.env` at the repository root; `confi
 | `BRAINTREE_PUBLIC_KEY` or `PUBLIC_KEY` | none | Required. `BRAINTREE_*` is tried first. |
 | `BRAINTREE_PRIVATE_KEY` or `PRIVATE_KEY` | none | Required. `BRAINTREE_*` is tried first. |
 | `MERCHANT_ID`, `PUBLIC_KEY`, `PRIVATE_KEY` (legacy) | none | Still required by `server.js` before the app starts, so set these even if you use `BRAINTREE_*`. |
-| `BRAINTREE_ENVIRONMENT` | unset | Optional. If set to anything other than `sandbox` (or `braintree.environment.sandbox`), the console enters its "gateway unavailable" state and makes no payment calls. The gateway is always Sandbox. |
-| `HOST` | `127.0.0.1` | Must be a valid hostname or IP. `0.0.0.0` (or `::`) listens on every interface so the storefront can be shared on your network; the console still answers only at `http://localhost` on this computer. A LAN IP or hostname does not let the console work (start-up warns). Only `/demo/routes` has a passcode and the other console pages have no sign-in, so keep the console on loopback unless `ROUTING_DEMO_ALLOW_REMOTE` is set. |
+| `BRAINTREE_ENVIRONMENT` | unset | Optional. Read first. If it is unset, a lowercase `environment` line in `.env` is read instead, because older local files use it (`.env.example` says the same). If the value is anything other than `sandbox` (or `braintree.environment.sandbox`), the console enters its "gateway unavailable" state and makes no payment calls. The gateway is always Sandbox. |
+| `HOST` | `127.0.0.1` | Must be a valid hostname or IP. `0.0.0.0` (or `::`) listens on every interface so the storefront can be shared on your network. Without `ROUTING_DEMO_ALLOW_REMOTE`, the console answers only at `http://localhost` on this computer, so a LAN IP or hostname does not let it work (start-up warns). With the flag, devices can open the console by IP address or by this computer's name. Only `/demo/routes` has a passcode and the other console pages have no sign-in, so keep the console on loopback unless `ROUTING_DEMO_ALLOW_REMOTE` is set. |
 | `PORT` | `3000` | Main app port (set in `server.js`). |
-| `DEMO_PRESENTER_PASSCODE` | unset | Unset means `/demo/routes` returns 503 and cannot be used. After 5 failed sign-ins the form locks for 60 seconds. The sign-in form expires after 30 minutes; a signed-in cookie lasts up to 8 hours. |
+| `DEMO_PRESENTER_PASSCODE` | unset | Unset means `/demo/routes` returns 503 and cannot be used. After 5 failed sign-ins the form locks for 60 seconds. The sign-in form expires after 30 minutes. A signed-in cookie lasts up to 8 hours from sign-in; activity does not extend it. |
 | `WEBHOOK_PORT` | `3001` | Integer from 1 to 65535. The receiver always binds to loopback. |
 | `WEBHOOK_PUBLIC_URL` | unset | Display only, on `/demo/preflight`. Configuration is not reachability. |
 | `ROUTING_DEMO_DATA_DIR` | `data/runtime/routing-demo` | Relative paths resolve from the repository root. |
@@ -136,10 +137,10 @@ Start-up banner (`describeConsoleAccess`), by `HOST`:
 | `HOST` | What the banner lists | Warning |
 | --- | --- | --- |
 | `127.0.0.1` (default), `localhost`, `::1` | The hub (`/demo`) and the storefront at `http://localhost`. | None |
-| `0.0.0.0` or `::` | The storefront at `http://localhost` (on this computer) and at each network address (for other devices). The console at `http://localhost/demo` only. | None |
-| A LAN IP or hostname | The storefront only. The console is not listed. | The console cannot be reached; set `HOST=0.0.0.0`. |
+| `0.0.0.0` or `::` | The storefront at `http://localhost` (on this computer) and at each network address (for other devices). The console at `http://localhost/demo` only, or also at the network address with `ROUTING_DEMO_ALLOW_REMOTE=true`. | None |
+| A LAN IP or hostname | The storefront only. The console is not listed, unless `ROUTING_DEMO_ALLOW_REMOTE=true`, which lists it too. | Without the flag, the console cannot be reached; set `HOST=0.0.0.0`. |
 
-With `ROUTING_DEMO_ALLOW_REMOTE=true` the console is also listed at the network address, and the banner warns that any device that can reach the port can use it.
+With `ROUTING_DEMO_ALLOW_REMOTE=true` the console is also listed at the network address, and the banner warns that devices on your network can use it when they open it by IP address or by this computer's name. Other names are refused.
 
 The presenter bar on the storefront shows the console links only to a viewer on this computer. Anyone else (a tunnel or LAN visitor) sees the note "The merchant console runs on the presenting computer." instead.
 
@@ -176,11 +177,11 @@ These notes come from the build records and are reflected in the code.
 
 Gateway and transactions:
 
-- **Refund needs an explicit account.** Omitting `merchantAccountId` lets Braintree use the default account, so the wrapper always passes it, even for a full refund. The action layer then checks the returned account and currency against the original event.
+- **Refund needs an explicit account.** The wrapper always passes `merchantAccountId`, even for a full refund, so no refund depends on the gateway default account. The action layer then checks the returned account and currency against the original event.
 - **Settlement helper return shape.** The Sandbox settlement helper can return a Transaction directly or a Result-like wrapper, depending on the adapter. `settleTransaction` normalises both, keeps explicit failures, and rejects a success that has no transaction.
 - **One reduced capture for cards.** The console uses a single `submitForSettlement` capture, which can be partial. It does not use Braintree's restricted multiple partial settlement feature. An uncaptured remainder cannot be captured later.
 - **Expected outcomes.** Processor declines (`2001`) and gateway rejections (`5001`) are shown as demo observations when the actual outcome matches, with `paymentApproved: false`. They are never shown as approved payments.
-- **Unknown IDs at client-token time.** Braintree can silently generate a token for the gateway default account when the supplied `merchantAccountId` is unknown. The later sale then fails. This is why the server validates the ID against the catalog before generating the token.
+- **Unknown IDs at client-token time.** The server checks `merchantAccountId` against the discovered catalog before it generates a client token or sends a sale, so an unknown, inactive or stale ID never reaches Braintree.
 - **Ambiguous outcomes.** If a request may have reached Braintree but the response or audit write failed (`AUDIT_PERSISTENCE_FAILED`, `ROUTE_VERIFICATION_FAILED`, or `audit.persisted: false`), the UI says not to retry. Check the Control Panel first.
 - **Control Panel links.** Built as `https://sandbox.braintreegateway.com/merchants/<merchantId>/transactions/<transactionId>` (and `/subscriptions/<id>`). The format is inferred from the Control Panel pattern. It is not a documented API contract.
 
@@ -188,14 +189,14 @@ Vault and recurring:
 
 - **`transactionSource`.** Sent as a top-level sale field: `recurring_first` for the first merchant-managed charge, `recurring` for later ones. Only these values are accepted. Braintree's response does not echo it, so the inspector shows the value the server sent. Routing is proven by the returned merchant account and currency.
 - **Card vault verification** runs on the resolved recurring account (`verificationMerchantAccountId`).
-- **PayPal vault route proof is deferred.** Braintree does not return merchant-account proof when it vaults a PayPal account. The proof comes from the first billing transaction (`routeEvidence: deferred_to_billing`).
+- **PayPal vault route proof is deferred.** The console does not record merchant-account proof when it vaults a PayPal account. The proof comes from the first billing transaction (`routeEvidence: deferred_to_billing`).
 - **Same-vault one-time charge.** The one-time charge on a saved card or PayPal account is offered from the same vault. A PayPal charge needs fresh device data, so its button reads "Charge a one-time payment with this PayPal account".
 - **Model B plans.** Plans are discovered with the SDK's plan-listing call. A plan is used only if its currency matches an active recurring route. If a currency has no compatible plan, the runner shows "No plan available" and the rest of the demo still works.
 - **Model B schedule.** Braintree owns the billing schedule for a subscription. Model A is the console-driven alternative.
 
 3D Secure:
 
-- **Required routes** send `options.threeDSecure.required: true`. **Optional routes** omit the option, so Braintree keeps its default enforcement. Sending `required: false` is documented by Braintree as an override that can allow a transaction after failed authentication. The console does not send it.
+- **Required routes** send `options.threeDSecure.required: true`. **Optional routes** omit the option, so Braintree keeps its default enforcement. The console never sends `required: false`.
 - **Observed on 19 November 2026** (gateway checks with test nonces, authorisation only): a plain card nonce with `required: true` was rejected by the gateway (`gateway_rejected`, reason `three_d_secure`). A failed-authentication nonce with the option omitted was also rejected (`gateway_rejected`, reason `three_d_secure`, `authenticate_failed`, no liability shift). These checks do not cover the browser's issuer challenge.
 - **Setup evidence is not transaction evidence.** A card nonce consumed by vault setup is labelled `evidenceScope: "vault_setup"`, with `transactionAuthenticated: false`.
 - **Required vaulted one-time charges** need fresh authentication. Otherwise the API returns `THREE_D_SECURE_FRESH_AUTHENTICATION_REQUIRED` before any sale.
@@ -206,7 +207,7 @@ PayPal:
 
 - **Successful PayPal payments need a fresh browser approval.** A static test nonce is not reliable on a Sandbox linked to PayPal. Processor code `2069` (`PayPal Blocking Duplicate Order IDs`) was seen when a static one-time nonce was replayed.
 - **`demo:verify` refuses PayPal scenarios** unless `--allow-mocked-paypal` is passed, and then only with Braintree mocked PayPal testing.
-- **PayPal JS.** The console uses Braintree JavaScript v3. Braintree's newer PayPal client path needs HTTPS, which belongs with a hosted deployment.
+- **PayPal JS.** The console uses the `paypal-checkout` component from Braintree JavaScript v3, not the v6 PayPal client.
 
 Amounts and currency:
 

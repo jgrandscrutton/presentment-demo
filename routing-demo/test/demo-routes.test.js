@@ -259,6 +259,7 @@ test('routing rules fail closed when no presenter passcode is configured', async
   assert.match(html, /Routing rules are switched off/);
   assert.match(html, /<span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE<\/code>/);
   assert.doesNotMatch(html, /name="passcode"/);
+  assert.doesNotMatch(html, /Sign in with the presenter passcode/, 'switched-off routing gives no sign-in instructions');
 });
 
 test('protected editor uses an HttpOnly strict cookie and never echoes the passcode', async (t) => {
@@ -770,6 +771,33 @@ test('logout clears the presenter cookie with the same path and flags', async (t
   assert.match(cleared, /SameSite=Strict/);
 });
 
+test('the presenter cookie is Secure behind an HTTPS proxy only when remote access is on', async (t) => {
+  const forwarded = { 'x-forwarded-proto': 'https' };
+  const remote = createDemoRoutesRouter({
+    catalogService: catalogFixture(),
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    environment: { ROUTING_DEMO_ALLOW_REMOTE: 'true' },
+    now: clockFixture().now,
+  });
+  const remoteUrl = await startRouter(t, remote);
+  const viaProxy = await fetch(`${remoteUrl}/demo/routes`, { headers: forwarded });
+  assert.match(viaProxy.headers.get('set-cookie'), /; Secure/);
+  const plainRemote = await fetch(`${remoteUrl}/demo/routes`);
+  assert.doesNotMatch(plainRemote.headers.get('set-cookie'), /Secure/);
+
+  const local = createDemoRoutesRouter({
+    catalogService: catalogFixture(),
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    environment: {},
+    now: clockFixture().now,
+  });
+  const localUrl = await startRouter(t, local);
+  const forwardedLocal = await fetch(`${localUrl}/demo/routes`, { headers: forwarded });
+  assert.doesNotMatch(forwardedLocal.headers.get('set-cookie'), /Secure/);
+});
+
 test('the restore area is reachable on the routing rules page and the page carries no raw error codes in business markup', async (t) => {
   const router = createDemoRoutesRouter({
     catalogService: catalogFixture(),
@@ -786,4 +814,38 @@ test('the restore area is reachable on the routing rules page and the page carri
   const visible = businessText(html);
   assert.doesNotMatch(visible, /overlay|catalog|gateway default|DEMO_PRESENTER_PASSCODE/i);
   assert.doesNotMatch(visible, /\b[A-Z]{4,}_[A-Z_]+\b/);
+});
+
+test('the editor is one compact currency table, with eligible accounts folded into a disclosure', async (t) => {
+  const router = createDemoRoutesRouter({
+    catalogService: catalogFixture(),
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    now: clockFixture().now,
+  });
+  const baseUrl = await startRouter(t, router);
+  const cookie = await authenticate(baseUrl, 'correct-passcode');
+  const html = await (await fetch(`${baseUrl}/demo/routes`, { headers: { cookie } })).text();
+
+  assert.match(html, /<table class="data-table route-table">/);
+  assert.match(html, /<select id="route_USD_one_time" name="route_USD_one_time">/);
+  assert.match(html, /<select id="route_USD_recurring" name="route_USD_recurring">/);
+  assert.match(html, /<details class="route-accounts">\s*<summary>Eligible accounts<\/summary>/);
+  assert.doesNotMatch(html, /<details class="route-accounts" open>/);
+  assert.doesNotMatch(businessText(html), /Current:/);
+  assert.match(html, /<span class="route-current" data-audience="technical">Saved <code>[a-z-]+<\/code><\/span>/);
+  assert.doesNotMatch(businessText(html), /Saving does not create/);
+});
+
+test('routing rule labels match across the console: a rejected or ignored policy needs review, and no policy file means automatic routing', () => {
+  const labelFor = (policyStatus) => buildRouteMappingViewModel({
+    ...catalogFixture().getState(),
+    policyStatus,
+  }).policyStatusLabel;
+
+  assert.equal(labelFor('applied'), 'Your routing rules are in use');
+  assert.equal(labelFor('none'), 'Automatic routing only');
+  assert.equal(labelFor('not_loaded'), 'Automatic routing only');
+  assert.equal(labelFor('rejected'), 'Routing rules need review');
+  assert.equal(labelFor('ignored'), 'Routing rules need review');
 });

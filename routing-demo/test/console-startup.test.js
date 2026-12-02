@@ -72,6 +72,26 @@ test('a restart after import never brings a deleted policy back', async (t) => {
   assert.equal(fs.existsSync(path.join(options.policiesDirectory, 'gateway-a.json')), false);
 });
 
+test('an event log that already exists is kept, recorded in the marker and reported, and the marker is still written', async (t) => {
+  const { options } = legacyLayout(t);
+  fs.mkdirSync(options.dataDirectory, { recursive: true });
+  fs.writeFileSync(options.eventsFile, '[{"id":"current"}]\n');
+  const warnings = [];
+
+  const copied = await migrateLegacyState({
+    ...options,
+    logger: { log() {}, warn: (message) => warnings.push(message) },
+  });
+
+  assert.deepEqual(copied, ['gateway-a.json', 'gateway-a.presenter-baseline.json']);
+  assert.equal(fs.readFileSync(options.eventsFile, 'utf8'), '[{"id":"current"}]\n', 'the current log is never overwritten');
+  const marker = fs.readFileSync(path.join(options.dataDirectory, '.legacy-state-imported'), 'utf8');
+  assert.match(marker, /skipped \(already present\): events\.json/);
+  assert.ok(warnings.some((message) => /not overwritten: events\.json/.test(message)));
+
+  assert.deepEqual(await migrateLegacyState(options), [], 'a later start does not import again');
+});
+
 test('an unsafe merchant ID never builds policy paths but the event log is still imported', async (t) => {
   const { options } = legacyLayout(t);
   assert.deepEqual(await migrateLegacyState({ ...options, merchantId: '../gateway-a' }), ['events.json']);

@@ -100,7 +100,7 @@ test('the recurring preset follows the home currency and does not add one per cu
 
   assert.equal(eur.recurringModel, 'merchant_managed');
   assert.equal(eur.usesDifferentAccount, false);
-  assert.match(eur.subtitle, /Save the card, then bill each cycle.*EUR shared/);
+  assert.equal(eur.subtitle, 'You run the schedule: save the card, then bill each cycle.');
   assert.doesNotMatch(eur.subtitle, /Preview only/i);
   assert.equal(scenarios.some((scenario) => scenario.id === 'usd-recurring'), false);
 });
@@ -116,7 +116,7 @@ test('a recurring preset that uses a separate account says so in plain words', (
   );
 
   assert.equal(recurring.usesDifferentAccount, true);
-  assert.match(recurring.subtitle, /separate route to EUR subscriptions/);
+  assert.equal(recurring.subtitle, 'You run the schedule: save the card, then bill each cycle, on a separate account.');
 });
 
 test('a discovered JPY route advances the unsupported scenario to CHF', () => {
@@ -145,7 +145,7 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
   assert.equal(scenarios.at(-1).unsupported, true);
 });
 
-test('presets follow the UK pitch: home purchase, bank check, PayPal, subscription, then safe stops', () => {
+test('presets follow the UK pitch: home purchase, bank check, PayPal, subscription, then unsupported currency', () => {
   const accounts = [
     {
       ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
@@ -183,6 +183,37 @@ test('presets follow the UK pitch: home purchase, bank check, PayPal, subscripti
   assert.equal(byId['gbp-subscription'].planId, 'gbp-monthly');
   assert.equal(byId['gbp-authorize-capture'].transactionMode, 'authorize_only');
   assert.equal(byId['eur-sca'].currency, 'EUR');
+});
+
+test('preset lead lines describe the payment without repeating the merchant account', () => {
+  const catalog = [
+    { ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true), paymentMethods: ['card', 'paypal'] },
+    account('eur-sca', 'EUR', ['one_time'], 'EU Store', false, 'required'),
+  ];
+  const plans = [
+    { id: 'gbp-monthly', name: 'UK monthly', currency: 'GBP', price: '10.00', billingFrequency: 1 },
+  ];
+
+  const scenarios = buildDemoScenarios(catalog, { plans });
+  const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
+
+  assert.equal(byId['gbp-one-time'].subtitle, 'A one-time card payment in GBP.');
+  assert.equal(byId['eur-sca'].subtitle,
+    'A one-time card payment in EUR that needs a bank check (Strong Customer Authentication).');
+  assert.equal(byId['gbp-paypal'].subtitle, 'The customer approves the payment in PayPal.');
+  assert.equal(byId['gbp-recurring'].subtitle,
+    'You run the schedule: save the card, then bill each cycle.');
+  assert.equal(byId['gbp-subscription'].subtitle, 'Braintree runs the schedule · Plan UK monthly');
+  assert.equal(byId['gbp-authorize-capture'].subtitle, 'Holds the funds until you capture them.');
+  assert.equal(byId['jpy-no-route'].subtitle,
+    'No merchant account takes this currency, so nothing is sent to Braintree.');
+
+  for (const scenario of scenarios) {
+    assert.doesNotMatch(scenario.subtitle, /Routes to|routes to|Safe stop|stops before/);
+    for (const label of ['UK Store', 'EU Store']) {
+      assert.equal(scenario.subtitle.includes(label), false, scenario.id);
+    }
+  }
 });
 
 test('no Braintree Subscription preset is offered without a discovered plan', () => {

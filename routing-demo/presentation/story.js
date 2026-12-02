@@ -248,7 +248,7 @@ const ALSO_AVAILABLE = Object.freeze([
     name: 'Level 2 and Level 3 data',
     availability: 'B2B corporate cards',
     reason:
-      'Enhanced transaction data applies to B2B corporate purchasing cards and must be sent with each sale, which this demo does not use.',
+      'Sending Level 2 and 3 data with qualifying B2B purchasing-card sales can lower card costs. Braintree support confirms eligibility. This demo does not send it.',
   }),
 ]);
 

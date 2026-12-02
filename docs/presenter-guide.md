@@ -10,11 +10,11 @@ The demo runs on the Braintree Sandbox. Everything on screen is test data, and n
 
 Complete these in the Braintree Sandbox Control Panel before the first session. Open the gear icon to reach **Account Settings** and the other settings named below.
 
-- [ ] **Merchant accounts for each currency.** The usual set-up is a GBP account (the UK Store, also the gateway's default account), an EUR account (the EU Store) and two USD accounts (one for one-time payments, one for subscriptions). Merchant account IDs differ in every Sandbox; set labels and roles on **Routing rules**. Check the accounts on **Readiness check**.
+- [ ] **Merchant accounts for each currency.** The usual set-up is a GBP account (the UK Store, also the gateway's default account), an EUR account (the EU Store) and two USD accounts (one for one-time payments, one for subscriptions). Merchant account IDs differ in every Sandbox. Check the accounts on **Readiness check**. **Routing rules** only chooses which active account takes each currency and payment type. It cannot create accounts.
 - [ ] **Subscription plans.** The **Braintree Subscription** preset appears only if a plan exists in a currency with a recurring route that does not require a bank check. Create the plan in the Control Panel, then check **Subscription plan coverage** on the Readiness check.
 - [ ] **PayPal linked to the Sandbox.** PayPal and Pay Later need a linked PayPal sandbox. Have a PayPal Sandbox buyer account ready and signed in on the presenting computer's browser.
 - [ ] **Pay Later.** The storefront shows Pay Later messages on the home, device, cart and checkout pages. Eligibility depends on the buyer's country and is not documented for the Sandbox. Check it in rehearsal.
-- [ ] **Fraud Protection Advanced.** Turn on **Premium Fraud Management Tools** (gear icon, then **Fraud Management**). Only needed for the fraud presets. Enable one premium tool at a time. Apple Pay is not compatible with Basic fraud tools.
+- [ ] **Fraud Protection Advanced.** Turn on **Premium Fraud Management Tools** (gear icon, then **Fraud Management**). Only needed for the fraud presets. Enable one premium tool at a time.
 - [ ] **Google Pay.** Turn on Google Pay (gear icon, then **Account Settings**, then **Payment Methods**).
 - [ ] **Apple Pay.** Register the tunnel domain under **Apple Pay Options**, then **Web Domains (Safari)**. See [presenting-over-https.md](presenting-over-https.md). Skip this if you will not show Apple Pay.
 - [ ] **Webhooks (optional).** Only if you want live dispute notifications. See [webhooks-and-disputes.md](webhooks-and-disputes.md). Sample notifications work without this.
@@ -31,23 +31,23 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 [ ] npm start runs; the console prints "Start here (demo hub): .../demo"
 [ ] /demo/preflight: Merchant accounts = Ready; accounts listed with the expected currencies
 [ ] /demo/preflight: Subscription plan coverage shows the plans you intend to use
-[ ] /demo/preflight: Routing set-up = "Routing rules applied" (or "Routing rules not loaded", which is also fine)
+[ ] /demo/preflight: Routing set-up = "Your routing rules are in use" (or "Automatic routing only")
 [ ] /demo/preflight: no "Review account warnings" item you cannot explain
 [ ] Storefront: device page loads; PayPal and Pay Later messages appear
 [ ] Storefront: devices -> product -> basket -> checkout reaches the payment step
 [ ] Run a payment: first preset loads; "Check where it goes" shows an account and reason
 [ ] One approved card payment completes; "Braintree confirmed the account" appears
-[ ] Bank check (EUR, required): preview shows "Required"; "No challenge" completes
+[ ] Bank check (EUR, required): preview shows "Required for this payment"; "No challenge" completes
 [ ] Bank check "Challenge": the Sandbox challenge page appears and completes (or note the result)
 [ ] PayPal one-time payment completes with a Sandbox buyer (fresh approval)
 [ ] Recurring preset: first payment saves the card; "Run next billing cycle" works
 [ ] Decline and rejection presets stop with the expected message (not "approved")
-[ ] Unsupported currency preset shows "stops before Braintree" and sends nothing
+[ ] Unsupported currency preset says "No merchant account takes this currency" and sends nothing
 [ ] Activity: the rehearsal payments appear; one row opens; actions are visible
 [ ] Reports: "Update report" works for "Last 24 hours"
 [ ] Disputes: "Check for disputes now" runs; the dispute preset's dispute appears (or shows after a short wait)
-[ ] Disputes: "Send a sample notification" records a labelled sample
-[ ] (If used) Tunnel to WEBHOOK_PORT works; a fresh Check URL notification appears
+[ ] Disputes: "Send sample notification" records a labelled sample
+[ ] (If used) Tunnel to WEBHOOK_PORT works; a fresh notification appears under "Notifications from Braintree" on Readiness check
 [ ] (If used) Apple Pay: device signed into a sandbox tester; button appears over HTTPS
 [ ] Routing rules: sign-in works with the passcode; "Restore starting routing" is tested and reverted
 [ ] Reset demo: "Clear activity history" tested; the Braintree objects are still there in the Control Panel
@@ -58,7 +58,7 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 
 ## The story in pitch order
 
-Each step matches a card on **Start here**. Timings add up to about 25 minutes. For a shorter version, use the timed scripts.
+Each step matches a card on **Start here**. Timings add up to about 28 minutes. For a shorter version, use the timed scripts.
 
 Button and link labels are as they appear on screen. The run button's label changes with the preset (for example **Check card and pay**, **Check card and authorise**, or **Run the test payment**), so use whatever the button says.
 
@@ -78,7 +78,7 @@ Button and link labels are as they appear on screen. The run button's label chan
 
 ### 2. Routing across merchant accounts (about 4 minutes)
 
-**Open:** **Run a payment** in the top navigation (`/demo/payments`).
+**Open:** **Run a payment** in the top navigation (`/demo/payments`). On screens narrower than 1116 px the links sit under **Menu**.
 
 **Click:** the first preset in **Choose a payment**. It is listed first because it uses the home currency. Its name follows the pattern "<currency> one-time purchase". Then select **Check where it goes**.
 
@@ -86,31 +86,31 @@ Button and link labels are as they appear on screen. The run button's label chan
 
 **Notice:** under **Routing and proof**, the "Goes to" box names the account, and the reason sits under it. Then select the run button (for example **Check card and pay**) and use the test card, `4111 1111 1111 1111`, with any future expiry and any 3-digit security code. After success, the **Braintree confirmed the account** panel appears.
 
-**Technical view:** switch to **Technical view** only if asked. It shows the merchant account ID and the decision trace.
+**Technical view:** switch to **Technical** (in the header, under **Detail level**) only if asked. It shows the merchant account ID and the decision trace.
 
 **Braintree products:** multiple merchant accounts, Sale.
 
 ### 3. Strong Customer Authentication with 3D Secure 2 (about 4 minutes)
 
-**Open:** the preset that begins "<currency> one-time purchase with a bank check". It is on the route that requires the bank check (EUR in this build).
+**Open:** the preset named "<currency> purchase with 3D Secure". It is on the route that requires the bank check (EUR in this build).
 
 **Click:** **Check where it goes**. In the **3D Secure 2 bank check** panel, leave **No challenge** selected, then run the payment.
 
 **Say:** "Each account's routing rules set whether card authentication is required or optional. Here it is required, so the payment cannot be sent until the bank check passes. The result comes back from Braintree."
 
-**Notice:** the panel's **Bank check policy** shows "Required", and it says the check must pass before the payment is sent. The Authentication Insight line under the panel says whether Braintree expects PSD2 authentication. After a successful payment, **Fraud chargeback liability moved to the bank** shows only if Braintree returned that.
+**Notice:** the panel's badge reads **Required for this payment**, and the line under it says "The payment only goes ahead if the bank confirms the customer." The **Bank check policy** row under **Routing and proof** shows **Required**. The Authentication Insight line inside the panel, above the result choices, says whether Braintree expects PSD2 authentication, when Braintree reports it. After a successful payment, **Fraud chargeback liability moved to the bank** shows **Yes** only if Braintree returned that. Until then it shows a dash.
 
 **Optional:** for a challenge, choose **Challenge** and follow the Sandbox page exactly as it appears. Use the card in the panel (`4000 0000 0000 2503`).
 
 **Braintree products:** 3D Secure 2, Hosted Fields.
 
-**Do not:** say the liability has shifted unless the proof says so. Do not say the bank will approve a payment. On an EUR route that offers it, the bank may grant a low-value exemption for payments under 30 EUR, which is the bank's decision. Other currencies have no limit listed in this demo. The option is not offered on a required route.
+**Do not:** say the liability has shifted unless the proof says so. Do not say the bank will approve a payment. On an optional route the panel can offer **Ask the bank to skip the check (low-value exemption)**. For EUR it appears only for amounts under 30 EUR. For other currencies it appears at any amount, because no limit is listed in this demo, and the bank decides. It is never offered on a required route.
 
 ### 4. PayPal through Braintree (about 3 minutes)
 
 **Open:** Start here, then **Open PayPal in the storefront**. That opens a device page. Show the Pay Later message under the price, then the PayPal Checkout button in the payment options.
 
-**Click:** back in **Run a payment**, the preset "PayPal one-time purchase · <currency>". In **How the customer pays**, select **PayPal**. Then approve the payment in the PayPal Sandbox window with a Sandbox buyer account.
+**Click:** back in **Run a payment**, the preset "<currency> PayPal purchase". In **How the customer pays**, select **PayPal**. Then approve the payment in the PayPal Sandbox window with a Sandbox buyer account.
 
 **Say:** "PayPal runs through Braintree, so a PayPal payment sits in the same merchant account, reporting and refund process as a card payment."
 
@@ -118,21 +118,21 @@ Button and link labels are as they appear on screen. The run button's label chan
 
 **Braintree products:** PayPal Checkout, Pay Later messaging.
 
-**Do not:** reuse an earlier PayPal approval. If the console says "That PayPal approval belongs to an earlier check", approve again.
+**Do not:** reuse an earlier PayPal approval. If the console says "That PayPal approval belongs to an earlier check", check the payment again and approve in the new PayPal window.
 
 ### 5. Recurring revenue (about 4 minutes)
 
 **Open:** **Run a payment**.
 
-**Click:** the preset "<currency> recurring billing · you run the schedule". Choose **Recurring billing** if it is not already selected. Run the first payment, which saves the card and takes the first charge.
+**Click:** the preset "<currency> recurring billing". Choose **Recurring billing** if it is not already selected. Run the first payment, which saves the card and takes the first charge.
 
-When the saved-payment panel appears, select **Run next billing cycle**. Then select **Charge a one-time payment with this card**. That one-time charge goes through the one-time account, using the same saved card.
+When the saved-payment panel appears, select **Run next billing cycle**. Then select **Charge a one-time payment with this card**. That one-off charge is routed by its own rule, using the same saved card.
 
-If the "<currency> Braintree Subscription · Braintree runs the schedule" preset is listed, show the difference: Braintree runs the schedule. Use **Check subscription status**. Select **Cancel subscription** only if you have rehearsed it, and confirm the prompt.
+If the "<currency> Braintree Subscription" preset is listed, show the difference: Braintree runs the schedule. Use **Check subscription status**. Select **Cancel subscription** only if you have rehearsed it, and confirm the prompt.
 
 **Say:** "This server runs the billing schedule, and the card is saved once for reuse. Braintree can run the schedule instead. Either way, the customer and the saved card sit on one record."
 
-**Notice:** the status line under the saved-payment panel. It reads "One saved card, two merchant accounts: the one-off charge went to …" when the follow-up lands on a different account, "One saved card, one merchant account: the one-off charge also went to …" when it stays on the same account, and "One-off charge taken on …" when the two accounts cannot be compared. Say the matching line from the 5-minute script. Recurring charges are sent as merchant-initiated charges, and the **Sent to Braintree as** line shows the value sent.
+**Notice:** the checkout status line above the payment buttons, under the card fields. The saved-payment panel has its own line with similar wording. The checkout line reads "One saved card, two merchant accounts: the one-off charge went to …" when the follow-up lands on a different account, "One saved card, one merchant account: the one-off charge also went to …" when it stays on the same account, and "One-off charge taken on …" when the two accounts cannot be compared. Say the matching line from the 5-minute script. The **Sent to Braintree as** line shows how each charge was sent: the first payment as customer present, and repeat cycles as merchant-initiated.
 
 **Braintree products:** Customer vault, Subscriptions. The different-account wording appears only when a preset charges the saved card on a different account.
 
@@ -144,7 +144,7 @@ If the "<currency> Braintree Subscription · Braintree runs the schedule" preset
 
 **Click:** a payment row to open it. Show the actions: **Capture full amount**, **Partial capture**, **Void transaction**, **Settle now · Sandbox only**, **Refund remaining amount**, **Partial refund**. Use **Apply filters** to narrow the list.
 
-Then open **Reports**. Under **Time window**, choose **Last 24 hours** or **Last 7 days**, and select **Update report**. Point to **By merchant account and currency** and **Payments**. Refunds and **Net after refunds** sit beside each account's completed value, and the settlement batches for today (UTC) are listed below.
+Then open **Reports**. Under **Show payments from**, choose **Last 24 hours** or **Last 7 days**, and select **Update report**. Point to **By merchant account**. **Refunded** and **Net after refunds** sit beside each account's **Completed value**. The **Payments** list below it shows each payment attempt, and the settlement batches for today are listed at the bottom.
 
 **Say:** "Authorise, capture, refund and void from one activity log. Each step is recorded, and Braintree's status is checked live. In the Sandbox, the log can also settle a sale on demand. The report shows payments across every merchant account."
 
@@ -160,11 +160,11 @@ Then open **Reports**. Under **Time window**, choose **Last 24 hours** or **Last
 
 **Click:** **Check for disputes now**. Run the dispute preset first if no dispute exists yet: "<currency> chargeback dispute" (the first currency with an optional bank check route, which is usually GBP), then wait a moment and check again.
 
-Show **Send a sample notification** if you need to explain signed notifications. Choose **Dispute opened** and select **Send sample notification**.
+If you need to explain signed notifications, choose **Dispute opened** under **Sample type**, then select **Send sample notification**.
 
 **Say:** "A dispute reaches us in one of two ways: Braintree sends a signed notification, or we ask Braintree directly. Either way, we only offer actions for a sale this demo made."
 
-**Notice:** each dispute shows its source: "Found with the Disputes API", "Signed webhook", or "Sample (signed locally by the Braintree SDK)". Samples cannot be accepted or evidenced.
+**Notice:** a sample is tagged **Sample** on its card. In **Technical view**, each dispute also shows its source: "Found with the Disputes API", "Signed webhook", or "Sample (signed locally by the Braintree SDK)". Samples cannot be accepted or evidenced.
 
 **Optional:** to act on a dispute, select **Accept dispute**, or **Add text evidence** with `compelling_evidence`, then **Finalise evidence**. Accept and finalise ask you to confirm.
 
@@ -176,7 +176,7 @@ Show **Send a sample notification** if you need to explain signed notifications.
 
 **Open:** **Run a payment**.
 
-**Click:** "<currency> bank decline · test amount" (expected to be declined by the bank), then "<currency> Braintree rejection · test amount" (expected to be rejected by Braintree). Then select the unsupported currency preset, "<currency> not supported · safe stop" (its label says "stops before Braintree").
+**Click:** "<currency> bank decline" (simulated outcome: **Declined by the bank**), then "<currency> Braintree rejection" (simulated outcome: **Rejected by Braintree**). Then select the unsupported currency preset, "<currency> not supported" (its subtitle starts "No merchant account takes this currency").
 
 **Say:** "A decline, a gateway rejection and an unsupported currency each stop with a plain reason. The customer and the merchant both know what happened, and nothing reaches the wrong account."
 
@@ -208,7 +208,7 @@ Show **Send a sample notification** if you need to explain signed notifications.
 
 ## Business view and Technical view
 
-The switch in the top-right corner has two options: **Business view** and **Technical view**. **Business view** is the default. Your choice is remembered in this browser.
+The switch in the header has two buttons, **Business** and **Technical** (its group is labelled Detail level). **Business view** is the default. Your choice is remembered in this browser.
 
 - **Business view** hides account IDs, the decision trace, the request and response JSON, and the technical fraud fields (fraud tool, risk score and decision reasons). Use it for most audiences.
 - **Technical view** shows merchant account IDs, the decision trace, the request the browser sent and Braintree's response (both with sensitive data removed), and the fraud tool, risk score and stored-credential value. Switch to it when an engineer asks, and switch back afterwards.
@@ -222,9 +222,9 @@ The switch in the top-right corner has two options: **Business view** and **Tech
 | "PayPal is not available in this browser." or "The PayPal Sandbox button could not start." | Allow pop-ups for this site, or use Chrome. Refresh and try again. If it still fails, skip PayPal and say so |
 | PayPal window closed | "PayPal was closed before approval. No payment was sent." Select the PayPal option again. Closing the window is safe |
 | Bank check challenge window | Follow the Sandbox page as it appears. If it is cancelled, the console says "The bank check was cancelled or did not finish. No payment was sent." Try again with the same card |
-| "Fails" was chosen, but the card authenticates | The console stops and asks for the failure test card. No payment request is sent. Replace the card and run again |
+| "The bank check passed, but you selected Fails. ..." | The console stops and no payment is sent. Use the failure test card shown above, then try again |
 | Result unknown ("Do not retry until you have checked the Braintree Sandbox Control Panel") | Do not retry. Open the transaction in the Control Panel (the console links to it), then check the payment again |
-| Nothing in **Disputes** | Select **Check for disputes now**. If there is still nothing, you may not have made a sale in this demo yet. Run the dispute preset, then check again. **Send a sample notification** is an honest fallback if you label it as a sample |
+| Nothing in **Disputes** | Select **Check for disputes now**. If there is still nothing, you may not have made a sale in this demo yet. Run the dispute preset, then check again. **Send sample notification** is an honest fallback if you label it as a sample |
 | "No notifications received yet." | Say so. Do not claim live notifications. Use the sample notification if you need to show the flow |
 | "Amount changed. Check where it goes again before paying." | Select **Check where it goes** again before you pay |
 | Fraud screening shows nothing | The preset needs Fraud Protection Advanced enabled. Check the Control Panel setting, then check the payment again |
@@ -236,9 +236,9 @@ The switch in the top-right corner has two options: **Business view** and **Tech
 - **Not shown in this demo:** Venmo (US merchants, USD only), ACH Direct Debit (US), iDEAL, Bancontact and BLIK (local methods), SEPA Direct Debit (limited pilot), Fastlane (needs provisioning), Account Updater (US-centric) and Level 2 and Level 3 data (B2B corporate cards). The hub lists these as "Also available with Braintree". Do not demonstrate them.
 - **Fraud chargeback liability.** The 3D Secure liability shift covers fraud chargebacks only. It does not cover other disputes, such as item not received or not as described. Only say it moved when the proof shows it.
 - **Bank decisions.** Authentication and exemptions are the bank's decision. Do not promise that a payment will be approved or exempted.
-- **Network tokens.** The proof panel has a "Processed with a network token" line. Do not claim network tokenisation unless it shows "Yes" in your Sandbox, and check that first.
+- **Network tokens.** In Technical view, the proof panel has a "Processed with a network token" line. Do not claim network tokenisation unless it shows "Yes" in your Sandbox, and check that first.
 - **Webhooks.** Do not claim reachability from configuration or from a past notification.
-- **Fraud decisions.** The Sandbox dashboard is illustrative. The decisions come from the test cards.
+- **Fraud decisions.** Fraud results come from Braintree's Sandbox test cards, and the premium tools must be enabled. Do not present them as live fraud decisions.
 - **Apple Pay.** Do not show a payment on a device you have not tested.
 - **Results and figures.** Do not quote conversion uplift, fee rates or interchange savings. The demo does not measure them.
 
@@ -246,7 +246,7 @@ The switch in the top-right corner has two options: **Business view** and **Tech
 
 Two things reset, and they are separate:
 
-1. **Activity history (local only).** On **Readiness check**, go to **Reset demo**, tick "I want to clear this demo's activity history.", and select **Clear activity history**. Or, on **Activity**, select **Clear activity history** and confirm the prompt. This clears the local record only. It does not change anything in Braintree.
+1. **Activity history (local only).** Open **Presenter**, then **Reset demo** on **Readiness check**, tick "I want to clear this demo's activity history.", and select **Clear activity history**. Or, on **Activity**, open **Clear activity history**, select the button in it, and confirm the prompt. This clears the local record only. It does not change anything in Braintree.
 2. **Routing (local only).** Routing changes stay until you restore them. On **Routing rules** (passcode), tick "I understand this replaces the current routing rules." and select **Restore starting routing**.
 
 Neither reset deletes Braintree transactions, customers, saved payment methods, subscriptions or disputes. If you want those gone, delete them in the Sandbox Control Panel, or start a fresh Sandbox.

@@ -18,7 +18,7 @@ const SCAN_LIMIT = 200;
 
 // Braintree transaction statuses only.
 const STATUS_LABELS = Object.freeze({
-  authorized: 'Authorised, not captured',
+  authorized: 'Awaiting capture',
   submitted_for_settlement: 'Submitted for settlement',
   settling: 'Settling',
   settlement_pending: 'Settlement pending',
@@ -58,12 +58,19 @@ function statusLabel(status) {
   return STATUS_LABELS[status] || humanise(status);
 }
 
-function statusClass(status) {
-  if (CAPTURED_STATUSES.has(status)) return 'is-completed';
-  if (status === 'authorized' || status === 'voided' || status === 'authorization_expired') {
-    return 'is-neutral';
-  }
-  return 'is-failed';
+// Each status pairs a glyph with its label, so colour is never the only signal.
+const NEUTRAL_STATUSES = new Set(['authorized', 'voided', 'authorization_expired']);
+const STATUS_ICONS = Object.freeze({ passed: '✓', neutral: '–', failed: '✕' });
+
+function statusTone(status) {
+  if (CAPTURED_STATUSES.has(status)) return 'passed';
+  if (NEUTRAL_STATUSES.has(status)) return 'neutral';
+  return 'failed';
+}
+
+// Refunds read as money out (−£5.00). Negative totals already carry the sign.
+function signedAmount(label, negative) {
+  return negative && !label.startsWith('−') ? `−${label}` : label;
 }
 
 // Braintree reports a refund as a 'credit' transaction on the same merchant account.
@@ -174,6 +181,16 @@ function buildTotals(transactions) {
   );
 }
 
+// The breakdown line under an account only appears when it adds something to the
+// attempt count: payments that did not complete, or refunds.
+function breakdownLabelFor(group) {
+  const parts = [];
+  if (group.completedCount !== group.count) parts.push(`${group.completedCount} completed`);
+  if (group.refundCount) parts.push(`${group.refundCount} ${group.refundCount === 1 ? 'refund' : 'refunds'}`);
+  if (group.authorisedCount) parts.push(`${group.authorisedCount} awaiting capture`);
+  return parts.length > 0 ? parts.join(', ') : null;
+}
+
 function totalsRow(group, accountLabels) {
   const currency = group.currency || null;
   const gross = currency ? toMinorUnits(group.completedAmounts, currency) : null;
@@ -183,6 +200,7 @@ function totalsRow(group, accountLabels) {
     merchantAccountId: group.merchantAccountId,
     currency: currency || '—',
     count: group.count,
+    breakdownLabel: breakdownLabelFor(group),
     completedCount: group.completedCount,
     completedAmountLabel: gross === null ? '—' : formatMinorUnits(gross, currency),
     refundCount: group.refundCount,
@@ -192,6 +210,15 @@ function totalsRow(group, accountLabels) {
       : formatMinorUnits(gross - refunded, currency),
     authorisedCount: group.authorisedCount,
   };
+}
+
+function humanDate(value, timeZone = 'Europe/London') {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone,
+  }).format(value);
 }
 
 // Settlement kinds as Braintree names them (capture for sales, refund for refunds).
@@ -269,6 +296,9 @@ async function buildReportViewModel({
     totals: [],
     hasRows: false,
     hasTotals: false,
+    windowEmpty: false,
+    paymentCount: 0,
+    accountCount: 0,
     truncated: false,
     listNote: null,
     totalsNote: null,
@@ -323,10 +353,14 @@ async function buildReportViewModel({
         merchantAccountId: transaction.merchantAccountId,
         currency: transaction.currency || '—',
         amountLabel: transaction.amount && transaction.currency
-          ? (sumAmounts([transaction.amount], transaction.currency) || `${transaction.amount} ${transaction.currency}`)
+          ? signedAmount(
+            sumAmounts([transaction.amount], transaction.currency) || `${transaction.amount} ${transaction.currency}`,
+            isRefund(transaction)
+          )
           : '—',
         statusLabel: statusLabel(transaction.status),
-        statusClass: statusClass(transaction.status),
+        statusTone: statusTone(transaction.status),
+        statusIcon: STATUS_ICONS[statusTone(transaction.status)],
         methodLabel: methodLabel(transaction.paymentInstrumentType),
         orderId: transaction.orderId || '—',
         transactionId: transaction.id,
@@ -339,8 +373,16 @@ async function buildReportViewModel({
         found: transactions.length,
         scanTruncated: truncated,
       });
-      base.totals = buildTotals(transactions).map((group) => totalsRow(group, accountLabels));
+      base.totals = buildTotals(transactions)
+        .map((group) => totalsRow(group, accountLabels))
+        .sort((left, right) => left.accountLabel.localeCompare(right.accountLabel) || left.currency.localeCompare(right.currency));
       base.hasTotals = base.totals.length > 0;
+      base.windowEmpty = !base.hasTotals;
+      // One figure for the window: payment attempts (every non-refund transaction,
+      // whether or not it completed), counted across every currency. Money is never
+      // added across currencies. When the scan is truncated the count is a floor.
+      base.paymentCount = base.totals.reduce((sum, total) => sum + total.count, 0);
+      base.accountCount = new Set(base.totals.map((total) => total.merchantAccountId)).size;
       if (truncated) {
         base.totalsNote = `Totals cover only the first ${SCAN_LIMIT} payments and refunds read in this window, so they may be incomplete.`;
       }
@@ -355,6 +397,8 @@ async function buildReportViewModel({
 
   const settlementDate = now.toISOString().slice(0, 10);
   base.settlement.dateLabel = `${settlementDate} (UTC)`;
+  // The heading uses the same UTC day as the query, so it always matches the batches.
+  base.settlement.headingDate = humanDate(new Date(`${settlementDate}T00:00:00Z`), 'UTC');
   try {
     if (!client) throw new Error('Reporting client unavailable');
     const summary = await client.settlementBatchSummary({ settlementDate });
@@ -365,6 +409,7 @@ async function buildReportViewModel({
         records,
         rawJson: JSON.stringify(summary.records, null, 2),
         dateLabel: base.settlement.dateLabel,
+        headingDate: base.settlement.headingDate,
       };
     } else {
       base.settlement = {
@@ -372,6 +417,7 @@ async function buildReportViewModel({
         records: [],
         rawJson: '[]',
         dateLabel: base.settlement.dateLabel,
+        headingDate: base.settlement.headingDate,
         message: 'Braintree did not return a settlement summary for today yet.',
       };
     }
@@ -382,6 +428,7 @@ async function buildReportViewModel({
       records: [],
       rawJson: '[]',
       dateLabel: base.settlement.dateLabel,
+      headingDate: base.settlement.headingDate,
       message: 'The settlement summary is unavailable right now. The payments above are still current.',
     };
   }

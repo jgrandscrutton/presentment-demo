@@ -226,28 +226,37 @@ test('preflight model projects discovery, routing, plan, and latest webhook evid
 test('webhook readiness never upgrades configured input into a reachability claim', () => {
   const missing = webhookConfiguration({});
   assert.equal(missing.state, 'unconfigured');
-  assert.match(missing.explanation, /not set up for this demo yet/);
   assert.match(missing.technicalDetail, /WEBHOOK_PUBLIC_URL is not set/);
-  assert.doesNotMatch(missing.explanation, /WEBHOOK_PUBLIC_URL/);
+  assert.doesNotMatch(missing.label, /WEBHOOK_PUBLIC_URL/);
 
   const configured = webhookConfiguration({
     WEBHOOK_PUBLIC_URL: 'https://demo-tunnel.example/api/webhooks/braintree',
   });
   assert.equal(configured.state, 'unconfirmed');
   assert.match(configured.label, /not yet confirmed/);
-  assert.match(configured.explanation, /does not contact it or claim/);
-  assert.doesNotMatch(configured.label + configured.explanation, /WEBHOOK_PUBLIC_URL/);
+  assert.doesNotMatch(configured.label, /WEBHOOK_PUBLIC_URL/);
+  assert.match(configured.technicalDetail, /does not call it/);
+  assert.doesNotMatch(configured.label + configured.technicalDetail, /reachable|reached|delivered/i);
 
   const invalid = webhookConfiguration({
     WEBHOOK_PUBLIC_URL: 'http://demo-tunnel.example/api/webhooks/braintree',
   });
   assert.equal(invalid.state, 'misconfigured');
-  assert.match(invalid.explanation, /Reachability was not checked/);
+  assert.doesNotMatch(invalid.label, /WEBHOOK_PUBLIC_URL/);
+  assert.doesNotMatch(invalid.label + invalid.technicalDetail, /reachable|reached|delivered|does not call/i);
 
   const localOnly = webhookConfiguration({
     WEBHOOK_PUBLIC_URL: 'https://localhost/api/webhooks/braintree',
   });
   assert.equal(localOnly.state, 'misconfigured');
+});
+
+test('the reset confirmation text uses the AA success text token, and the glyph colour stays on the base token', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'preflight.css'), 'utf8');
+  const rule = css.match(/\.preflight-reset-status\[data-state="success"\]\s*\{([^}]*)\}/);
+  assert.ok(rule, 'the success state rule should exist');
+  assert.match(rule[1], /color:\s*var\(--color-success-text\);/);
+  assert.doesNotMatch(rule[1], /var\(--color-success\)/);
 });
 
 test('a locally signed sample notification never counts as the receiver evidence', () => {
@@ -314,6 +323,7 @@ test('preflight template renders safe evidence and only a read-only refresh cont
   assert.match(html, /Recorded in this demo/);
   assert.match(html, /Linked to a verified payment/);
   assert.match(html, /We never assume notifications can reach this demo/);
+  assert.match(html, /Read-only: reloads accounts and plans from Braintree\. Creates nothing\./);
   assert.match(html, /action="\/demo\/preflight\/refresh" method="post"/);
   assert.equal((html.match(/<form\b/g) || []).length, 1);
   assert.equal((html.match(/<input\b/g) || []).length, 1, 'only the reset confirmation checkbox is an input');
@@ -497,7 +507,7 @@ test('the Reset demo section is wired to the local reset endpoint with a visible
   );
   const visible = businessText(html);
 
-  assert.match(html, /<section class="preflight-section preflight-reset" id="reset-demo"/);
+  assert.match(html, /<section class="preflight-reset" id="reset-demo"/);
   assert.match(visible, /Reset demo/);
   assert.match(visible, /clears only this demo's local activity history/);
   assert.match(visible, /does not change anything in Braintree/);
@@ -511,4 +521,19 @@ test('the Reset demo section is wired to the local reset endpoint with a visible
   assert.match(visible, /Sign in there with the presenter passcode first/);
   assert.match(html, /<script src="\/scripts\/presenter-reset\.js"><\/script>/);
   assert.match(html, /<code>X-Demo-Reset-Confirmation: clear-local-demo-events<\/code>/);
+});
+
+test('the readiness check words routing set-up with the same labels as the other pages', () => {
+  const labelFor = (policyStatus) => buildPreflightViewModel({
+    service: catalogService(),
+    store: eventStore([]),
+    environment: {},
+    stateOverride: catalogState({ policyStatus }),
+  }).readiness.checks.find((check) => check.label === 'Routing set-up').stateLabel;
+
+  assert.equal(labelFor('applied'), 'Your routing rules are in use');
+  assert.equal(labelFor('none'), 'Automatic routing only');
+  assert.equal(labelFor('not_loaded'), 'Automatic routing only');
+  assert.equal(labelFor('rejected'), 'Routing rules need review');
+  assert.equal(labelFor('ignored'), 'Routing rules need review');
 });

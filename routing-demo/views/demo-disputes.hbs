@@ -5,67 +5,46 @@
   <main id="main" class="disputes-page">
     <section class="page-head" aria-labelledby="page-title">
       <div class="page-head-text">
-        <h1 id="page-title">Handle chargebacks with verified context.</h1>
-        <p class="page-lead">Braintree tells us about a dispute by a signed notification, or when we ask it directly. This console only acts on disputes for sales it made.</p>
+        <h1 id="page-title">Disputes</h1>
+        <p class="page-lead">Chargebacks on this demo's sales. Accept them or send evidence from here.</p>
       </div>
     </section>
 
-    <section class="dispute-tools" aria-labelledby="tools-title">
-      <div class="section-heading dispute-heading">
-        <div>
-          <h2 id="tools-title">Check for disputes and send samples</h2>
-        </div>
-      </div>
-      <div class="dispute-tools-grid">
-        <article class="dispute-tool" id="check-disputes">
-          <h3>Check for disputes now</h3>
-          <p>Asks Braintree about up to ten of your most recent sales in this demo and records anything it finds. It only reads from Braintree and changes nothing there.</p>
-          <button id="check-disputes-button" class="secondary" type="button" data-endpoint="/demo/disputes/check">Check for disputes now</button>
-          <p id="check-disputes-status" class="dispute-tool-status" role="status" aria-live="polite"></p>
-        </article>
-        <article class="dispute-tool" id="sample-webhook">
-          <h3>Send a sample notification</h3>
-          <p>Builds a notification signed locally by the Braintree SDK and records it as if Braintree had sent it. Sample disputes are labelled as samples and cannot be accepted, evidenced or finalised.</p>
-          <form id="sample-webhook-form" class="dispute-sample-form" data-endpoint="/demo/disputes/sample-webhook">
-            <label for="sample-webhook-kind">Notification</label>
-            <select id="sample-webhook-kind" name="kind">
-              <option value="dispute_opened">Dispute opened</option>
-              <option value="dispute_won">Dispute won</option>
-              <option value="dispute_lost">Dispute lost</option>
-              <option value="subscription_charged_successfully">Subscription payment taken</option>
-              <option value="subscription_charged_unsuccessfully">Subscription payment failed</option>
-              <option value="subscription_went_past_due">Subscription past due</option>
-            </select>
-            <button type="submit" class="secondary">Send sample notification</button>
-          </form>
-          <p id="sample-webhook-status" class="dispute-tool-status" role="status" aria-live="polite"></p>
-        </article>
-      </div>
+    <section class="dispute-tools" aria-label="Dispute tools">
+      <button id="check-disputes-button" class="secondary-button" type="button" data-endpoint="/demo/disputes/check">Check for disputes now</button>
+      <form id="sample-webhook-form" class="dispute-sample-form" data-endpoint="/demo/disputes/sample-webhook">
+        <label for="sample-webhook-kind">Sample type</label>
+        <select id="sample-webhook-kind" name="kind">
+          <option value="dispute_opened">Dispute opened</option>
+          <option value="dispute_won">Dispute won</option>
+          <option value="dispute_lost">Dispute lost</option>
+          <option value="subscription_charged_successfully">Subscription payment taken</option>
+          <option value="subscription_charged_unsuccessfully">Subscription payment failed</option>
+          <option value="subscription_went_past_due">Subscription past due</option>
+        </select>
+        <button type="submit" class="secondary-button">Send sample notification</button>
+      </form>
     </section>
+    <p class="dispute-tools-help">The check reads your recent sales and changes nothing in Braintree.</p>
+    <p id="check-disputes-status" class="dispute-tool-status" role="status" aria-live="polite"></p>
+    <p id="sample-webhook-status" class="dispute-tool-status" role="status" aria-live="polite"></p>
+    <!-- Action outcomes only. The card shows the same text, so this region is for screen readers. -->
+    <p id="dispute-action-status" class="visually-hidden" role="status" aria-live="polite"></p>
 
-    <section class="dispute-workspace" aria-labelledby="activity-title">
-      <div class="section-heading dispute-heading">
-        <div>
-          <h2 id="activity-title">Dispute inbox</h2>
-          <p>The list refreshes every few seconds without reloading this page.</p>
-        </div>
-        <div class="polling-state">
-          <span aria-hidden="true"></span>
-          <span id="polling-status" role="status" aria-live="polite">Waiting for verified webhook activity…</span>
-          <span id="polling-checked" class="polling-checked"></span>
-        </div>
+    <section class="dispute-inbox" aria-labelledby="activity-title">
+      <div class="dispute-inbox-head">
+        <h2 id="activity-title">Inbox</h2>
+        <p class="dispute-polling">
+          <span id="polling-status" role="status" aria-live="polite">Checking for disputes…</span>
+          <span id="polling-checked"></span>
+        </p>
       </div>
-
-      <aside class="webhook-boundary" role="note">
-        <strong>Notifications from Braintree</strong>
-        <span>Signed notifications arrive through a secure address that only accepts Braintree messages. Dispute actions always run from this computer.</span>
-      </aside>
 
       <div id="dispute-list" class="dispute-list"></div>
-      <div id="empty-disputes" class="empty-disputes" hidden>
-        <strong>No disputes yet.</strong>
-        <span>Use Check for disputes now after a sale, or send a sample notification. To create a real dispute in the Sandbox, run a payment with the documented dispute test card.</span>
-      </div>
+      <p id="empty-disputes" class="empty-state" hidden>
+        No disputes yet. Check after a sale, or send a sample.
+        <span class="dispute-technical-note" data-audience="technical">To create a real dispute in the Sandbox, run a payment with the documented dispute test card.</span>
+      </p>
     </section>
   </main>
 

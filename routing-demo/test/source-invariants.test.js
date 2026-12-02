@@ -185,6 +185,35 @@ test('card authentication uses Braintree 3D Secure v2 before submitting an upgra
   );
 });
 
+test('every Braintree browser script is loaded at one pinned version, and device data is collected from it', () => {
+  const viewSource = fs.readFileSync(path.join(ROOT, 'views/demo.hbs'), 'utf8');
+  const clientSource = fs.readFileSync(path.join(ROOT, 'public/scripts/demo.js'), 'utf8');
+  const components = [
+    'client',
+    'hosted-fields',
+    'three-d-secure',
+    'paypal-checkout',
+    'data-collector',
+  ];
+  const versions = new Set();
+
+  for (const component of components) {
+    const tag = new RegExp(
+      `<script src="https://js\\.braintreegateway\\.com/web/([^/"]+)/js/${component}\\.min\\.js"></script>`
+    );
+    const match = viewSource.match(tag);
+    assert.ok(match, `demo.hbs must load ${component}.min.js from js.braintreegateway.com`);
+    versions.add(match[1]);
+  }
+  assert.equal(versions.size, 1, 'all five Braintree scripts share one version');
+
+  assert.match(
+    clientSource,
+    /window\.braintree\.dataCollector\.create\(\{\s*client\s*\}\)/,
+    'device data must come from the loaded data-collector component'
+  );
+});
+
 test('server enforces account-owned 3D Secure policy before card mutations', () => {
   const oneTimeSource = fs.readFileSync(
     path.join(ROOT, 'lib/payments/one-time-payment.js'),

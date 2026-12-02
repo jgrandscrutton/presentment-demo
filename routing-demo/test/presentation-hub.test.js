@@ -259,3 +259,12 @@ test('the story names each Braintree product once, with no outcomes or Sandbox h
     assert.doesNotMatch(name, /^(Settle|Processor declines|Gateway rejections|Unsupported currency|Smart routing|Server-side routing|Merchant-managed billing)$/);
   }
 });
+
+test('the Level 2 and 3 reason says the data is optional and that this demo does not send it', () => {
+  const entry = ALSO_AVAILABLE.find((item) => item.id === 'level-2-3-data');
+  assert.ok(entry, 'Level 2 and 3 is listed');
+  assert.doesNotMatch(entry.reason, /must be sent/, 'the data is optional, not required on every sale');
+  assert.match(entry.reason, /can lower card costs/);
+  assert.match(entry.reason, /Braintree support confirms eligibility/);
+  assert.match(entry.reason, /This demo does not send it\./);
+});
