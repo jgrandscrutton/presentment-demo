@@ -93,7 +93,7 @@ const STORY_STEPS = Object.freeze([
     title: 'Shopper checkout in the storefront',
     value:
       "Shoppers pay on the store's own checkout. Card fields, PayPal and Pay Later messages appear on the product and checkout pages. Apple Pay appears in Safari on Apple devices when the store runs on a secure (HTTPS) address.",
-    endsOn: 'checkout payment, before Place order',
+    endsOn: 'the storefront checkout, before Place order',
     products: Object.freeze([
       'Hosted Fields',
       '3D Secure 2',
@@ -115,7 +115,7 @@ const STORY_STEPS = Object.freeze([
     title: 'Routing across merchant accounts',
     value:
       "Every payment run from this console is routed by rule to a merchant account. Storefront checkout uses the store's own account and is not routed by these rules.",
-    endsOn: 'Activity: Open this payment in Activity',
+    endsOn: "Activity, on the payment's row",
     products: Object.freeze(['Multiple merchant accounts', 'Sale']),
     destination: Object.freeze({
       kind: 'console',
@@ -129,7 +129,7 @@ const STORY_STEPS = Object.freeze([
     title: 'Bank check on routes that require it',
     value:
       'Each route sets whether a bank check is required or optional. The proof shows whether liability for fraud chargebacks moved to the bank, and only when Braintree says it did.',
-    endsOn: 'Activity: Open this payment in Activity',
+    endsOn: "Activity, on the payment's row",
     products: Object.freeze(['3D Secure 2', 'Hosted Fields']),
     destination: Object.freeze({
       kind: 'console',
@@ -142,11 +142,11 @@ const STORY_STEPS = Object.freeze([
   }),
   Object.freeze({
     id: 'paypal-through-braintree',
-    title: 'PayPal in the same console',
+    title: 'PayPal and Pay Later in the same console',
     value:
-      'The buyer approves the payment in a PayPal Sandbox window. The result is routed like a card payment.',
-    endsOn: 'Activity: Open this payment in Activity',
-    products: Object.freeze(['PayPal Checkout']),
+      'The buyer approves in a PayPal Sandbox window, with Pay Later beside PayPal. The result is routed like a card payment.',
+    endsOn: "Activity, on the payment's row",
+    products: Object.freeze(['PayPal Checkout', 'Pay Later messaging']),
     destination: Object.freeze({
       kind: 'console',
       label: 'Run a PayPal payment',
@@ -187,7 +187,7 @@ const STORY_STEPS = Object.freeze([
     title: 'Payment operations',
     value:
       'A payment can be authorised now and captured later. Capture, void and refund are separate actions, and the activity log records each one.',
-    endsOn: 'Activity: Capture this payment in Activity',
+    endsOn: 'Activity, ready to capture',
     products: Object.freeze([
       'Authorisation',
       'Capture',
@@ -213,7 +213,7 @@ const STORY_STEPS = Object.freeze([
     title: 'Chargeback disputes',
     value:
       'A settled sale can be disputed in the Sandbox. Only sales made in this console can be linked to a case, and accept or evidence actions appear only on a linked case.',
-    endsOn: 'Disputes: Open disputes',
+    endsOn: 'Disputes',
     products: Object.freeze(['Disputes API', 'Webhooks']),
     destination: Object.freeze({
       kind: 'console',
@@ -233,7 +233,7 @@ const STORY_STEPS = Object.freeze([
     title: 'Safe failure handling',
     value:
       'A bank decline and a Braintree rejection each stop with a plain reason, and nothing is approved. The runner also stops an unsupported currency before anything is sent.',
-    endsOn: 'the result on Run a payment, with Run the approved purchase',
+    endsOn: 'the result in Run a payment',
     products: Object.freeze(['Sale']),
     destination: Object.freeze({
       kind: 'console',

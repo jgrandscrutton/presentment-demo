@@ -1,6 +1,6 @@
 (async function () {
   const container = document.querySelector('[data-storefront-payment]');
-  const messageElements = [...document.querySelectorAll('[data-paylater-message]')];
+  const messageElements = [...document.querySelectorAll('[data-paylater-message], [data-paylater-site-message]')];
   if (!container && !messageElements.length) return;
   const feedback = container?.querySelector('[data-payment-feedback]') || document.createElement('p');
   const cardFeedback = container?.querySelector('[data-card-feedback]');
@@ -112,29 +112,63 @@
     if (!(verified.liabilityShifted ?? verified.threeDSecureInfo?.liabilityShifted)) throw new Error('Card authentication was not completed. Please try again.');
     return verified.nonce;
   }
+  // A message is rebuilt when its amount changes, not updated in place: the old one is closed and cleared first, so no stale amount stays on screen.
+  const messageInstances = new Map(), messageAmounts = new Map(), messageVersions = new Map();
+  const MESSAGE_WAIT_MS = 8000;
+  // Resolves true once PayPal has inserted something into the element, false if nothing arrives in time.
+  // PayPal can resolve render() before its frame is in the DOM, so a single childElementCount check is not enough.
+  function whenMessageShows(element) {
+    if (element.childElementCount) return Promise.resolve(true);
+    return new Promise(resolve => {
+      const finish = shown => { observer.disconnect(); clearTimeout(timer); resolve(shown); };
+      const observer = new MutationObserver(() => { if (element.childElementCount) finish(true); });
+      const timer = setTimeout(() => finish(element.childElementCount > 0), MESSAGE_WAIT_MS);
+      observer.observe(element, { childList: true, subtree: true });
+    });
+  }
+  async function renderMessage(element) {
+    const version = (messageVersions.get(element) || 0) + 1;
+    messageVersions.set(element, version);
+    const previous = messageInstances.get(element);
+    messageInstances.delete(element);
+    // Never wait on the old instance: a close that hangs or throws must not stop the new amount from rendering.
+    try { Promise.resolve(previous?.close?.()).catch(() => {}); } catch { /* the message may already be gone */ }
+    element.replaceChildren();
+    element.hidden = false;
+    const amount = element.dataset.paylaterAmount;
+    messageAmounts.set(element, amount);
+    const placement = element.dataset.paylaterPlacement || (container?.dataset.kind === 'cart' ? 'cart' : amount ? 'product' : 'home');
+    try {
+      const message = paypal.Messages({ ...(amount ? { amount: Number(amount) } : {}), placement, style: element.dataset.paylaterLayout === 'flex' || element.dataset.ppStyleLayout === 'flex' ? { layout: 'flex', ratio: '20x1', color: 'blue' } : { layout: 'text', logo: { type: 'primary' }, text: { color: 'black' } } });
+      await message.render(element);
+      if (version !== messageVersions.get(element)) { try { Promise.resolve(message.close?.()).catch(() => {}); } catch { /* superseded */ } return; }
+      messageInstances.set(element, message);
+      const shown = await whenMessageShows(element);
+      if (version !== messageVersions.get(element)) return;
+      // Nothing rendered means nothing shown: no gap. The site-wide strip stays hidden until PayPal renders something into it.
+      if (shown) element.closest('[data-paylater-strip]')?.removeAttribute('hidden');
+      else { element.replaceChildren(); element.hidden = true; }
+    } catch { if (version === messageVersions.get(element)) { element.replaceChildren(); element.hidden = true; } }
+  }
   async function renderMessages() {
     if (typeof paypal.Messages !== 'function') return;
-    const instances = new Map();
-    for (const element of messageElements) {
-      const amount = element.dataset.paylaterAmount;
-      const placement = element.dataset.paylaterPlacement || (container?.dataset.kind === 'cart' ? 'cart' : amount ? 'product' : 'home');
-      try {
-        const message = paypal.Messages({ ...(amount ? { amount: Number(amount) } : {}), placement, style: element.dataset.paylaterLayout === 'flex' || element.dataset.ppStyleLayout === 'flex' ? { layout: 'flex', ratio: '20x1', color: 'blue' } : { layout: 'text', logo: { type: 'primary' }, text: { color: 'black' } } });
-        await message.render(element);
-        instances.set(element, message);
-      } catch { element.hidden = true; }
-    }
+    await Promise.all(messageElements.map(renderMessage));
     new MutationObserver(records => {
-      for (const record of records) {
-        const instance = instances.get(record.target);
-        if (instance) Promise.resolve(instance.update({ amount: Number(record.target.dataset.paylaterAmount) })).catch(() => {});
+      const changed = new Set(records.map(record => record.target));
+      for (const element of changed) {
+        if (messageAmounts.has(element) && messageAmounts.get(element) !== element.dataset.paylaterAmount) renderMessage(element);
       }
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-paylater-amount'] });
   }
   async function setupWallet() {
     const wallet = await braintree.paypalCheckout.create({ client });
-    await wallet.loadPayPalSDK(recurring ? { vault: true, intent: 'tokenize', locale: 'en_GB' } : { currency: 'GBP', intent: 'capture', components: 'buttons,messages', locale: 'en_GB', 'enable-funding': 'paylater' });
-    if (!recurring) renderMessages().catch(() => {});
+    // buyer-country is a Sandbox-only test parameter. The server sets data-buyer-country on the body only for a Sandbox gateway.
+    const buyerCountry = document.body.dataset.buyerCountry;
+    const sdkOptions = recurring
+      ? { vault: true, intent: 'tokenize', locale: 'en_GB', components: 'buttons,messages' }
+      : { currency: 'GBP', intent: 'capture', components: 'buttons,messages', locale: 'en_GB', 'enable-funding': 'paylater' };
+    await wallet.loadPayPalSDK(buyerCountry ? { ...sdkOptions, 'buyer-country': buyerCountry } : sdkOptions);
+    renderMessages().catch(() => {});
     const root = container?.querySelector('[data-paypal-buttons]');
     if (!root) return;
     const sources = recurring ? [paypal.FUNDING.PAYPAL] : [paypal.FUNDING.PAYPAL, paypal.FUNDING.PAYLATER];

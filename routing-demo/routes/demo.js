@@ -21,6 +21,7 @@ const {
 } = require('../lib/payment-methods');
 const { resolveRoute } = require('../lib/routing/resolve-route');
 const { lowValueExemptionLimitFor } = require('../lib/three-d-secure');
+const { assertSandboxConfiguration } = require('../lib/braintree/config');
 const {
   RUNNER_PATH,
   buildHubViewModel,
@@ -263,9 +264,24 @@ function toPlanDiscoveryView(planDiscovery) {
   return { status, message };
 }
 
+// The buyer-country query parameter is for Sandbox testing only. It is sent only
+// when the environment explicitly says sandbox. An unset environment passes the
+// startup check (assertSandboxConfiguration accepts it) but is not a Sandbox signal.
+function sandboxBuyerCountry(environment = process.env) {
+  const configured = environment.BRAINTREE_ENVIRONMENT ?? environment.environment;
+  if (configured == null || String(configured).trim() === '') return '';
+  try {
+    assertSandboxConfiguration(environment);
+    return 'GB';
+  } catch {
+    return '';
+  }
+}
+
 function baseViewModel(state) {
   return {
     title: 'Run a payment',
+    buyerCountry: sandboxBuyerCountry(),
     catalogAvailable: false,
     catalogStatus: state?.status || 'not_run',
     catalogStatusLabel: CATALOG_STATUS_LABELS[state?.status] || 'Not checked yet',

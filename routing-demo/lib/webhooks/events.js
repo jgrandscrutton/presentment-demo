@@ -228,6 +228,21 @@ function disputeSource(event) {
   return event?.type === 'dispute_search' ? 'disputes_api' : 'signed_webhook';
 }
 
+// Scenario ids are short, lower-case style slugs. Anything else is dropped.
+const SCENARIO_ID_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
+
+// The sale that a linked dispute belongs to: the transaction event whose id the
+// dispute record points at. Returns null when that sale is not in the list.
+function findSaleEvent(events, saleEventId, currentGateway) {
+  if (!saleEventId) return null;
+  return events.find(
+    (event) =>
+      event?.type === 'transaction' &&
+      event.id === saleEventId &&
+      event.gatewayMerchantId === currentGateway
+  ) || null;
+}
+
 function disputeActivityRows(events, gatewayMerchantId) {
   const currentGateway = nonEmptyString(gatewayMerchantId);
   if (!currentGateway || !Array.isArray(events)) return [];
@@ -253,6 +268,12 @@ function disputeActivityRows(events, gatewayMerchantId) {
     const disputeStatus = normalizeStatus(event.disputeStatus) || 'unknown';
     const linked = event.verified === true && nonEmptyString(event.relatedEventId) !== null;
     const sample = event.sample === true;
+    // Only a linked real sale names itself and links to Activity. Samples and
+    // unlinked disputes carry null, so the client never offers a sale link for them.
+    const saleEvent = linked && !sample
+      ? findSaleEvent(events, nonEmptyString(event.relatedEventId), currentGateway)
+      : null;
+    const saleScenarioId = safeString(saleEvent?.scenarioId, 120);
     rows.push({
       eventId,
       source: disputeSource(event),
@@ -270,6 +291,8 @@ function disputeActivityRows(events, gatewayMerchantId) {
       amount: safeString(event.amount, 80),
       currency: safeString(event.currency, 12)?.toUpperCase() || null,
       linked,
+      saleEventId: saleEvent ? safeString(saleEvent.id, 120) : null,
+      saleScenarioId: saleScenarioId && SCENARIO_ID_PATTERN.test(saleScenarioId) ? saleScenarioId : null,
       // Sample disputes never exist in Braintree, so they are never actionable.
       actionable: linked && !sample && disputeStatus === 'open',
     });

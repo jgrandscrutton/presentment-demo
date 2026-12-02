@@ -1263,6 +1263,122 @@ test('expected processor declines and gateway rejections are successful demo obs
   }
 });
 
+test('a PayPal decline or rejection is a clean, recorded observation with no card fields', async (t) => {
+  const cases = [
+    {
+      expectedOutcome: 'processor_declined',
+      amount: '2001.00',
+      status: 'processor_declined',
+      processorResponseCode: '2038',
+      outcome: 'expected_processor_declined',
+    },
+    {
+      expectedOutcome: 'gateway_rejected',
+      amount: '5001.00',
+      status: 'gateway_rejected',
+      gatewayRejectionReason: 'application_incomplete',
+      outcome: 'expected_gateway_rejected',
+    },
+  ];
+
+  for (const fixture of cases) {
+    await t.test(`PayPal ${fixture.expectedOutcome}`, async () => {
+      const catalogService = createFakeCatalogService({
+        accounts: [
+          createAccount('account-gbp', 'GBP', ['one_time'], {
+            isDefault: true,
+            paymentMethods: ['card', 'paypal'],
+          }),
+        ],
+      });
+      const saleResult = (request) => ({
+        success: false,
+        message: 'Expected PayPal Sandbox failure',
+        transaction: {
+          id: `txn-paypal-${fixture.expectedOutcome}`,
+          status: fixture.status,
+          amount: request.amount,
+          currencyIsoCode: 'GBP',
+          merchantAccountId: request.merchantAccountId,
+          paymentInstrumentType: 'paypal_account',
+          processorResponseCode: fixture.processorResponseCode,
+          gatewayRejectionReason: fixture.gatewayRejectionReason,
+          paypalAccount: { payerEmail: 'sandbox-buyer@example.test', paymentId: 'PAY-SANDBOX' },
+        },
+      });
+
+      await withHarness({
+        catalogService,
+        saleResult,
+        nonceDetails: {
+          type: 'PayPalAccount',
+          details: { payerInfo: { countryCode: 'GB' } },
+        },
+      }, async ({ post, calls, store }) => {
+        const response = await post('/payments/one-time', {
+          scenarioId: 'gbp-paypal',
+          currency: 'GBP',
+          paymentType: 'one_time',
+          paymentMethod: 'paypal',
+          amount: fixture.amount,
+          expectedOutcome: fixture.expectedOutcome,
+          paymentMethodNonce: 'paypal-nonce-secret',
+        });
+
+        assert.equal(response.status, 200);
+        assert.equal(response.body.success, true);
+        assert.equal(response.body.paymentApproved, false);
+        assert.deepEqual(response.body.demoOutcome, {
+          expected: fixture.expectedOutcome,
+          actual: fixture.expectedOutcome,
+          matched: true,
+        });
+        assert.equal(response.body.paymentMethodVerification.passed, true);
+        assert.equal(response.body.threeDSecureVerification.applicable, false);
+        assert.equal(calls.sale.length, 1);
+        assert.equal(calls.sale[0].amount, fixture.amount);
+        assert.equal(store.events.at(-1).outcome, fixture.outcome);
+        assert.equal(store.events.at(-1).paymentMethodType, 'paypal');
+        assert.equal(store.events.at(-1).responsePaymentInstrumentType, 'paypal_account');
+        // No card-only fields reach the business view.
+        const cardFields = JSON.stringify(response.body).match(/creditCard|cardType|lastTwo|lastFour|bin"/g);
+        assert.equal(cardFields, null);
+        assertNoSensitiveOutput(response.text, ['paypal-nonce-secret']);
+      });
+    });
+  }
+});
+
+test('a PayPal decline at any amount other than its Sandbox trigger never reaches Braintree', async () => {
+  const catalogService = createFakeCatalogService({
+    accounts: [
+      createAccount('account-gbp', 'GBP', ['one_time'], {
+        isDefault: true,
+        paymentMethods: ['card', 'paypal'],
+      }),
+    ],
+  });
+
+  await withHarness({
+    catalogService,
+    nonceDetails: { type: 'PayPalAccount', details: { payerInfo: { countryCode: 'GB' } } },
+  }, async ({ post, calls }) => {
+    const response = await post('/payments/one-time', {
+      scenarioId: 'gbp-paypal',
+      currency: 'GBP',
+      paymentType: 'one_time',
+      paymentMethod: 'paypal',
+      amount: '10.00',
+      expectedOutcome: 'processor_declined',
+      paymentMethodNonce: 'paypal-nonce-secret',
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error.code, 'INVALID_AMOUNT');
+    assert.equal(calls.sale.length, 0);
+  });
+});
+
 test('sandbox outcomes require their exact documented amount and valid choices', async () => {
   await withHarness({}, async ({ post, calls }) => {
     const wrongTrigger = await post('/payments/one-time', {
@@ -1330,6 +1446,10 @@ test('an unexpected approval is not reported as a matched decline demonstration'
     assert.equal(response.body.success, false);
     assert.equal(response.body.paymentApproved, true);
     assert.equal(response.body.error.code, 'UNEXPECTED_DEMO_OUTCOME');
+    assert.equal(
+      response.body.error.message,
+      'Braintree approved this payment, but the plan was Declined by the bank. Do not retry this transaction.'
+    );
     assert.deepEqual(response.body.demoOutcome, {
       expected: 'processor_declined',
       actual: 'approved',

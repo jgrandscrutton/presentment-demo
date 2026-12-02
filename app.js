@@ -6,6 +6,7 @@ const logger = require('morgan');
 const session = require('express-session');
 const { randomUUID } = require('node:crypto');
 const { store, billing } = require('./config/payment-runtime');
+const { environment: braintreeEnvironment, buyerCountryFor } = require('./config/braintree-environment');
 const { createRoutingDemoApp } = require('./routing-demo');
 // The console's presenter bar partial is shared with the storefront layout.
 const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
@@ -30,7 +31,6 @@ app.engine('hbs', exphbs.engine({
     incremented: n => n + 1,
     decremented: n => Math.max(0, n - 1),
     itemTotal: (price, quantity) => (price * quantity).toFixed(2),
-    or: (left, right) => Boolean(left || right),
   }
 }));
 app.set('view engine', 'hbs');
@@ -54,6 +54,7 @@ app.use(session({
 app.use((req, res, next) => {
   req.session.billingOwner ||= randomUUID();
   res.locals.cartCount = (req.session.cart || []).reduce((sum, item) => sum + item.quantity, 0);
+  res.locals.buyerCountry = buyerCountryFor(braintreeEnvironment);
   next();
 });
 
@@ -68,5 +69,10 @@ app.use('/', require('./routes/index'));
 app.use('/', storeRouter);
 app.use('/basic', basicRouter);
 app.use('/api', apiRouter)
+// Unknown storefront pages get the storefront 404 inside the main layout (API paths keep their own JSON responses).
+app.use((req, res, next) => {
+  if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+  res.status(404).render('404', { title: 'Not Found' });
+});
 
 module.exports = app;

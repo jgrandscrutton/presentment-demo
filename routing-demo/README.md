@@ -208,6 +208,10 @@ PayPal:
 - **Successful PayPal payments need a fresh browser approval.** A static test nonce is not reliable on a Sandbox linked to PayPal. Processor code `2069` (`PayPal Blocking Duplicate Order IDs`) was seen when a static one-time nonce was replayed.
 - **`demo:verify` refuses PayPal scenarios** unless `--allow-mocked-paypal` is passed, and then only with Braintree mocked PayPal testing.
 - **PayPal JS.** The console uses the `paypal-checkout` component from Braintree JavaScript v3, not the v6 PayPal client.
+- **Buttons.** The runner renders one PayPal button per funding source: PayPal always, and Pay Later on one-time checkout when `isEligible()` is true. It never renders the default stack, so no SEPA or card buttons. Every callback is shared by both buttons, and teardown removes both.
+- **SDK options.** One-time checkout loads `components: 'buttons,messages'` with `enable-funding: paylater`. Saved PayPal (Vault) loads neither. `buyer-country: GB` is sent in either flow only when `sandboxBuyerCountry()` in `routes/demo.js` passes the Sandbox check. That is a configuration check, not a live Braintree check, and PayPal says not to send the parameter in production.
+- **Messages.** The Pay Later message sits under the buttons on one-time checkout, with the entered amount. It is redrawn when the amount changes, and stays hidden when PayPal renders nothing.
+- **Outcomes.** One-time PayPal offers Approved, Declined by PayPal and Rejected by Braintree, with the same trigger amounts as cards. Saved PayPal is approved only. Braintree's Sandbox behaviour for PayPal declines and rejections is not confirmed (see `.claude/handoff/braintree-research.md`).
 
 Amounts and currency:
 

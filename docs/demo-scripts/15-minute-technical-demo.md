@@ -23,7 +23,7 @@ Say:
 
 ## 1:00 to 2:00: Storefront checkout (step 1, stop at payment)
 
-Select **Open a device in the storefront**. Add a device to the basket, select **Checkout**, continue as a guest, enter a shipping address and select **Continue to payment**. Stop before **Place order**.
+Select **Open a device in the storefront**. Add a device to the basket, select **Checkout**, continue as a guest, enter a shipping address and select **Continue to payment**. Stop before **Place order**. On the way, point to the Pay Later message under the menu bar, and to the Pay Later button beside PayPal on the device and checkout pages, when PayPal offers it. At 1280 x 720 the PayPal buttons sit below the fold, so scroll to them.
 
 Say:
 
@@ -59,7 +59,7 @@ Say:
 
 ## 5:00 to 7:00: Bank check, liability and a failure (step 3)
 
-Select the preset named "<currency> purchase with a bank check" (the currency with a required route). Select **Check where it goes**. Point to **Bank check policy**, **Applies to** (Technical view) and **Bank check result**.
+Select the preset named "<currency> purchase with a bank check" (the currency with a required route; in this Sandbox that is EUR, so say the payment is in euros). Select **Check where it goes**. Point to **Bank check policy**, **Applies to** (Technical view) and **Bank check result**.
 
 Under **Bank check result to test**, leave **No challenge** selected. Type `4000 0000 0000 2701`, not the standard card, because a standard card can trigger a challenge on this route. Run it with **Check card and pay**. If a Sandbox page asks for a code, enter `1234`.
 
@@ -69,19 +69,21 @@ Say:
 
 > The policy is enforced on the server before any sale. The proof shows the bank check result and the liability fields Braintree returned. We do not infer liability from our own settings.
 
-Then choose **Fails** and type `4000 0000 0000 2925`, or `4000 0000 0000 2370` for a failure after a challenge. The console stops before any payment request if the card does not match the chosen result. Retry on the page.
+Then choose **Fails** and type `4000 0000 0000 2925`, or `4000 0000 0000 2370` for a failure after a challenge. Choosing **Fails** always stops in the console before any payment is sent. Typing `2925` with **No challenge** on the GBP one-time preset does reach Braintree, which rejected it in the Sandbox run, and the console shows **Different from the plan**. Mark that result check in rehearsal. Retry on the page.
 
 If the card fields are not set up for the failure path, say so and move on.
 
-## 7:00 to 8:00: PayPal (step 4)
+## 7:00 to 8:00: PayPal and Pay Later (step 4)
 
-Select the "<currency> PayPal purchase" preset. Show that the **Goes to** account is the same as the card route for the same currency and payment type.
+Select the "<currency> PayPal purchase" preset. Show that the **Goes to** account is the same as the card route for the same currency and payment type. The panel shows the PayPal button and, on a one-time payment, the Pay Later button beside it when PayPal says it is eligible, with a Pay Later message. Only these two buttons appear.
 
 Say:
 
 > The payment method does not change the routing. Card and PayPal are routed by currency and payment type alone.
 
 Approve in the PayPal Sandbox window with a Sandbox buyer. Each approval is fresh.
+
+Optional, check in rehearsal first: **Simulate the result** offers **Declined by PayPal** (2001.00) and **Rejected by Braintree** (5001.00). Braintree's documentation does not confirm the PayPal decline for this Sandbox, and a mocked-flow probe matched only the rejection. If Braintree approves a planned decline, the proof reads **Different from the plan**.
 
 ## 8:00 to 10:00: Recurring billing and vault boundaries (step 5)
 

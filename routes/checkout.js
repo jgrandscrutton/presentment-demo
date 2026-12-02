@@ -13,7 +13,7 @@ function getCartSummary(req) {
 router.get('/', (req, res) => {
   const { cart, total, isEmpty } = getCartSummary(req);
   if (isEmpty) return res.redirect('/cart');
-  res.render('checkout-account', { title: 'Checkout', cart, total, storefrontMessaging: true });
+  res.render('checkout-account', { title: 'Checkout', cart, total });
 });
 
 router.post('/account', (req, res) => {
@@ -29,7 +29,7 @@ router.get('/shipping', (req, res) => {
   if (isEmpty) return res.redirect('/cart');
   if (!req.session.checkoutAccount) return res.redirect('/checkout');
   const shipping = req.session.checkoutShipping || {};
-  res.render('checkout-shipping', { title: 'Shipping | Checkout', cart, total, shipping, storefrontMessaging: true });
+  res.render('checkout-shipping', { title: 'Shipping | Checkout', cart, total, shipping });
 });
 
 router.post('/shipping', (req, res) => {

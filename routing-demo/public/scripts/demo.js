@@ -87,8 +87,12 @@
     threeDSecureCardCopy: document.querySelector('#three-d-secure-card-copy'),
     threeDSecureCardNumber: document.querySelector('#three-d-secure-card-number'),
     threeDSecureStatus: document.querySelector('#three-d-secure-status'),
+    threeDSecureRawStatus: document.querySelector('#three-d-secure-raw-status'),
+    threeDSecureRawStatusCode: document.querySelector('#three-d-secure-raw-status-code'),
     paypalFields: document.querySelector('#paypal-fields'),
     paypalButton: document.querySelector('#paypal-button'),
+    paypalPaylaterButton: document.querySelector('#paypal-paylater-button'),
+    paypalMessages: document.querySelector('#paypal-messages'),
     paypalFlowCopy: document.querySelector('#paypal-flow-copy'),
     checkoutStatus: document.querySelector('#checkout-status'),
     recurringNotice: document.querySelector('#recurring-notice'),
@@ -129,6 +133,8 @@
     threeDSecurePolicyProof: document.querySelector('#three-d-secure-policy-proof'),
     threeDSecureScopeProof: document.querySelector('#three-d-secure-scope-proof'),
     threeDSecureStatusProof: document.querySelector('#three-d-secure-status-proof'),
+    threeDSecureRawProofRow: document.querySelector('#three-d-secure-raw-proof-row'),
+    threeDSecureRawProof: document.querySelector('#three-d-secure-raw-proof'),
     liabilityShiftPossibleProof: document.querySelector('#liability-shift-possible-proof'),
     liabilityShiftedProof: document.querySelector('#liability-shifted-proof'),
     vaultCheckProofRow: document.querySelector('#vault-check-proof-row'),
@@ -161,6 +167,12 @@
   const expectedOutcomeLabels = {
     approved: 'Approved',
     processor_declined: 'Declined by the bank',
+    gateway_rejected: 'Rejected by Braintree',
+  };
+  // PayPal words its two failures its own way. Every outcome label in the
+  // runner goes through outcomeLabelFor, so the words never drift apart.
+  const paypalOutcomeLabels = {
+    processor_declined: 'Declined by PayPal',
     gateway_rejected: 'Rejected by Braintree',
   };
 
@@ -234,8 +246,13 @@
   let hostedFieldsInstance = null;
   let threeDSecureInstance = null;
   let paypalCheckoutInstance = null;
-  let paypalButtonInstance = null;
+  // One entry per paypal.Buttons rendered (PayPal, and Pay Later on checkout).
+  let paypalButtonInstances = [];
   let paypalSdkConfigurationKey = null;
+  // The paypal namespace and flow of the current setup; null when none is live.
+  let paypalCurrentSetup = null;
+  // The Pay Later message under the buttons, and a token that drops stale renders.
+  let paypalMessagesToken = 0;
   const paypalSdkCache = new Map();
   let paymentSetupLifecycle = Promise.resolve();
   let paymentSetupReady = false;
@@ -277,6 +294,18 @@
 
   function isPayPalSelected() {
     return selectedPaymentMethod() === paymentMethodPayPalId;
+  }
+
+  function outcomeLabelFor(outcome, paymentMethod = selectedPaymentMethod()) {
+    if (paymentMethod === paymentMethodPayPalId && paypalOutcomeLabels[outcome]) {
+      return paypalOutcomeLabels[outcome];
+    }
+    return expectedOutcomeLabels[outcome];
+  }
+
+  // Sandbox only: the server sets this from the Sandbox check; empty otherwise.
+  function paypalBuyerCountry() {
+    return form?.dataset?.buyerCountry || '';
   }
 
   function normalizeThreeDSecurePolicy(value) {
@@ -641,8 +670,18 @@
     }
   }
 
+  // The select's own option text follows the chosen method (card or PayPal).
+  function refreshExpectedOutcomeLabels() {
+    for (const option of elements.expectedOutcome?.options || []) {
+      if (expectedOutcomeLabels[option.value]) {
+        option.textContent = outcomeLabelFor(option.value);
+      }
+    }
+  }
+
   function refreshPaymentMethodPresentation() {
     const paypalSelected = isPayPalSelected();
+    refreshExpectedOutcomeLabels();
     const subscriptionBlocked = cardSubscriptionBlocked();
     const cardReady = paymentSetupReady && !paypalSelected && !subscriptionBlocked;
     const paymentActionAvailable =
@@ -744,8 +783,7 @@
     }
     elements.currency.disabled = disabled;
     elements.transactionMode.disabled = disabled || isRecurringIntent();
-    elements.expectedOutcome.disabled =
-      disabled || isRecurringIntent() || isPayPalSelected();
+    elements.expectedOutcome.disabled = disabled || isRecurringIntent();
     if (elements.recurringModel) elements.recurringModel.disabled = disabled;
     if (elements.planId) {
       elements.planId.disabled =
@@ -857,8 +895,7 @@
       elements.expectedOutcome.disabled = true;
     } else {
       elements.transactionMode.disabled = catalogUnavailable || paymentRunning;
-      elements.expectedOutcome.disabled =
-        catalogUnavailable || paymentRunning || isPayPalSelected();
+      elements.expectedOutcome.disabled = catalogUnavailable || paymentRunning;
     }
 
     if (elements.recurringOptions) elements.recurringOptions.hidden = !recurring;
@@ -903,10 +940,9 @@
 
   function updateExpectedOutcomeConfiguration({ resetAmount = true } = {}) {
     const option = selectedCurrencyOption();
-    const expectedOutcome = isRecurringIntent() || isPayPalSelected()
-      ? 'approved'
-      : elements.expectedOutcome.value;
-    if (isRecurringIntent() || isPayPalSelected()) {
+    // Saved-method (recurring) charges are approved only; the server refuses other outcomes.
+    const expectedOutcome = isRecurringIntent() ? 'approved' : elements.expectedOutcome.value;
+    if (isRecurringIntent()) {
       elements.expectedOutcome.value = 'approved';
     }
     // A fraud preset is triggered by its test card, so it keeps the normal
@@ -941,12 +977,14 @@
       elements.amount.max = sandboxAmount || '0';
       if (sandboxAmount) elements.amount.value = sandboxAmount;
       if (elements.demoRate) {
-        elements.demoRate.textContent = `${expectedOutcomeLabels[expectedOutcome]}; fixed Sandbox test amount, not a converted price`;
+        elements.demoRate.textContent = `${outcomeLabelFor(expectedOutcome)}; fixed Sandbox test amount, not a converted price`;
       }
       elements.sandboxOutcomeNotice.hidden = false;
     }
 
     updateRunButtonLabel();
+    // The amount can change in code (outcome or demo amount), with no input event.
+    if (paypalCurrentSetup) renderPayPalMessages();
   }
 
   function updateRunButtonLabel() {
@@ -967,7 +1005,9 @@
     } else if (fraudScenarioCardNumber) {
       elements.runButtonLabel.textContent = 'Run the fraud test';
     } else if (expectedOutcome === 'processor_declined') {
-      elements.runButtonLabel.textContent = 'Run the bank decline test';
+      elements.runButtonLabel.textContent = isPayPalSelected()
+        ? 'Run the PayPal decline test'
+        : 'Run the bank decline test';
     } else if (expectedOutcome === 'gateway_rejected') {
       elements.runButtonLabel.textContent = 'Run the Braintree rejection test';
     } else if (elements.transactionMode.value === 'authorize_only') {
@@ -1105,20 +1145,24 @@
   }
 
   async function teardownPayPal() {
-    const button = paypalButtonInstance;
+    const entries = paypalButtonInstances;
     const instance = paypalCheckoutInstance;
-    paypalButtonInstance = null;
+    paypalButtonInstances = [];
+    paypalMessagesToken += 1;
+    paypalCurrentSetup = null;
     paypalCheckoutInstance = null;
     paypalSdkConfigurationKey = null;
 
-    if (button && typeof button.close === 'function') {
-      try {
-        await button.close();
-      } catch {
-        // The PayPal iframe may already have closed itself.
-      }
-    }
+    await closePayPalEntries(entries);
     if (elements.paypalButton) elements.paypalButton.replaceChildren();
+    if (elements.paypalPaylaterButton) {
+      elements.paypalPaylaterButton.replaceChildren();
+      elements.paypalPaylaterButton.hidden = true;
+    }
+    if (elements.paypalMessages) {
+      elements.paypalMessages.replaceChildren();
+      elements.paypalMessages.hidden = true;
+    }
 
     if (instance && typeof instance.teardown === 'function') {
       try {
@@ -1236,10 +1280,12 @@
     if (elements.threeDSecureScopeProof) {
       elements.threeDSecureScopeProof.textContent = 'This payment';
     }
+    renderProofRawStatus(null, false);
     if (elements.threeDSecureStatusProof) {
       elements.threeDSecureStatusProof.textContent = 'Not run';
       delete elements.threeDSecureStatusProof.dataset.state;
     }
+    renderRawThreeDSecureStatus('');
     for (const field of [
       elements.liabilityShiftPossibleProof,
       elements.liabilityShiftedProof,
@@ -1254,6 +1300,7 @@
     if (typeof status !== 'string' || status.trim() === '') return null;
     const normalized = status.trim().toLowerCase();
     const labels = {
+      authenticate_frictionless_failed: 'Bank check failed without a challenge',
       authenticate_successful: 'Authenticated',
       authenticate_attempt_successful: 'Authentication attempted',
       authenticate_rejected: 'Authentication rejected',
@@ -1264,10 +1311,8 @@
       lookup_bypassed: 'Bank check skipped',
       lookup_error: 'Bank check error',
     };
-    if (labels[normalized]) return labels[normalized];
-    return normalized
-      .replaceAll('_', ' ')
-      .replace(/\b\w/g, (character) => character.toUpperCase());
+    // Unknown Braintree statuses never reach the business view as raw codes.
+    return labels[normalized] || 'Bank check result recorded';
   }
 
   // The bank check shown for the charge on screen. A charge taken from a saved
@@ -1282,6 +1327,19 @@
   function storedBankCheckLabel(verification) {
     return readableThreeDSecureStatus(verification?.status) ||
       (verification?.performed ? 'Bank check run' : 'Bank check not run');
+  }
+
+  // The raw Braintree status sits in the proof table for Technical view only.
+  // Business view never shows it, and it stays hidden when there is no bank check of this charge.
+  function renderProofRawStatus(verification, applicable) {
+    const row = elements.threeDSecureRawProofRow;
+    if (!row || !elements.threeDSecureRawProof) return;
+    const ownCheck = applicable &&
+      verification?.evidenceScope !== 'vault_setup' &&
+      verification?.transactionAuthenticated !== false;
+    const raw = ownCheck && typeof verification?.status === 'string' ? verification.status.trim() : '';
+    elements.threeDSecureRawProof.textContent = raw;
+    row.hidden = raw === '';
   }
 
   function renderLiabilityValue(element, value, { notApplicable = false } = {}) {
@@ -1340,6 +1398,7 @@
     elements.threeDSecureStatusProof.textContent = applicable
       ? ownBankCheckLabel(verification)
       : 'Not applicable';
+    renderProofRawStatus(verification, applicable);
     if (verification.passed === false) {
       elements.threeDSecureStatusProof.dataset.state = 'failed';
     } else if (verification.performed) {
@@ -1819,8 +1878,9 @@
     if (payload.paymentApproved === true) {
       return 'Braintree approved this payment, but this test expected it to fail. Do not retry. Check it in Activity first.';
     }
-    const actual = expectedOutcomeLabels[payload.demoOutcome?.actual];
-    const expected = expectedOutcomeLabels[payload.demoOutcome?.expected];
+    const resultMethod = payload.request?.paymentMethod || selectedPaymentMethod();
+    const actual = outcomeLabelFor(payload.demoOutcome?.actual, resultMethod);
+    const expected = outcomeLabelFor(payload.demoOutcome?.expected, resultMethod);
     if (actual && expected) {
       return `Braintree returned "${actual}", not "${expected}". Do not retry. Check it in Activity first.`;
     }
@@ -1913,19 +1973,28 @@
   function renderBankCheckAnswer(payload) {
     const verification = payload?.threeDSecureVerification;
     if (!verification || verification.applicable === false || verification.performed !== true) {
+      renderRawThreeDSecureStatus('');
       return;
     }
+    renderRawThreeDSecureStatus(verification.status);
     if (verification.liabilityShifted === true) {
       setThreeDSecureStatus('Bank check passed.', 'authenticated');
       return;
     }
-    const answer = verification.status === 'authenticate_frictionless_failed'
-      ? 'Bank check failed without a challenge.'
-      : `Bank check result: ${readableThreeDSecureStatus(verification.status) || 'not reported'}.`;
+    const readable = readableThreeDSecureStatus(verification.status);
+    const answer = readable ? `${readable}.` : 'Bank check result not reported.';
     setThreeDSecureStatus(
       `${answer} Liability for fraud chargebacks did not move to the bank.`,
       'failed'
     );
+  }
+
+  // The raw Braintree status sits beside the plain copy. Technical view only.
+  function renderRawThreeDSecureStatus(status) {
+    const raw = typeof status === 'string' ? status.trim() : '';
+    if (!elements.threeDSecureRawStatus || !elements.threeDSecureRawStatusCode) return;
+    elements.threeDSecureRawStatusCode.textContent = raw;
+    elements.threeDSecureRawStatus.hidden = raw === '';
   }
 
   function renderPaymentResult(payload, httpOk, outcomeUncertain = false) {
@@ -1952,8 +2021,9 @@
       const expectedFailureObserved =
         payload.demoOutcome?.matched === true &&
         ['processor_declined', 'gateway_rejected'].includes(actualOutcome);
+      const resultMethod = payload.request?.paymentMethod || selectedPaymentMethod();
       const succeededMessage = expectedFailureObserved
-        ? `${expectedOutcomeLabels[actualOutcome]} as planned. No payment was approved, and Braintree's answer matches the plan.`
+        ? `${outcomeLabelFor(actualOutcome, resultMethod)} as planned. No payment was approved, and Braintree's answer matches the plan.`
         : payload.transactionStatus === 'authorized'
           ? 'Authorised, not yet captured. Braintree confirmed the account and currency. Capture it in Activity when you are ready.'
           : `${paymentMethodLabels[payload.request?.paymentMethod] || 'Payment'} confirmed. Braintree processed it on the account we planned.`;
@@ -2024,16 +2094,10 @@
     if (payload.error?.code === 'UNEXPECTED_DEMO_OUTCOME') {
       freshPreviewRequired = true;
       setInspectorState('Different from the plan', 'blocked');
-      // Plain copy for the approved case, whatever the server text says.
-      const expectedPlain = {
-        gateway_rejected: 'to be rejected',
-        processor_declined: 'to be declined by the bank',
-      }[payload.demoOutcome?.expected] || 'a different result';
+      // The server sentence uses the same outcome labels as the rest of the runner.
       setCheckoutStatus(
-        payload.paymentApproved === true
-          ? `Braintree approved this payment, but this test expected it ${expectedPlain}. Do not retry.`
-          : payload.error.message ||
-            'Braintree returned a different result from the one this test simulates. Check the payment again before retrying.',
+        payload.error.message ||
+          'Braintree returned a different result from the plan. Check the payment again before retrying.',
         payload.paymentApproved ? 'warning' : 'blocked'
       );
       const mismatchActivity = activityHrefFor(payload);
@@ -2517,11 +2581,13 @@
       : 'capture';
   }
 
-  function paypalConfiguration(routePayload) {
+  // Pay Later is offered on one-time checkout only. The saved-PayPal (Vault)
+  // flow never gets it, because PayPal does not offer Pay Later on Vault.
+  function paypalConfiguration(routePayload, { buyerCountry = '' } = {}) {
     const flow = isRecurringIntent() ? 'vault' : 'checkout';
     const intent = flow === 'vault' ? 'tokenize' : paypalIntentForCurrentMode();
     const accountId = routePayload.route.account?.merchantAccountId || 'account';
-    const key = [accountId, elements.currency.value, flow, intent].join('|');
+    const key = [accountId, elements.currency.value, flow, intent, buyerCountry || 'none'].join('|');
     let hash = 2166136261;
     for (let index = 0; index < key.length; index += 1) {
       hash ^= key.charCodeAt(index);
@@ -2531,6 +2597,7 @@
     return {
       flow,
       intent,
+      buyerCountry,
       key,
       namespace: `MerchantDemoPayPal_${(hash >>> 0).toString(36)}`,
     };
@@ -2545,7 +2612,14 @@
       : {
           currency: elements.currency.value,
           intent: configuration.intent,
+          components: 'buttons,messages',
+          'enable-funding': 'paylater',
         };
+    // buyer-country is a PayPal Sandbox testing parameter. It is sent only when
+    // the server says the console is on Sandbox, so the labels read in English.
+    if (configuration.buyerCountry) {
+      options['buyer-country'] = configuration.buyerCountry;
+    }
     options.dataAttributes = { namespace: configuration.namespace };
 
     await paypalCheckoutInstance.loadPayPalSDK(options);
@@ -2560,12 +2634,10 @@
     return paypal;
   }
 
-  function buildPayPalButton(
-    paypal,
-    paypalCheckoutInstance,
-    generation,
-    configuration
-  ) {
+  // One paypal.Buttons per funding source, so the panel shows only PayPal and
+  // Pay Later (never the default stack). Every callback is shared by both.
+  // Returns entries for the render loop: { button, selector, container, optional }.
+  function buildPayPalButtons(paypal, paypalCheckoutInstance, generation, configuration) {
     let submittedIntent = null;
 
     function beginApproval() {
@@ -2627,12 +2699,6 @@
         handleClientPaymentError(error, submittedIntent || currentIntent(), false);
         finishPaymentProcessing();
       },
-      style: {
-        color: 'gold',
-        height: 45,
-        label: paymentMethodPayPalId,
-        shape: 'rect',
-      },
     };
 
     if (configuration.flow === 'vault') {
@@ -2655,7 +2721,118 @@
       };
     }
 
-    return paypal.Buttons(callbacks);
+    const fundingSources = [{
+      fundingSource: paypal.FUNDING?.PAYPAL ?? paymentMethodPayPalId,
+      label: paymentMethodPayPalId,
+      selector: '#paypal-button',
+      container: elements.paypalButton,
+      optional: false,
+    }];
+    if (configuration.flow === 'checkout') {
+      fundingSources.push({
+        fundingSource: paypal.FUNDING?.PAYLATER ?? 'paylater',
+        label: 'paylater',
+        selector: '#paypal-paylater-button',
+        container: elements.paypalPaylaterButton,
+        optional: true,
+      });
+    }
+
+    // Only the PayPal button carries a label. The PayPal SDK rejects some label
+    // values for other funding sources (it threw "Invalid label: paylater"), so
+    // Pay Later gets shape and height alone and inherits PayPal's default copy.
+    // A setup that throws while building an optional source is skipped, so it
+    // can never block the PayPal button.
+    const entries = [];
+    for (const source of fundingSources) {
+      const style = { color: 'gold', height: 45, shape: 'rect' };
+      if (!source.optional) style.label = source.label;
+      try {
+        entries.push({
+          button: paypal.Buttons({
+            ...callbacks,
+            fundingSource: source.fundingSource,
+            style,
+          }),
+          selector: source.selector,
+          container: source.container,
+          optional: source.optional,
+        });
+      } catch (error) {
+        if (!source.optional) throw error;
+        hideOptionalPayPalSource(source.container);
+      }
+    }
+    return entries;
+  }
+
+  // An optional funding source (Pay Later) that cannot render is hidden quietly.
+  function hideOptionalPayPalSource(container) {
+    if (!container) return;
+    container.replaceChildren();
+    container.hidden = true;
+  }
+
+  // Closes only the buttons it is given. Stale setups use this, so they never
+  // touch a newer setup's buttons.
+  async function closePayPalEntries(entries) {
+    for (const entry of entries) {
+      if (typeof entry.button?.close === 'function') {
+        try {
+          await entry.button.close();
+        } catch {
+          // The PayPal iframe may already have closed itself.
+        }
+      }
+    }
+  }
+
+  // The Pay Later message sits under the buttons on one-time checkout, with the
+  // amount on the page. PayPal draws the copy. Every amount gets a fresh slot in
+  // the container, so no earlier PayPal node is ever reused. This SDK's Messages
+  // instance has no close(), so a superseded slot is simply removed. The container
+  // is shown only when this render produced content, and only the newest render
+  // may show or hide it.
+  async function renderPayPalMessages() {
+    const token = (paypalMessagesToken += 1);
+
+    const container = elements.paypalMessages;
+    if (!container) return;
+    container.replaceChildren();
+    container.hidden = true;
+
+    const amount = String(elements.amount?.value || '').trim();
+    const messagesAvailable =
+      paypalCurrentSetup?.flow === 'checkout' &&
+      paypalCurrentSetup.payLater &&
+      typeof paypalCurrentSetup.paypal.Messages === 'function' &&
+      /^\d+(\.\d+)?$/.test(amount) &&
+      Number(amount) > 0;
+    if (!messagesAvailable || !isPayPalSelected()) return;
+
+    const slot = document.createElement('div');
+    slot.id = `paypal-messages-${token}`;
+    container.append(slot);
+    try {
+      const messages = paypalCurrentSetup.paypal.Messages({ amount });
+      await messages.render(`#${slot.id}`);
+      if (token !== paypalMessagesToken || !isPayPalSelected()) {
+        slot.remove();
+        return;
+      }
+      if (slot.children.length === 0) {
+        slot.remove();
+        container.hidden = true;
+        return;
+      }
+      container.hidden = false;
+    } catch {
+      // A message that cannot render is simply not shown.
+      if (token === paypalMessagesToken) {
+        slot.remove();
+        container.hidden = true;
+      }
+    }
   }
 
   // Creates the Braintree Data Collector from the payment's own client. Returns
@@ -2942,6 +3119,8 @@
 
     if (!confirmAuthorizationRoute(routePayload, tokenResponse.data)) return;
 
+    // This setup's own buttons. A stale setup closes only these, never a newer one's.
+    const rendered = [];
     try {
       const client = await window.braintree.client.create({
         authorization: tokenResponse.data.clientToken,
@@ -2962,7 +3141,9 @@
       }
 
       paypalCheckoutInstance = instance;
-      const configuration = paypalConfiguration(routePayload);
+      const configuration = paypalConfiguration(routePayload, {
+        buyerCountry: paypalBuyerCountry(),
+      });
       paypalSdkConfigurationKey = configuration.key;
       const paypal = await loadPayPalSdk(paypalCheckoutInstance, configuration);
       if (
@@ -2974,29 +3155,55 @@
         return;
       }
 
-      const button = buildPayPalButton(
-        paypal,
-        paypalCheckoutInstance,
-        generation,
-        configuration
-      );
-      if (typeof button.isEligible === 'function' && !button.isEligible()) {
-        throw new Error('PayPal is not available in this browser.');
-      }
-      await button.render('#paypal-button');
-      if (generation !== previewGeneration || !isPayPalSelected()) {
-        if (typeof button.close === 'function') await button.close();
-        return;
+      // Registered before any render, so a teardown can always close what rendered.
+      paypalButtonInstances = rendered;
+      const entries = buildPayPalButtons(paypal, paypalCheckoutInstance, generation, configuration);
+      for (const entry of entries) {
+        try {
+          if (typeof entry.button.isEligible === 'function' && !entry.button.isEligible()) {
+            if (entry.optional) {
+              hideOptionalPayPalSource(entry.container);
+              continue;
+            }
+            throw new Error('PayPal is not available in this browser.');
+          }
+          await entry.button.render(entry.selector);
+        } catch (error) {
+          if (!entry.optional) throw error;
+          // Pay Later is optional: a failure hides it and PayPal carries on.
+          try {
+            await entry.button?.close?.();
+          } catch {
+            // The Pay Later iframe may not exist.
+          }
+          hideOptionalPayPalSource(entry.container);
+          continue;
+        }
+        if (entry.container) entry.container.hidden = false;
+        rendered.push(entry);
+        if (generation !== previewGeneration || !isPayPalSelected()) {
+          await closePayPalEntries(rendered);
+          return;
+        }
       }
 
-      paypalButtonInstance = button;
+      // The message only means something beside a Pay Later button, so it needs one.
+      paypalCurrentSetup = {
+        paypal,
+        flow: configuration.flow,
+        payLater: rendered.some((entry) => entry.optional),
+      };
       freshPreviewRequired = false;
       setPaymentSetupAvailability(true);
       setRunnerProgress('pay');
       if (elements.paypalFlowCopy) {
+        const outcome = elements.expectedOutcome.value;
+        const simulated = !isRecurringIntent() && outcome !== 'approved'
+          ? ` Simulated result: ${outcomeLabelFor(outcome, paymentMethodPayPalId)}. Braintree decides, and any difference is shown below.`
+          : '';
         elements.paypalFlowCopy.textContent = isRecurringIntent()
           ? 'Approve the recurring agreement in PayPal. Braintree saves the approval securely for future payments.'
-          : `Approve this ${elements.currency.value} payment in the PayPal Sandbox window. Braintree secures the approval.`;
+          : `Approve this ${elements.currency.value} payment in the PayPal Sandbox window. Braintree secures the approval.${simulated}`;
       }
       setCheckoutStatus(
         isRecurringIntent()
@@ -3004,7 +3211,12 @@
           : 'PayPal is ready. Approve the payment in the secure Sandbox window.',
         'success'
       );
+      await renderPayPalMessages();
     } catch (error) {
+      if (generation !== previewGeneration) {
+        await closePayPalEntries(rendered);
+        return;
+      }
       await teardownPayPal();
       setPaymentSetupAvailability(false);
       setCheckoutStatus(
@@ -3097,10 +3309,9 @@
 
     selectManualScenario();
     if (isPayPalSelected()) {
-      const wasFailureScenario = elements.expectedOutcome.value !== 'approved';
-      elements.expectedOutcome.value = 'approved';
+      // Dispute and fraud presets are card tests. PayPal keeps the chosen
+      // outcome, and its amount follows that outcome like a card's does.
       disputeScenarioSelected = false;
-      updateExpectedOutcomeConfiguration({ resetAmount: wasFailureScenario });
     }
     updateRecurringConfiguration();
     updateRunButtonLabel();
@@ -3108,7 +3319,10 @@
     previewRoute();
   }
 
-  elements.amount?.addEventListener('input', () => updateThreeDSecurePresentation());
+  elements.amount?.addEventListener('input', () => {
+    updateThreeDSecurePresentation();
+    if (paypalCurrentSetup) renderPayPalMessages();
+  });
 
   for (const preset of elements.presets) {
     preset.addEventListener('click', () => {
@@ -3154,6 +3368,7 @@
       elements.amount.value = preset.dataset.amount;
       updateCurrencyConfiguration();
       updateRecurringConfiguration();
+      if (paypalCurrentSetup) renderPayPalMessages();
       previewRoute();
       if (switchesToCard) {
         setCheckoutStatus(

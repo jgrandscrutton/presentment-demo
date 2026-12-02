@@ -792,3 +792,86 @@ test('a root payment keeps its live controls and no Control Panel-only note', as
   assert.doesNotMatch(html, /taken from a saved card/);
   assert.match(html, /<a href="[^"]+" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel/);
 });
+
+test('a failed bank check without a challenge reads in plain words in business view, with the raw status in technical view', async () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([
+      transaction({
+        id: 'sale-2925',
+        verified: false,
+        threeDSecurePolicy: 'required',
+        threeDSecureStatus: 'authenticate_frictionless_failed',
+        liabilityShifted: false,
+        threeDSecureVerification: {
+          policy: 'required',
+          performed: true,
+          status: 'authenticate_frictionless_failed',
+          liabilityShifted: false,
+          passed: false,
+        },
+      }),
+    ]),
+    query: { view: VIEW_ALL },
+  });
+  const row = rowsById(model).get('sale-2925');
+  assert.equal(
+    row.threeDSecureLabel,
+    'Required · Bank check failed without a challenge · Fraud chargeback liability stayed with Merchant & Co.'
+  );
+  assert.equal(row.threeDSecureShortLabel, 'Bank check failed without a challenge');
+  assert.equal(row.threeDSecureClass, 'is-failed');
+  assert.equal(row.threeDSecureStatusRaw, 'authenticate_frictionless_failed');
+
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+  const visible = businessText(html);
+  assert.match(html, /<span class="log-three-d-secure is-failed">Bank check failed without a challenge<\/span>/);
+  assert.match(visible, /Bank check failed without a challenge/);
+  assert.doesNotMatch(visible, /Authenticate frictionless failed|authenticate_frictionless_failed/i);
+  assert.match(
+    html,
+    /<dl class="log-facts" data-audience="technical">\s*<div><dt>3D Secure status<\/dt><dd><code>authenticate_frictionless_failed<\/code><\/dd><\/div>/
+  );
+});
+
+test('an unrecognised Braintree 3D Secure status reads as a recorded bank check, never as a raw code', async () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([
+      transaction({
+        id: 'unknown-3ds-status',
+        threeDSecureStatus: 'authenticate_some_new_outcome',
+        threeDSecureVerification: { policy: 'optional', performed: true, status: 'authenticate_some_new_outcome', passed: true },
+      }),
+    ]),
+    query: { view: VIEW_ALL },
+  });
+  const row = rowsById(model).get('unknown-3ds-status');
+  assert.equal(row.threeDSecureShortLabel, 'Bank check result recorded');
+  assert.equal(row.threeDSecureStatusRaw, 'authenticate_some_new_outcome');
+
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+  assert.doesNotMatch(businessText(html), /authenticate_some_new_outcome|Authenticate some new outcome/);
+});
+
+test('activity and the runner share one list of 3D Secure status wording', () => {
+  const { readableThreeDSecureStatus, THREE_D_SECURE_LABELS } = require('../routes/demo-log');
+  const source = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'demo.js'), 'utf8');
+  const fn = source.match(/\n  function readableThreeDSecureStatus\(status\) \{([\s\S]*?)\n  \}\n/);
+  assert.ok(fn, 'the runner keeps readableThreeDSecureStatus');
+  const labelsBlock = fn[1].match(/const labels = \{([\s\S]*?)\};/);
+  assert.ok(labelsBlock, 'the runner keeps its labels object');
+  const runnerLabels = [...labelsBlock[1].matchAll(/(\w+): '([^']*)'/g)].map((match) => [match[1], match[2]]);
+  const activityLabels = [...THREE_D_SECURE_LABELS.entries()];
+  assert.deepEqual(
+    [...activityLabels].sort(([left], [right]) => left.localeCompare(right)),
+    [...runnerLabels].sort(([left], [right]) => left.localeCompare(right))
+  );
+  const fallback = 'Bank check result recorded';
+  assert.match(fn[1], new RegExp(`return labels\\[normalized\\] \\|\\| '${fallback}';`));
+  assert.equal(readableThreeDSecureStatus('authenticate_not_in_the_list'), fallback);
+  assert.equal(readableThreeDSecureStatus(null), null);
+  for (const [status, label] of runnerLabels) {
+    assert.equal(readableThreeDSecureStatus(status), label, status);
+  }
+});

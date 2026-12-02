@@ -1,6 +1,6 @@
 # Merchant & Co. Braintree sales demo
 
-A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. It has two parts: a shopper storefront that takes card, Apple Pay, Google Pay and PayPal payments through Braintree, and a merchant console that shows how each payment is routed to the right merchant account, with proof from Braintree.
+A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. It has two parts: a shopper storefront that takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages on its pages, and a merchant console that shows how each payment is routed to the right merchant account, with proof from Braintree.
 
 Everything here runs against the Braintree Sandbox. No real money moves, and the demo is not a production integration.
 

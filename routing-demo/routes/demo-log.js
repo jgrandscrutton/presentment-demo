@@ -80,17 +80,22 @@ const REFUND_STATUSES = new Set([
   'settled',
 ]);
 
+// Plain copy for Braintree's 3D Secure statuses. These words must match the
+// runner's readableThreeDSecureStatus in public/scripts/demo.js; the activity
+// presentation test pins the two lists equal. Raw values stay in Technical view.
 const THREE_D_SECURE_LABELS = new Map([
   ['authenticate_successful', 'Authenticated'],
-  ['authenticate_attempt_successful', 'Attempted'],
+  ['authenticate_attempt_successful', 'Authentication attempted'],
+  ['authenticate_frictionless_failed', 'Bank check failed without a challenge'],
   ['authenticate_rejected', 'Authentication rejected'],
   ['authenticate_error', 'Authentication error'],
   ['authentication_unavailable', 'Authentication unavailable'],
   ['lookup_enrolled', 'Challenge required'],
-  ['lookup_not_enrolled', 'Not enrolled'],
-  ['lookup_bypassed', 'Lookup bypassed'],
-  ['lookup_error', 'Lookup error'],
+  ['lookup_not_enrolled', 'Card not enrolled'],
+  ['lookup_bypassed', 'Bank check skipped'],
+  ['lookup_error', 'Bank check error'],
 ]);
+const UNKNOWN_THREE_D_SECURE_LABEL = 'Bank check result recorded';
 
 const CATEGORY_BY_TYPE = new Map([
   ['transaction', 'Payments'],
@@ -210,10 +215,22 @@ function paymentMethodLabel(value) {
   return PAYMENT_METHOD_LABELS[canonical] || humanise(value) || '—';
 }
 
+// Unknown Braintree statuses never reach the business view as raw codes.
 function readableThreeDSecureStatus(value) {
   if (typeof value !== 'string' || value.trim() === '') return null;
   const status = value.trim().toLowerCase();
-  return THREE_D_SECURE_LABELS.get(status) || humanise(value);
+  return THREE_D_SECURE_LABELS.get(status) || UNKNOWN_THREE_D_SECURE_LABEL;
+}
+
+// The Braintree status as recorded, for Technical view only.
+function rawThreeDSecureStatus(event) {
+  const verification = event.threeDSecureVerification &&
+    typeof event.threeDSecureVerification === 'object' &&
+    !Array.isArray(event.threeDSecureVerification)
+    ? event.threeDSecureVerification
+    : {};
+  const value = event.threeDSecureStatus ?? verification.status ?? null;
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
 function threeDSecureSummary(event) {
@@ -621,6 +638,7 @@ function buildDemoLogViewModel({
       paymentMethodLabel: paymentMethod,
       threeDSecureLabel: threeDSecure.label,
       threeDSecureRecorded: threeDSecure.label !== 'Not recorded',
+      threeDSecureStatusRaw: rawThreeDSecureStatus(event),
       threeDSecureClass: threeDSecure.className,
       verificationLabel: event.verified === true
         ? 'Verified'
@@ -845,4 +863,6 @@ module.exports.RESET_CONFIRMATION_HEADER = RESET_CONFIRMATION_HEADER;
 module.exports.RESET_CONFIRMATION_VALUE = RESET_CONFIRMATION_VALUE;
 module.exports.RESET_SCOPE = RESET_SCOPE;
 module.exports.buildDemoLogViewModel = buildDemoLogViewModel;
+module.exports.readableThreeDSecureStatus = readableThreeDSecureStatus;
+module.exports.THREE_D_SECURE_LABELS = THREE_D_SECURE_LABELS;
 module.exports.createDemoLogRouter = createDemoLogRouter;

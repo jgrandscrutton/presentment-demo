@@ -104,6 +104,102 @@ test('sample and Disputes API rows are never actionable and carry their source',
   assert.equal(sample.actionable, false);
 });
 
+function saleFixture(overrides = {}) {
+  return {
+    id: 'sale-1',
+    type: 'transaction',
+    gatewayMerchantId: 'gw',
+    scenarioId: 'gbp-dispute',
+    verified: true,
+    braintreeId: 'txn-1',
+    responseMerchantAccountId: 'gbp-sales',
+    resolvedMerchantAccountId: 'gbp-sales',
+    currency: 'GBP',
+    timestamp: '2026-12-01T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function disputeFixture(overrides = {}) {
+  return {
+    id: 'dispute-event-1',
+    type: 'webhook',
+    gatewayMerchantId: 'gw',
+    webhookKind: 'dispute_opened',
+    webhookTimestamp: '2026-12-01T10:05:00.000Z',
+    disputeId: 'dispute-1',
+    disputeStatus: 'open',
+    braintreeId: 'txn-1',
+    relatedEventId: 'sale-1',
+    verified: true,
+    amount: '10.00',
+    currency: 'GBP',
+    timestamp: '2026-12-01T10:05:00.000Z',
+    ...overrides,
+  };
+}
+
+test('a linked live dispute names its sale and carries the sale event id and scenario id', () => {
+  const rows = disputeActivityRows([saleFixture(), disputeFixture()], 'gw');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].linked, true);
+  assert.equal(rows[0].saleEventId, 'sale-1');
+  assert.equal(rows[0].saleScenarioId, 'gbp-dispute');
+});
+
+test('an unlinked live dispute never carries a sale link, even if a sale event exists', () => {
+  const rows = disputeActivityRows(
+    [saleFixture(), disputeFixture({ verified: false })],
+    'gw'
+  );
+  assert.equal(rows[0].linked, false);
+  assert.equal(rows[0].saleEventId, null);
+  assert.equal(rows[0].saleScenarioId, null);
+});
+
+test('a sample dispute never carries a sale link, even when it points at a real sale', () => {
+  const rows = disputeActivityRows(
+    [saleFixture(), disputeFixture({ id: 'sample-1', sample: true, disputeId: 'sample-d-1' })],
+    'gw'
+  );
+  assert.equal(rows[0].sample, true);
+  assert.equal(rows[0].linked, true, 'the sample is marked linked by its record, not by its sale');
+  assert.equal(rows[0].saleEventId, null);
+  assert.equal(rows[0].saleScenarioId, null);
+  assert.equal(rows[0].actionable, false);
+});
+
+test('a linked dispute whose sale event is missing gets no sale event id, and no scenario id', () => {
+  const rows = disputeActivityRows([disputeFixture()], 'gw');
+  assert.equal(rows[0].linked, true);
+  assert.equal(rows[0].saleEventId, null);
+  assert.equal(rows[0].saleScenarioId, null);
+});
+
+test('a sale event from another gateway is not linked, and a sale with no scenario id gives a null scenario id', () => {
+  const foreign = disputeActivityRows(
+    [saleFixture({ gatewayMerchantId: 'other' }), disputeFixture()],
+    'gw'
+  );
+  assert.equal(foreign[0].saleEventId, null);
+
+  const noScenario = disputeActivityRows(
+    [saleFixture({ scenarioId: undefined }), disputeFixture()],
+    'gw'
+  );
+  assert.equal(noScenario[0].saleEventId, 'sale-1');
+  assert.equal(noScenario[0].saleScenarioId, null);
+});
+
+test('an unsafe scenario id on the sale is dropped, and the sale event id is still given', () => {
+  const rows = disputeActivityRows(
+    [saleFixture({ scenarioId: '<b>gbp</b> dispute' }), disputeFixture()],
+    'gw'
+  );
+  assert.equal(rows[0].saleEventId, 'sale-1');
+  assert.equal(rows[0].saleScenarioId, null);
+});
+
 test('the readiness check labels a sample notification as a sample, not a delivery from Braintree', async () => {
   const store = {
     list: () => [{

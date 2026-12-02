@@ -43,13 +43,15 @@ class FakeElement {
     this.href = '';
   }
 
+  // Like a browser, every listener for a type runs, in registration order.
   addEventListener(type, handler) {
-    this.listeners.set(type, handler);
+    const handlers = this.listeners.get(type) || [];
+    handlers.push(handler);
+    this.listeners.set(type, handlers);
   }
 
   async dispatch(type) {
-    const handler = this.listeners.get(type);
-    if (handler) {
+    for (const handler of this.listeners.get(type) || []) {
       await handler({
         preventDefault() {},
         target: this,
@@ -59,7 +61,14 @@ class FakeElement {
   }
 
   append(...children) {
+    for (const child of children) if (child && typeof child === 'object') child.parentNode = this;
     this.children.push(...children);
+  }
+
+  remove() {
+    if (!this.parentNode) return;
+    this.parentNode.children = this.parentNode.children.filter((child) => child !== this);
+    this.parentNode = null;
   }
 
   focus() {
@@ -67,6 +76,8 @@ class FakeElement {
   }
 
   replaceChildren(...children) {
+    for (const child of this.children) if (child && typeof child === 'object') child.parentNode = null;
+    for (const child of children) if (child && typeof child === 'object') child.parentNode = this;
     this.children = children;
   }
 
@@ -92,6 +103,9 @@ function response(status, body) {
     },
   };
 }
+
+// The style.label values the PayPal SDK accepts. Any other value makes Buttons() throw.
+const PAYPAL_STYLE_LABELS = ['paypal', 'checkout', 'buynow', 'pay', 'installment', 'subscribe', 'donate'];
 
 function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
   const ids = [
@@ -137,8 +151,14 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'three-d-secure-scenarios',
     'three-d-secure-card-number',
     'three-d-secure-status',
+    'three-d-secure-raw-status',
+    'three-d-secure-raw-status-code',
     'paypal-fields',
     'paypal-button',
+    'paypal-paylater-button',
+    'paypal-messages',
+    'three-d-secure-raw-proof-row',
+    'three-d-secure-raw-proof',
     'paypal-flow-copy',
     'checkout-status',
     'recurring-notice',
@@ -219,8 +239,20 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'exemption-proof',
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, new FakeElement()]));
+  const createdElements = [];
   // The runner's home one-time preset, rendered on the form by the server.
   elements['demo-payment-form'].dataset.homeHref = '/demo/payments?preset=gbp-one-time';
+  // The PayPal Pay Later button and message start hidden, as the markup has them.
+  elements['paypal-paylater-button'].hidden = true;
+  elements['paypal-messages'].hidden = true;
+  // The server sets this only on Sandbox. Tests can model a non-Sandbox console with ''.
+  elements['demo-payment-form'].dataset.buyerCountry = options.buyerCountry ?? 'GB';
+  // The real select's options carry the card labels; the script rewrites them for PayPal.
+  elements['expected-outcome'].options = [
+    Object.assign(new FakeElement('approved'), { textContent: 'Approved' }),
+    Object.assign(new FakeElement('processor_declined'), { textContent: 'Declined by the bank' }),
+    Object.assign(new FakeElement('gateway_rejected'), { textContent: 'Rejected by Braintree' }),
+  ];
   elements['presenter-notes'].hidden = true;
   elements['scenario-id'].value = 'gbp-one-time';
   elements['payment-type-one-time'].value = 'one_time';
@@ -429,6 +461,11 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     paypalTeardowns: 0,
     paypalButtonCloses: 0,
     paypalButtonConfig: null,
+    paypalButtonConfigs: [],
+    paypalPayLaterRenders: 0,
+    paypalRenderSelectors: [],
+    paypalMessageConfigs: [],
+    paypalMessageRenders: [],
     confirmations: [],
     refresh: 0,
     reload: 0,
@@ -672,6 +709,8 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     calls.payment += 1;
+    const scripted = options.paymentResponse?.(body);
+    if (scripted) return scripted;
     if (options.catalogUnavailableAt === 'payment') {
       return catalogUnavailableResponse();
     }
@@ -869,7 +908,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
         auditEventId: 'event-unexpected-1',
         error: {
           code: 'UNEXPECTED_DEMO_OUTCOME',
-          message: 'Braintree approved the payment when the selected sandbox failure was expected. Do not retry this transaction.',
+          message: 'Braintree approved this payment, but the plan was Declined by the bank. Do not retry this transaction.',
         },
         audit: { persisted: true },
       });
@@ -955,7 +994,8 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       },
     },
     querySelector(selector) {
-      return elements[selector.slice(1)] || null;
+      const id = selector.slice(1);
+      return elements[id] || createdElements.find((element) => element.id === id && element.parentNode) || null;
     },
     querySelectorAll(selector) {
       if (selector === '[data-catalog-refresh]') return [refreshButton];
@@ -972,7 +1012,9 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       return [];
     },
     createElement() {
-      return new FakeElement();
+      const element = new FakeElement();
+      createdElements.push(element);
+      return element;
     },
   };
   const window = {
@@ -1087,18 +1129,55 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
               calls.paypalLoadOptions.push(structuredClone(loadOptions));
               const namespace = loadOptions?.dataAttributes?.namespace;
               window[namespace] = {
+                FUNDING: { PAYPAL: 'paypal', PAYLATER: 'paylater' },
                 Buttons(buttonConfig) {
                   calls.paypalButtons += 1;
-                  calls.paypalButtonConfig = buttonConfig;
+                  calls.paypalButtonConfigs.push(buttonConfig);
+                  const payLater = buttonConfig.fundingSource === 'paylater';
+                  // The PAYPAL button's config is the one the tests drive; callbacks are shared anyway.
+                  if (!payLater) calls.paypalButtonConfig = buttonConfig;
+                  // The SDK rejects any style.label outside this list ("Invalid label: paylater").
+                  const label = buttonConfig.style?.label;
+                  if (label !== undefined && !PAYPAL_STYLE_LABELS.includes(label)) {
+                    throw new Error(`Invalid label: ${label}`);
+                  }
+                  if (payLater && options.payLaterBuildThrows) {
+                    throw new Error('Pay Later could not be built.');
+                  }
                   return {
                     isEligible() {
-                      return options.paypalEligible !== false;
+                      return payLater
+                        ? options.payLaterEligible !== false
+                        : options.paypalEligible !== false;
                     },
-                    async render() {
-                      calls.paypalRenders += 1;
+                    async render(selector) {
+                      calls.paypalRenderSelectors.push(selector);
+                      if (payLater && options.payLaterRenderThrows) {
+                        throw new Error('Pay Later failed to render.');
+                      }
+                      if (!payLater && options.paypalRenderThrows) {
+                        throw new Error('PayPal failed to render.');
+                      }
+                      if (payLater) {
+                        calls.paypalPayLaterRenders += 1;
+                      } else {
+                        calls.paypalRenders += 1;
+                      }
+                      document.querySelector(selector)?.append({ kind: 'paypal-button' });
                     },
                     async close() {
                       calls.paypalButtonCloses += 1;
+                    },
+                  };
+                },
+                Messages(messageConfig) {
+                  calls.paypalMessageConfigs.push(structuredClone(messageConfig));
+                  return {
+                    async render(selector) {
+                      calls.paypalMessageRenders.push(selector);
+                      if (!options.paypalMessageEmpty) {
+                        document.querySelector(selector)?.append({ kind: 'paypal-message' });
+                      }
                     },
                   };
                 },
@@ -1533,11 +1612,11 @@ test('PayPal one-time checkout stays Braintree-mediated and submits its declared
   const harness = createClientHarness('authorized');
   await waitFor(() => harness.calls.hostedFields === 1);
 
-  harness.elements['expected-outcome'].value = 'processor_declined';
   await choosePayPal(harness);
 
+  // Simulate the result stays unlocked for one-time PayPal (item A1).
   assert.equal(harness.elements['expected-outcome'].value, 'approved');
-  assert.equal(harness.elements['expected-outcome'].disabled, true);
+  assert.equal(harness.elements['expected-outcome'].disabled, false);
   assert.equal(harness.elements['card-fields'].hidden, true);
   assert.equal(harness.elements['three-d-secure-panel'].hidden, true);
   assert.equal(harness.elements['paypal-fields'].hidden, false);
@@ -1656,7 +1735,361 @@ test('stale PayPal callbacks and tokenization errors stop before the server', as
   );
 });
 
-test('PayPal vault flow uses a billing agreement and offers a one-time charge that needs device data', async () => {
+// Reads the PayPal panel's funding sources in the order they were built.
+function fundingSourcesOf(harness) {
+  return harness.calls.paypalButtonConfigs.map((config) => config.fundingSource);
+}
+
+test('one-time PayPal renders only PayPal and Pay Later, with the Pay Later message and GB buyer country in Sandbox', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalPayLaterRenders === 1 && harness.calls.paypalMessageRenders.length === 1);
+
+  assert.deepEqual(fundingSourcesOf(harness), ['paypal', 'paylater']);
+  assert.deepEqual(harness.calls.paypalRenderSelectors, ['#paypal-button', '#paypal-paylater-button']);
+  const loadOptions = harness.calls.paypalLoadOptions.at(-1);
+  assert.equal(loadOptions.components, 'buttons,messages');
+  assert.equal(loadOptions['enable-funding'], 'paylater');
+  assert.equal(loadOptions['buyer-country'], 'GB');
+  assert.equal(loadOptions.currency, 'GBP');
+  assert.ok(harness.calls.paypalMessageRenders.length >= 1);
+  assert.ok(harness.calls.paypalMessageRenders.every((selector) => /^#paypal-messages-\d+$/.test(selector)));
+  assert.deepEqual(harness.calls.paypalMessageConfigs.at(-1), { amount: '10.00' });
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, false);
+  assert.equal(harness.elements['paypal-messages'].hidden, false);
+  assert.equal(harness.elements['paypal-paylater-button'].children.length, 1);
+  // Both buttons share the same callbacks, so either one reaches the same checks.
+  assert.equal(
+    harness.calls.paypalButtonConfigs[1].createOrder,
+    harness.calls.paypalButtonConfigs[0].createOrder
+  );
+});
+
+test('buyer-country is never sent outside Sandbox', async () => {
+  const harness = createClientHarness('authorized', { buyerCountry: '' });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  const loadOptions = harness.calls.paypalLoadOptions.at(-1);
+  assert.equal(Object.hasOwn(loadOptions, 'buyer-country'), false);
+  assert.equal(loadOptions.components, 'buttons,messages');
+});
+
+test('Pay Later never carries a style.label the PayPal SDK rejects', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalPayLaterRenders === 1);
+
+  const payLaterConfig = harness.calls.paypalButtonConfigs.find((config) => config.fundingSource === 'paylater');
+  assert.ok(payLaterConfig, 'Pay Later is built');
+  assert.equal(Object.hasOwn(payLaterConfig.style, 'label'), false);
+  assert.equal(payLaterConfig.style.shape, 'rect');
+  assert.equal(payLaterConfig.style.height, 45);
+  for (const config of harness.calls.paypalButtonConfigs) {
+    const label = config.style?.label;
+    if (label !== undefined) assert.ok(PAYPAL_STYLE_LABELS.includes(label), `label ${label} is valid`);
+  }
+});
+
+test('a Pay Later render that throws leaves PayPal rendered, Pay Later hidden and the runner usable', async () => {
+  const harness = createClientHarness('authorized', { payLaterRenderThrows: true });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalRenders === 1 && harness.elements['checkout-status'].textContent.includes('PayPal is ready'));
+
+  assert.equal(harness.calls.paypalRenders, 1);
+  assert.equal(harness.elements['paypal-button'].children.length, 1);
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, true);
+  assert.equal(harness.elements['paypal-paylater-button'].children.length, 0);
+  assert.doesNotMatch(harness.elements['checkout-status'].textContent, /Pay Later failed/);
+  assert.notEqual(harness.elements['inspector-state'].textContent, 'Could not start');
+});
+
+test('a Pay Later build that throws never blocks the PayPal button', async () => {
+  const harness = createClientHarness('authorized', { payLaterBuildThrows: true });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalRenders === 1 && harness.elements['checkout-status'].textContent.includes('PayPal is ready'));
+
+  assert.equal(harness.calls.paypalRenders, 1);
+  assert.equal(harness.calls.paypalPayLaterRenders, 0);
+  assert.equal(harness.elements['paypal-button'].children.length, 1);
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, true);
+  assert.notEqual(harness.elements['inspector-state'].textContent, 'Could not start');
+});
+
+test('a PayPal render that throws still shows the error state', async () => {
+  const harness = createClientHarness('authorized', { paypalRenderThrows: true });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  // choosePayPal waits for a PayPal render, which this test makes fail on purpose.
+  harness.elements['payment-method-card'].checked = false;
+  harness.elements['payment-method-paypal'].checked = true;
+  await harness.elements['payment-method-paypal'].dispatch('change');
+  await waitFor(() => harness.elements['inspector-state'].textContent === 'Could not start');
+
+  assert.match(harness.elements['checkout-status'].textContent, /PayPal failed to render\./);
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, true);
+  assert.equal(harness.elements['paypal-paylater-button'].children.length, 0);
+});
+
+test('Pay Later stays hidden when PayPal reports it ineligible, and PayPal still renders', async () => {
+  const harness = createClientHarness('authorized', { payLaterEligible: false });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+
+  assert.equal(harness.calls.paypalRenders, 1);
+  assert.equal(harness.calls.paypalPayLaterRenders, 0);
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, true);
+  assert.equal(harness.elements['paypal-messages'].hidden, true);
+  assert.equal(harness.calls.paypalMessageRenders.length, 0);
+});
+
+test('a Pay Later message that renders nothing leaves no gap', async () => {
+  const harness = createClientHarness('authorized', { paypalMessageEmpty: true });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalMessageRenders.length === 1);
+
+  assert.equal(harness.elements['paypal-messages'].children.length, 0);
+  assert.equal(harness.elements['paypal-messages'].hidden, true);
+});
+
+test('the Pay Later message follows the amount, and a stale amount never opens PayPal', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalMessageRenders.length === 1);
+  const staleCreate = harness.calls.paypalButtonConfig.createOrder;
+
+  harness.elements.amount.value = '27.35';
+  await harness.elements.amount.dispatch('input');
+  await waitFor(() => harness.calls.paypalMessageConfigs.at(-1)?.amount === '27.35');
+  assert.equal(harness.elements['paypal-messages'].hidden, false);
+
+  harness.elements.amount.value = 'abc';
+  await harness.elements.amount.dispatch('input');
+  await waitFor(() => harness.elements['paypal-messages'].hidden === true);
+  assert.equal(harness.calls.paypalMessageRenders.length, 2);
+
+  // createOrder reads the amount at click time, so the window opens with the amount on the page.
+  harness.elements.amount.value = '31.00';
+  await harness.elements.amount.dispatch('input');
+  await staleCreate();
+  assert.equal(harness.calls.paypalCreates.at(-1).amount, '31.00');
+});
+
+test('changing the outcome after PayPal rendered rebuilds the buttons and never opens with the old amount', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  const approvedCreate = harness.calls.paypalButtonConfig.createOrder;
+
+  harness.elements['expected-outcome'].value = 'gateway_rejected';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.calls.paypalRenders === 2);
+
+  assert.throws(() => approvedCreate(), /no longer current/i);
+  assert.equal(harness.elements.amount.value, '5001.00');
+  await harness.calls.paypalButtonConfig.createOrder();
+  assert.equal(harness.calls.paypalCreates.at(-1).amount, '5001.00');
+  assert.equal(harness.elements.amount.readOnly, true);
+});
+
+test('the decline and rejection outcomes read as PayPal labels in the select and the rate line', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  const labels = () => harness.elements['expected-outcome'].options.map((option) => option.textContent);
+
+  assert.deepEqual(labels(), ['Approved', 'Declined by the bank', 'Rejected by Braintree']);
+  await choosePayPal(harness);
+  assert.deepEqual(labels(), ['Approved', 'Declined by PayPal', 'Rejected by Braintree']);
+
+  harness.elements['expected-outcome'].value = 'processor_declined';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.calls.paypalRenders === 2);
+  assert.match(harness.elements['demo-rate'].textContent, /^Declined by PayPal;/);
+
+  harness.elements['payment-method-paypal'].checked = false;
+  harness.elements['payment-method-card'].checked = true;
+  await harness.elements['payment-method-card'].dispatch('change');
+  await waitFor(() => harness.calls.hostedFields === 2);
+  assert.deepEqual(labels(), ['Approved', 'Declined by the bank', 'Rejected by Braintree']);
+});
+
+// A PayPal result for the one-time route, with the server's answer shaped by the test.
+function paypalPaymentResponse(body, {
+  status = 200,
+  paymentApproved = false,
+  expected,
+  actual,
+  success = true,
+  error,
+}) {
+  const paymentMethod = body?.paymentMethod || 'paypal';
+  const payload = {
+    success,
+    paymentApproved,
+    request: { ...body, paymentMethod, expectedOutcome: expected },
+    route: {
+      matched: true,
+      intent: { currency: 'GBP', paymentType: 'one_time' },
+      account: {
+        key: 'gbp',
+        label: 'UK Store – GBP',
+        merchantAccountId: 'paypal2',
+        paymentMethods: ['card', 'paypal'],
+        threeDSecurePolicy: 'optional',
+      },
+      reason: 'GBP one-time payments use paypal2.',
+      trace: [],
+    },
+    braintreeResult: { success: paymentApproved, transaction: { id: 'paypal-transaction-1' } },
+    transactionStatus: actual === 'processor_declined' ? 'processor_declined' : actual === 'gateway_rejected' ? 'gateway_rejected' : 'submitted_for_settlement',
+    demoOutcome: { expected, actual, matched: expected === actual },
+    verification: { passed: true, explanation: 'The returned merchant account matches.' },
+    currencyVerification: { passed: true, explanation: 'The returned currency matches.' },
+    paymentMethodVerification: { passed: true, actualPaymentMethod: 'paypal', explanation: 'The returned payment method matches.' },
+    threeDSecureVerification: {
+      policy: 'optional',
+      applicable: false,
+      required: false,
+      performed: false,
+      status: null,
+      liabilityShiftPossible: null,
+      liabilityShifted: null,
+      passed: true,
+      explanation: '3D Secure does not apply to PayPal.',
+    },
+    auditEventId: 'event-paypal-1',
+    audit: { persisted: true },
+    ...(error ? { error } : {}),
+  };
+  return response(status, payload);
+}
+
+test('a PayPal decline that matched reads as declined by PayPal, with no liability and no retry', async () => {
+  const harness = createClientHarness('authorized', {
+    paymentResponse: (body) => paypalPaymentResponse(body, {
+      paymentApproved: false,
+      expected: 'processor_declined',
+      actual: 'processor_declined',
+    }),
+  });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  harness.elements['expected-outcome'].value = 'processor_declined';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.calls.hostedFields === 2);
+  await choosePayPal(harness);
+  await harness.calls.paypalButtonConfig.createOrder();
+  await harness.calls.paypalButtonConfig.onApprove({ orderID: 'sandbox-order-id' });
+  await waitFor(() => harness.elements['next-step'].hidden === false);
+
+  assert.equal(harness.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.match(harness.elements['checkout-status'].textContent, /^Declined by PayPal as planned\. No payment was approved/);
+  assert.equal(harness.elements['checkout-status'].textContent.includes('by the bank'), false);
+  assert.equal(harness.elements['liability-shifted-proof'].textContent, 'Not applicable');
+  assert.equal(harness.elements['liability-shift-possible-proof'].textContent, 'Not applicable');
+  assert.equal(harness.elements['three-d-secure-policy-proof'].textContent, 'Not applicable to PayPal');
+  assert.equal(harness.elements['next-step-copy'].textContent, 'Nothing was approved, so there is nothing to capture or refund.');
+  assert.equal(harness.elements['next-step-link'].textContent, 'Run the approved purchase');
+  assert.equal(harness.elements['next-step-secondary-link'].hidden, false);
+  assert.equal(harness.elements['next-step-secondary-link'].textContent, 'Open this payment in Activity');
+  assert.equal(harness.elements['inspector-state'].textContent, 'As planned');
+});
+
+test('a PayPal rejection that matched reads as rejected by Braintree', async () => {
+  const harness = createClientHarness('authorized', {
+    paymentResponse: (body) => paypalPaymentResponse(body, {
+      paymentApproved: false,
+      expected: 'gateway_rejected',
+      actual: 'gateway_rejected',
+    }),
+  });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  harness.elements['expected-outcome'].value = 'gateway_rejected';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.calls.hostedFields === 2);
+  await choosePayPal(harness);
+  await harness.calls.paypalButtonConfig.createOrder();
+  await harness.calls.paypalButtonConfig.onApprove({ orderID: 'sandbox-order-id' });
+  await waitFor(() => harness.elements['next-step'].hidden === false);
+
+  assert.equal(harness.elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
+  assert.match(harness.elements['checkout-status'].textContent, /^Rejected by Braintree as planned\./);
+  assert.equal(harness.calls.paypalCreates.at(-1).amount, '5001.00');
+  assert.equal(harness.elements['next-step-link'].textContent, 'Run the approved purchase');
+});
+
+test('a PayPal decline that Braintree approves is Different from the plan, never Confirmed', async () => {
+  const harness = createClientHarness('authorized', {
+    paymentResponse: (body) => paypalPaymentResponse(body, {
+      status: 422,
+      paymentApproved: true,
+      expected: 'processor_declined',
+      actual: 'approved',
+      success: false,
+      error: {
+        code: 'UNEXPECTED_DEMO_OUTCOME',
+        message: 'Braintree approved this payment, but the plan was Declined by PayPal. Do not retry this transaction.',
+      },
+    }),
+  });
+  await waitFor(() => harness.calls.hostedFields === 1);
+  harness.elements['expected-outcome'].value = 'processor_declined';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.calls.hostedFields === 2);
+  await choosePayPal(harness);
+  await harness.calls.paypalButtonConfig.createOrder();
+  await harness.calls.paypalButtonConfig.onApprove({ orderID: 'sandbox-order-id' });
+  await waitFor(() => harness.elements['verification-title'].textContent !== '');
+
+  assert.equal(harness.elements['verification-title'].textContent, 'Different from the plan');
+  assert.match(harness.elements['verification-copy'].textContent, /Do not retry/);
+  assert.equal(harness.elements['checkout-status'].textContent, 'Braintree approved this payment, but the plan was Declined by PayPal. Do not retry this transaction.');
+  assert.equal(harness.elements['inspector-state'].textContent, 'Different from the plan');
+  assert.equal(harness.elements['liability-shifted-proof'].textContent, 'Not applicable');
+});
+
+test('switching from PayPal tears down both buttons and the message', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalMessageRenders.length === 1);
+  const closesBefore = harness.calls.paypalButtonCloses;
+
+  harness.elements['payment-method-paypal'].checked = false;
+  harness.elements['payment-method-card'].checked = true;
+  await harness.elements['payment-method-card'].dispatch('change');
+  await waitFor(() => harness.calls.hostedFields === 2);
+
+  assert.ok(harness.calls.paypalButtonCloses >= closesBefore + 2);
+  assert.equal(harness.elements['paypal-button'].children.length, 0);
+  assert.equal(harness.elements['paypal-paylater-button'].children.length, 0);
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, true);
+  assert.equal(harness.elements['paypal-messages'].hidden, true);
+  assert.equal(harness.elements['paypal-messages'].children.length, 0);
+});
+
+test('recurring PayPal stays approved-only and gets no Pay Later button or message', async () => {
+  const harness = createClientHarness('route-mismatch');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePaymentType(harness.elements, 'recurring');
+  await waitFor(() => harness.calls.hostedFields === 2);
+  await choosePayPal(harness);
+
+  assert.equal(harness.elements['expected-outcome'].value, 'approved');
+  assert.equal(harness.elements['expected-outcome'].disabled, true);
+  assert.deepEqual(fundingSourcesOf(harness), ['paypal']);
+  assert.equal(harness.calls.paypalPayLaterRenders, 0);
+  assert.equal(harness.calls.paypalMessageRenders.length, 0);
+  assert.equal(harness.elements['paypal-paylater-button'].hidden, true);
+  assert.equal(harness.calls.paypalLoadOptions.at(-1)['enable-funding'], undefined);
+  assert.equal(harness.calls.paypalLoadOptions.at(-1).components, undefined);
+  assert.equal(harness.calls.paypalLoadOptions.at(-1)['buyer-country'], 'GB');
+});
+
+test('the PayPal vault flow uses a billing agreement and offers a one-time charge that needs device data', async () => {
   const harness = createClientHarness('route-mismatch');
   await waitFor(() => harness.calls.hostedFields === 1);
 
@@ -2341,7 +2774,7 @@ test('switching an approved Card intent to PayPal preserves the entered payment 
   assert.equal(request.body.currency, 'GBP');
 });
 
-test('switching a failure demonstration to PayPal resets only the Sandbox trigger amount', async () => {
+test('switching a failure demonstration to PayPal keeps its outcome and Sandbox trigger amount', async () => {
   const harness = createClientHarness('authorized');
   await waitFor(() => harness.calls.hostedFields === 1);
   harness.elements['expected-outcome'].value = 'processor_declined';
@@ -2349,8 +2782,10 @@ test('switching a failure demonstration to PayPal resets only the Sandbox trigge
   await waitFor(() => harness.calls.hostedFields === 2);
   assert.equal(harness.elements.amount.value, '2001.00');
   await choosePayPal(harness);
-  assert.equal(harness.elements['expected-outcome'].value, 'approved');
-  assert.equal(harness.elements.amount.value, '10.00');
+  assert.equal(harness.elements['expected-outcome'].value, 'processor_declined');
+  assert.equal(harness.elements.amount.value, '2001.00');
+  await harness.calls.paypalButtonConfig.createOrder();
+  assert.equal(harness.calls.paypalCreates.at(-1).amount, '2001.00');
 });
 
 test('Card and PayPal setup stop when authorization returns a changed or missing route', async (t) => {
@@ -3098,8 +3533,17 @@ test('a bank check that did not move liability is never shown as passed (item 1)
   );
   assert.equal(elements['three-d-secure-status'].dataset.state, 'failed');
   assert.doesNotMatch(elements['three-d-secure-status'].textContent, /passed/i);
-  assert.equal(elements['three-d-secure-status-proof'].textContent, 'Authenticate Frictionless Failed');
+  // Business view: the Braintree status word becomes plain copy (item E22).
+  assert.equal(elements['three-d-secure-status-proof'].textContent, 'Bank check failed without a challenge');
   assert.equal(elements['liability-shifted-proof'].textContent, 'No');
+  // The raw Braintree status sits beside the plain copy, for Technical view only.
+  assert.equal(elements['three-d-secure-raw-status-code'].textContent, 'authenticate_frictionless_failed');
+  assert.equal(elements['three-d-secure-raw-status'].hidden, false);
+  assert.doesNotMatch(elements['three-d-secure-status'].textContent, /authenticate_/);
+  // The proof table carries the same raw status in its Technical-only row, and never in the plain cell.
+  assert.equal(elements['three-d-secure-raw-proof'].textContent, 'authenticate_frictionless_failed');
+  assert.equal(elements['three-d-secure-raw-proof-row'].hidden, false);
+  assert.doesNotMatch(elements['three-d-secure-status-proof'].textContent, /authenticate_/);
 });
 
 test('a bank check that moved liability still reads as passed (item 1)', async () => {
@@ -3122,9 +3566,9 @@ test('an approved payment on a failure test uses plain copy, not the server word
 
   assert.equal(
     elements['checkout-status'].textContent,
-    'Braintree approved this payment, but this test expected it to be declined by the bank. Do not retry.'
+    'Braintree approved this payment, but the plan was Declined by the bank. Do not retry this transaction.'
   );
-  assert.doesNotMatch(elements['checkout-status'].textContent, /sandbox failure/);
+  assert.doesNotMatch(elements['checkout-status'].textContent, /sandbox failure|this test expected/);
 });
 
 test('fraud tests say no bank check ran, so the line agrees with the proof table (item 2)', async () => {
@@ -3151,4 +3595,73 @@ test('fraud tests say no bank check ran, so the line agrees with the proof table
   await elements['demo-payment-form'].dispatch('submit');
   await waitFor(() => !elements['expected-returned'].hidden);
   assert.equal(elements['three-d-secure-status-proof'].textContent, 'Bank check not run');
+});
+
+test('an amount change replaces the Pay Later message with one for the new amount, and shows it', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalMessageRenders.length === 1 && harness.elements['paypal-messages'].hidden === false);
+
+  harness.elements.amount.value = '25.50';
+  await harness.elements.amount.dispatch('input');
+  await waitFor(() => harness.calls.paypalMessageConfigs.at(-1)?.amount === '25.50' && harness.elements['paypal-messages'].hidden === false);
+
+  const container = harness.elements['paypal-messages'];
+  assert.equal(container.children.length, 1, 'only the newest message slot is kept');
+  assert.equal(container.children[0].id, harness.calls.paypalMessageRenders.at(-1).slice(1));
+  assert.equal(container.hidden, false);
+});
+
+test('the outcome change rebuilds the Pay Later message for the amount it sets in code', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.elements['paypal-messages'].hidden === false);
+  const rendersBefore = harness.calls.paypalMessageRenders.length;
+
+  harness.elements['expected-outcome'].value = 'processor_declined';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.calls.paypalMessageRenders.length > rendersBefore);
+  await waitFor(() => harness.calls.paypalMessageConfigs.at(-1)?.amount === harness.elements.amount.value);
+
+  assert.equal(harness.elements.amount.value, '2001.00');
+  assert.equal(harness.elements['paypal-messages'].hidden, false);
+  assert.equal(harness.elements['paypal-messages'].children.length, 1);
+});
+
+test('the PayPal decline keeps a PayPal label on the run button', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+
+  harness.elements['expected-outcome'].value = 'processor_declined';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.elements['run-payment-label'].textContent === 'Run the PayPal decline test');
+  assert.equal(harness.elements['run-payment-label'].textContent, 'Run the PayPal decline test');
+});
+
+test('the card decline keeps the bank label on the run button', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  harness.elements['expected-outcome'].value = 'processor_declined';
+  await harness.elements['expected-outcome'].dispatch('change');
+  await waitFor(() => harness.elements['run-payment-label'].textContent === 'Run the bank decline test');
+});
+
+test('the Pay Later config never carries a label, and every label is one the SDK accepts', async () => {
+  const harness = createClientHarness('authorized');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  await choosePayPal(harness);
+  await waitFor(() => harness.calls.paypalPayLaterRenders === 1);
+
+  const payLater = harness.calls.paypalButtonConfigs.filter((config) => config.fundingSource === 'paylater');
+  assert.ok(payLater.length >= 1);
+  for (const config of payLater) assert.equal(Object.hasOwn(config.style, 'label'), false);
+});
+
+test('the raw bank check status row is marked Technical only, and the Business copy stays plain', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../views/demo.hbs'), 'utf8');
+  assert.match(html, /<div id="three-d-secure-raw-proof-row" data-audience="technical" hidden>/);
+  assert.match(html, /<dd id="three-d-secure-status-proof">Not performed<\/dd>/);
 });
