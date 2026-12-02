@@ -1,0 +1,190 @@
+{{> console/head stylesheet="reports" description="Read-only payments and settlement summary across the Braintree Sandbox merchant accounts in this demonstration."}}
+<body class="routing-demo" data-catalog-available="{{catalogAvailable}}">
+  {{> console/header current="reports" skipHref="#main" skipLabel="Skip to payments across accounts"}}
+
+  <main id="main" class="reports-page">
+    <section class="page-head" aria-labelledby="page-title">
+      <div class="page-head-text">
+        <h1 id="page-title">Payments across every account.</h1>
+        <p class="page-lead">Recent payments taken on each merchant account in this demo, in the currency they were taken in.</p>
+      </div>
+    </section>
+
+    <section class="reports-controls" aria-labelledby="window-title">
+      <form class="reports-window" action="/demo/reports" method="get">
+        <div>
+          <h2 id="window-title">Time window</h2>
+          <p>{{windowLabel}} · {{windowStartLabel}} to {{windowEndLabel}}</p>
+        </div>
+        <label>
+          <span>Show payments from</span>
+          <select name="window">
+            {{#each windowOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>
+        <button class="secondary-button" type="submit">Update report</button>
+      </form>
+    </section>
+
+    {{#unless catalogAvailable}}
+      <section class="reports-state is-failed" role="status">
+        <strong>Merchant accounts are unavailable.</strong>
+        <p>Open the <a href="/demo/preflight">readiness check</a> to see what needs attention. No payment data was requested.</p>
+      </section>
+    {{/unless}}
+
+    {{#if searchError}}
+      <section class="reports-state is-failed" role="status">
+        <strong>{{searchError.message}}</strong>
+        <p data-audience="technical">Technical code: <code>{{searchError.code}}</code></p>
+      </section>
+    {{/if}}
+
+    <section class="reports-section" aria-labelledby="totals-title">
+      <div class="section-heading reports-heading">
+        <div>
+          <h2 id="totals-title">By merchant account and currency</h2>
+        </div>
+        <p>{{#if totalsNote}}{{totalsNote}}{{else}}Completed value is before refunds. Refunds are totalled separately.{{/if}}</p>
+      </div>
+      {{#if hasTotals}}
+        <div class="reports-table-wrap">
+          <table class="reports-table">
+            <thead>
+              <tr>
+                <th scope="col">Merchant account</th>
+                <th scope="col">Currency</th>
+                <th scope="col" class="numeric">Payments</th>
+                <th scope="col" class="numeric">Completed</th>
+                <th scope="col" class="numeric">Completed value</th>
+                <th scope="col" class="numeric">Refunded</th>
+                <th scope="col" class="numeric">Net after refunds</th>
+                <th scope="col" class="numeric">Authorised, not captured</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each totals}}
+                <tr>
+                  <th scope="row">{{accountLabel}}<code data-audience="technical">{{merchantAccountId}}</code></th>
+                  <td>{{currency}}</td>
+                  <td class="numeric">{{count}}</td>
+                  <td class="numeric">{{completedCount}}</td>
+                  <td class="numeric">{{completedAmountLabel}}</td>
+                  <td class="numeric">{{refundedAmountLabel}}{{#if refundCount}} <span class="reports-count">({{refundCount}})</span>{{/if}}</td>
+                  <td class="numeric">{{netAmountLabel}}</td>
+                  <td class="numeric">{{authorisedCount}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{else}}
+        <div class="reports-state">
+          <strong>No payments in this window yet.</strong>
+          <p>Take a payment from <a href="/demo/payments">Run a payment</a>, then refresh this page.</p>
+        </div>
+      {{/if}}
+    </section>
+
+    <section class="reports-section" aria-labelledby="payments-title">
+      <div class="section-heading reports-heading">
+        <div>
+          <h2 id="payments-title">Payments</h2>
+        </div>
+        {{#if listNote}}<p>{{listNote}}</p>{{/if}}
+      </div>
+      {{#if hasRows}}
+        <div class="reports-table-wrap">
+          <table class="reports-table">
+            <thead>
+              <tr>
+                <th scope="col">Time (UK)</th>
+                <th scope="col">Type</th>
+                <th scope="col">Merchant account</th>
+                <th scope="col">Currency</th>
+                <th scope="col" class="numeric">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col">Payment method</th>
+                <th scope="col" data-audience="technical">Order ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each rows}}
+                <tr>
+                  <td>{{timeLabel}}</td>
+                  <td>{{typeLabel}}{{#if refundOfTransactionId}}<code data-audience="technical">refunds {{refundOfTransactionId}}</code>{{/if}}</td>
+                  <td>{{accountLabel}}<code data-audience="technical">{{merchantAccountId}}</code><code data-audience="technical">{{transactionId}}</code></td>
+                  <td>{{currency}}</td>
+                  <td class="numeric">{{amountLabel}}</td>
+                  <td><span class="reports-status {{statusClass}}">{{statusLabel}}</span></td>
+                  <td>{{methodLabel}}</td>
+                  <td data-audience="technical">{{orderId}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{else}}
+        <div class="reports-state">
+          <strong>No payments to list.</strong>
+          <p>Payments appear here once they are taken in this demo.</p>
+        </div>
+      {{/if}}
+    </section>
+
+    <section class="reports-section" aria-labelledby="settlement-title">
+      <div class="section-heading reports-heading">
+        <div>
+          <h2 id="settlement-title">Settlement batches for {{settlement.dateLabel}}</h2>
+        </div>
+      </div>
+      <p class="reports-note">Braintree groups this summary by settlement date, merchant account, card type and whether each line is a sale or a refund.</p>
+      {{#if (eq settlement.state "ok")}}
+        <div class="reports-table-wrap">
+          <table class="reports-table">
+            <thead>
+              <tr>
+                <th scope="col">Merchant account</th>
+                <th scope="col">Currency</th>
+                <th scope="col">Type</th>
+                <th scope="col">Card type</th>
+                <th scope="col" class="numeric">Transactions</th>
+                <th scope="col" class="numeric">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{#each settlement.records}}
+                <tr>
+                  <td>{{accountLabel}}<code data-audience="technical">{{merchantAccountId}}</code></td>
+                  <td>{{currency}}</td>
+                  <td>{{typeLabel}}</td>
+                  <td>{{method}}</td>
+                  <td class="numeric">{{count}}</td>
+                  <td class="numeric">{{amount}}</td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      {{else if (eq settlement.state "empty")}}
+        <div class="reports-state"><strong>No settlement batches for today yet.</strong><p>Batches appear after payments are settled.</p></div>
+      {{else if (eq settlement.state "unavailable")}}
+        <div class="reports-state is-failed"><strong>{{settlement.message}}</strong></div>
+      {{else}}
+        <div class="reports-state"><strong>Settlement summary not requested.</strong></div>
+      {{/if}}
+      <details class="reports-technical" data-audience="technical">
+        <summary>Raw settlement summary records</summary>
+        <pre>{{settlement.rawJson}}</pre>
+      </details>
+    </section>
+
+    <aside class="reports-boundary" role="note">
+      <strong>Read-only boundary</strong>
+      <span>This page asks Braintree for a list of payments and a settlement summary. It does not capture, refund, void, or change anything.</span>
+    </aside>
+  </main>
+
+  {{> console/footer}}
+</body>
+</html>

@@ -10,20 +10,36 @@ if (missingCredentials.length > 0) {
 
 const app = require('./app');
 const { billing } = require('./config/payment-runtime');
+const { describeConsoleAccess, getServerHost, startRoutingDemo } = require('./routing-demo');
 
-const port = process.env.PORT || 3000;
-console.log('Port', port);
+function start() {
+    const port = process.env.PORT || 3000;
+    // The demo listens on loopback unless HOST is set. The banner below says which
+    // links work for whom, given HOST and ROUTING_DEMO_ALLOW_REMOTE.
+    const host = getServerHost();
 
-// Start Server
-const server = app.listen(port, error => {
-    if (error) {
-        console.error('Failed to start server:', error.message);
-        process.exitCode = 1;
-        return;
-    }
-    console.log(`Server is running at http://localhost:${server.address().port}`);
-    billing.tick().catch(() => console.error('Billing reconciliation will retry on the next interval.'));
-});
-const billingTimer = setInterval(() => billing.tick().catch(() => console.error('Billing reconciliation will retry on the next interval.')), 60000);
-billingTimer.unref();
-server.on('close', () => clearInterval(billingTimer));
+    const server = app.listen(port, host, error => {
+        if (error) {
+            console.error('Failed to start server:', error);
+            process.exitCode = 1;
+            return;
+        }
+        const access = describeConsoleAccess({ host, port: server.address().port });
+        for (const line of access.lines) console.log(line);
+        for (const warning of access.warnings) console.warn(warning);
+        billing.tick().catch(() => console.error('Billing reconciliation will retry on the next interval.'));
+        // Read-only merchant-account discovery for the console. It never blocks or
+        // stops the storefront; until it finishes the console shows "gateway unavailable".
+        startRoutingDemo();
+    });
+    const billingTimer = setInterval(() => billing.tick().catch(() => console.error('Billing reconciliation will retry on the next interval.')), 60000);
+    billingTimer.unref();
+    server.on('close', () => clearInterval(billingTimer));
+}
+
+try {
+    start();
+} catch (error) {
+    console.error('Unable to start server:', error);
+    process.exitCode = 1;
+}

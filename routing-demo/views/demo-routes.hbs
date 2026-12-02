@@ -1,0 +1,180 @@
+{{> console/head stylesheet="routes" description="Protected presenter controls for the Braintree Sandbox routing rules."}}
+<body class="routing-demo">
+  {{> console/header current="routes" skipHref="#main" skipLabel="Skip to routing rules"}}
+
+  {{#if loginMode}}
+    <main id="main" class="route-access-page">
+      <section class="route-access-card" aria-labelledby="route-access-title">
+        <h1 id="route-access-title">Routing rules</h1>
+        <p>Sign in with the presenter passcode. The passcode is never shown in the browser or stored with the routing rules. You stay signed in for up to 8 hours after your last action.</p>
+
+        {{#if problem}}
+          <div class="route-message is-error" role="alert">
+            <strong>{{problem.headline}}</strong>
+            <span>{{problem.message}}</span>
+            <span data-audience="technical"><code>{{problem.code}}</code>{{#if problem.technicalDetail}} {{problem.technicalDetail}}{{/if}}</span>
+          </div>
+        {{/if}}
+
+        {{#if passcodeConfigured}}
+          <form class="route-login-form" action="/demo/routes/login" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <label for="presenter-passcode">Presenter passcode</label>
+            <input id="presenter-passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
+            <button class="primary-button" type="submit">Open routing rules</button>
+          </form>
+        {{else}}
+          <div class="route-message is-warning" role="status">
+            <strong>Routing rules are switched off</strong>
+            <span>Ask the person who set up this demo to switch it on before the presentation.</span>
+            <span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE</code> in the local environment, then restart the demo. No default passcode exists.</span>
+          </div>
+        {{/if}}
+
+        <aside class="route-boundary">
+          <strong>What this tool can change</strong>
+          <p>It can assign active Sandbox merchant accounts to one-time and recurring routes. It cannot accept credentials, create merchant accounts, or change account capabilities.</p>
+        </aside>
+      </section>
+    </main>
+  {{else}}
+    <main id="main" class="route-mapping-page">
+      <section class="route-mapping-hero" aria-labelledby="route-mapping-title">
+        <div>
+          <h1 id="route-mapping-title">Choose the account for each payment.<br><em>Keep the routing easy to explain.</em></h1>
+          <p>Pick which active merchant account takes each currency and payment type. Saving applies the new routing, reloads the merchant account details and puts the previous routing back if anything fails.</p>
+        </div>
+        <div class="route-session-panel">
+          <span>Protected session</span>
+          <strong>Signed in until 8 hours after your last action</strong>
+          <form action="/demo/routes/logout" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <button class="secondary-button" type="submit">Lock controls</button>
+          </form>
+        </div>
+      </section>
+
+      {{#if notice}}
+        <div class="route-message is-success" role="status" aria-live="polite">
+          <strong>{{notice.title}}</strong>
+          <span>{{notice.message}}</span>
+        </div>
+      {{/if}}
+      {{#if problem}}
+        <div class="route-message is-error" role="alert">
+          <strong>{{problem.headline}}</strong>
+          <span>{{problem.message}}</span>
+          <span data-audience="technical"><code>{{problem.code}}</code>{{#if problem.technicalDetail}} {{problem.technicalDetail}}{{/if}}</span>
+        </div>
+      {{/if}}
+
+      <section class="route-catalog-summary" aria-labelledby="route-catalog-title">
+        <div>
+          <h2 id="route-catalog-title">Merchant accounts</h2>
+        </div>
+        <dl>
+          <div><dt>Status</dt><dd class="{{catalogStatusClass}}">{{catalogStatusLabel}}</dd></div>
+          <div><dt>Routing set-up</dt><dd>{{policyStatusLabel}}</dd></div>
+          <div><dt>Last checked</dt><dd>{{discoveredAt}}</dd></div>
+          <div data-audience="technical"><dt>Gateway merchant ID</dt><dd><code>{{gatewayMerchantId}}</code></dd></div>
+          <div data-audience="technical"><dt>Policy status</dt><dd><code>{{policyStatus}}</code></dd></div>
+        </dl>
+        <p>{{catalogMessage}}</p>
+      </section>
+
+      {{#if catalogAvailable}}
+        {{#if hasRoutes}}
+          <form class="route-policy-form" action="/demo/routes/save" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <div class="route-policy-heading">
+              <div>
+                <h2>Routes by currency</h2>
+              </div>
+              <p>“Not assigned” leaves that route unavailable. Currency, status, payment methods and 3D Secure settings cannot be changed here.</p>
+            </div>
+
+            <div class="route-currency-grid">
+              {{#each routeGroups}}
+                <fieldset class="route-currency-card">
+                  <legend>{{currency}}</legend>
+                  {{#each routes}}
+                    <label for="{{fieldName}}">{{paymentTypeLabel}}</label>
+                    <select id="{{fieldName}}" name="{{fieldName}}">
+                      <option value="" {{#if isUnassigned}}selected{{/if}}>Not assigned</option>
+                      {{#each options}}
+                        <option value="{{merchantAccountId}}" {{#if selected}}selected{{/if}}>{{label}}{{#if isDefault}} (default){{/if}}</option>
+                      {{/each}}
+                    </select>
+                    <span class="route-current">Current: {{#if currentAccountId}}{{currentAccountLabel}} <code data-audience="technical">{{currentAccountId}}</code>{{else}}not assigned{{/if}}</span>
+                  {{/each}}
+                </fieldset>
+              {{/each}}
+            </div>
+
+            <div class="route-save-bar">
+              <div>
+                <strong>The new routing applies to payments made after you save.</strong>
+                <span>Saving does not create a payment, customer, payment method, subscription or merchant account in Braintree.</span>
+              </div>
+              <button class="primary-button" type="submit">Check and save routes</button>
+            </div>
+          </form>
+        {{else}}
+          <div class="route-message is-warning" role="status">
+            <strong>No active currencies yet</strong>
+            <span>Refresh the readiness check before editing the routing rules.</span>
+          </div>
+        {{/if}}
+      {{else}}
+        <div class="route-message is-error" role="status">
+          <strong>Editing is unavailable</strong>
+          <span>Open the readiness check and refresh the merchant account details first.</span>
+        </div>
+      {{/if}}
+
+      <section class="route-account-section" aria-labelledby="route-accounts-title">
+        <div class="route-policy-heading">
+          <div>
+            <h2 id="route-accounts-title">Eligible accounts</h2>
+          </div>
+          <p>These details come from the latest merchant account check, not from the form.</p>
+        </div>
+        <div class="route-account-grid">
+          {{#each accounts}}
+            <article>
+              <div><span>{{currency}}{{#if isDefault}} · Default account{{/if}}</span><strong>{{label}}</strong><code data-audience="technical">{{merchantAccountId}}</code></div>
+              <dl>
+                <div><dt>Status</dt><dd>{{status}}</dd></div>
+                <div><dt>Payment methods</dt><dd>{{paymentMethodLabel}}</dd></div>
+                <div><dt>Card 3D Secure</dt><dd>{{threeDSecureLabel}}</dd></div>
+                <div><dt>Used for</dt><dd>{{roleLabel}}</dd></div>
+              </dl>
+            </article>
+          {{/each}}
+        </div>
+      </section>
+
+      <section class="route-restore-section" id="restore" aria-labelledby="route-restore-title">
+        <div>
+          <h2 id="route-restore-title">Restore starting routing</h2>
+          <p>The first save keeps a copy of the routing that was already in place. Restoring puts that starting set-up back. It does not change anything in Braintree.</p>
+        </div>
+        {{#if baselineAvailable}}
+          <form action="/demo/routes/restore" method="post">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <label><input type="checkbox" name="confirmRestore" value="restore-starting-policy" required> I understand this replaces the current routing rules.</label>
+            <button class="danger-button" type="submit">Restore starting routing</button>
+          </form>
+        {{else}}
+          <div class="route-restore-unavailable">
+            <strong>No starting set-up saved yet</strong>
+            <span>It will be saved automatically the first time you save a route change.</span>
+          </div>
+        {{/if}}
+      </section>
+    </main>
+  {{/if}}
+
+  {{> console/footer}}
+</body>
+</html>
