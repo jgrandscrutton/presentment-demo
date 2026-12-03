@@ -44,7 +44,7 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
       const returningCustomer = customer?.ready === true;
       const returningPayPal = returningCustomer && billing.hasSavedPayPal(req.session.billingOwner) === true;
       res.json({ clientToken: result.clientToken, googleMerchantId: process.env.GOOGLE_PAY_MERCHANT_ID || undefined, environment: 'TEST', returningCustomer, returningPayPal });
-    } catch (error) { res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not connect to Braintree. Check your sandbox credentials and try again.' }); }
+    } catch (error) { res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not connect to Braintree. Wait a moment, then try again.' }); }
   });
   router.post('/pay', async (req, res) => {
     try {
@@ -71,7 +71,7 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
       await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
       res.json({ success: true, redirect: '/checkout/confirmation', billingStatus: receipt.billingStatus });
     } catch (error) {
-      res.status(error.status || 502).json({ error: error.status ? error.message : 'Braintree could not complete checkout. Check Billing before retrying.' });
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Braintree could not complete checkout. Wait a moment, then try again.' });
     }
   });
   return router;

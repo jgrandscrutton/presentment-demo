@@ -859,6 +859,38 @@ async function auditRoutingDemoLayout(client, sessionId, screenshotDirectory = '
   process.stdout.write('✓ Routing UI passes responsive, target-size, skip-link, and reduced-motion checks\n');
 }
 
+async function auditRunnerFirstScreen(client, sessionId) {
+  await setViewport(client, sessionId, 1280, 720);
+  const report = await evaluate(
+    client,
+    sessionId,
+    `(() => {
+      const isHiddenByCss = (selector) => {
+        const element = document.querySelector(selector);
+        return Boolean(element) && getComputedStyle(element).display === 'none';
+      };
+      const runButton = document.querySelector('#run-payment');
+      const rect = runButton ? runButton.getBoundingClientRect() : null;
+      return {
+        audience: document.documentElement.getAttribute('data-audience') || 'business',
+        runInView: Boolean(rect) && rect.top >= 0 && rect.bottom <= innerHeight,
+        advancedOptionsHidden: isHiddenByCss('.advanced-options'),
+        cardProofHidden: isHiddenByCss('#card-proof'),
+        threeDSecureProofHidden: isHiddenByCss('#three-d-secure-proof'),
+        runnerSteps: document.querySelectorAll('.runner-steps').length,
+      };
+    })()`
+  );
+  assert.equal(report.audience, 'business', 'the runner opens in Business view');
+  assert.equal(report.runInView, true, 'the Run the test payment button is on the 1280x720 first screen');
+  assert.equal(report.advancedOptionsHidden, true, 'More options is hidden in Business view');
+  assert.equal(report.cardProofHidden, true, 'the card proof panel is hidden in Business view');
+  assert.equal(report.threeDSecureProofHidden, true, 'the 3D Secure proof panel is hidden in Business view');
+  assert.equal(report.runnerSteps, 0, 'the runner has no four-step bar');
+  await setViewport(client, sessionId, 1440, 1000);
+  process.stdout.write('✓ The runner’s first 1280x720 screen holds the test payment button, with technical detail hidden in Business view\n');
+}
+
 async function auditHubLayout(client, sessionId, screenshotDirectory) {
   const viewports = [
     { width: 1440, height: 1000, label: 'desktop' },
@@ -1007,41 +1039,37 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'document.querySelector("h1")?.textContent.trim() === "Every payment routed to the right merchant account, with proof." && document.querySelectorAll(".beat-card").length === 8',
-    'the Start here hub with eight story steps'
+    'document.querySelector("h1")?.textContent.trim() === "Start here" && document.querySelector(".start-promise")?.textContent.trim() === "Every payment routed to the right merchant account, with proof." && document.querySelectorAll(".stop-card").length === 5 && !document.querySelector(".beat-card, .start-walkthrough, .start-questions")',
+    'the Start here hub with five stops'
   );
   const hub = await evaluate(
     client,
     sessionId,
     `(() => ({
       stops: document.querySelectorAll('.stop-card').length,
-      stopButtons: document.querySelectorAll('.stop-card .primary-button').length,
-      steps: document.querySelectorAll('.beat-card').length,
-      beatLinks: [...document.querySelectorAll('.beat-link')].map((link) => link.getAttribute('href')),
-      shown: document.querySelectorAll('.coverage-shown .product-chips li').length,
-      alsoAvailable: document.querySelectorAll('.coverage-also li').length,
+      primaryButtons: document.querySelectorAll('.stop-list .primary-button').length,
+      chips: document.querySelectorAll('.start-shown .product-chips li').length,
+      alsoAvailable: document.querySelectorAll('.coverage-also').length,
     }))()`
   );
   assert.equal(hub.stops, 5, 'the hub shows five numbered stops');
-  assert.equal(hub.stopButtons, 5, 'each stop has one primary button');
-  assert.equal(hub.steps, 8, 'the hub offers eight numbered steps');
-  assert.ok(hub.beatLinks.length >= 1, 'at least one step links to a screen; the others show a note');
-  assert.ok(hub.shown >= 9 && hub.alsoAvailable === 5, 'the coverage map lists shown and also-available products');
-  process.stdout.write('✓ Start here shows five stops, the eight-step walkthrough and the coverage map\n');
+  assert.equal(hub.primaryButtons, 1, 'only stop 1 has a primary button');
+  assert.ok(hub.chips >= 9 && hub.alsoAvailable === 0, 'the hub lists the shown products and no also-available map');
+  process.stdout.write('✓ Start here shows five stops and the shown-product chips\n');
   await auditHubLayout(client, sessionId, screenshotDirectory);
   await captureDesignShots(client, sessionId, baseUrl, screenshotDirectory);
 
-  await navigate(client, sessionId, `${baseUrl}/demo?preset=jpy-one-time`);
+  await navigate(client, sessionId, `${baseUrl}/demo?preset=jpy-subscription`);
   await waitFor(
     client,
     sessionId,
-    'location.pathname === "/demo/payments" && document.querySelector(".scenario-preset.is-selected")?.dataset.scenarioId === "jpy-one-time"',
-    'the deep-linked JPY preset on the runner'
+    'location.pathname === "/demo/payments" && document.querySelector(".scenario-preset.is-selected")?.dataset.scenarioId === "jpy-subscription"',
+    'the deep-linked JPY subscription preset on the runner'
   );
   await waitFor(
     client,
     sessionId,
-    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Purchases")',
+    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Billing")',
     'the deep-linked route preview'
   );
   process.stdout.write('✓ A hub deep link redirects to the runner and preselects its preset\n');
@@ -1096,14 +1124,15 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'Boolean(document.querySelector("[data-scenario-id=\\"jpy-one-time\\"]"))',
-    'the JPY one-time preset'
+    'Boolean(document.querySelector("#currency option[value=\\"JPY\\"]"))',
+    'the JPY currency option'
   );
   await auditRoutingDemoLayout(client, sessionId, process.env.SMOKE_SCREENSHOT_DIR || '');
+  await auditRunnerFirstScreen(client, sessionId);
   await evaluate(
     client,
     sessionId,
-    'document.querySelector("[data-scenario-id=\\"jpy-one-time\\"]").click()'
+    '(() => { const type = document.querySelector("#payment-type-one-time"); type.checked = true; type.dispatchEvent(new Event("change", { bubbles: true })); const currency = document.querySelector("#currency"); currency.value = "JPY"; currency.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'
   );
   await waitFor(
     client,
@@ -1167,13 +1196,13 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'Boolean(document.querySelector("[data-scenario-id=\\"jpy-one-time\\"]"))',
-    'the remapped JPY preset'
+    'Boolean(document.querySelector("#currency option[value=\\"JPY\\"]"))',
+    'the remapped JPY currency option'
   );
   await evaluate(
     client,
     sessionId,
-    'document.querySelector("[data-scenario-id=\\"jpy-one-time\\"]").click()'
+    '(() => { const type = document.querySelector("#payment-type-one-time"); type.checked = true; type.dispatchEvent(new Event("change", { bubbles: true })); const currency = document.querySelector("#currency"); currency.value = "JPY"; currency.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'
   );
   await waitFor(
     client,
@@ -1216,13 +1245,13 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'Boolean(document.querySelector("[data-scenario-id=\\"jpy-one-time\\"]"))',
-    'the restored JPY presets'
+    'Boolean(document.querySelector("#currency option[value=\\"JPY\\"]"))',
+    'the restored JPY currency option'
   );
   await evaluate(
     client,
     sessionId,
-    'document.querySelector("[data-scenario-id=\\"jpy-one-time\\"]").click()'
+    '(() => { const type = document.querySelector("#payment-type-one-time"); type.checked = true; type.dispatchEvent(new Event("change", { bubbles: true })); const currency = document.querySelector("#currency"); currency.value = "JPY"; currency.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'
   );
   await waitFor(
     client,
@@ -1243,30 +1272,14 @@ async function runSmoke(
   );
 
   assert.ok(store.list().length > 0, 'route previews should have produced local evidence');
-  await navigate(client, sessionId, `${baseUrl}/demo/log`);
-  await waitFor(
-    client,
-    sessionId,
-    'Boolean(document.querySelector("#reset-local-demo"))',
-    'the local reset control'
-  );
-  await evaluate(client, sessionId, 'document.querySelector("#reset-local-demo").click()');
-  await waitFor(
-    client,
-    sessionId,
-    'document.body.textContent.includes("No activity yet")',
-    'the clean local event log'
-  );
-  assert.equal(store.list().length, 0);
-  process.stdout.write('✓ One-click reset clears only the fixture’s local visible evidence\n');
 
   await setViewport(client, sessionId, 1440, 1000);
   await navigate(client, sessionId, `${baseUrl}/demo/reports`);
   await waitFor(
     client,
     sessionId,
-    'document.querySelector("h1")?.textContent.includes("Payments across every account")',
-    'the payments across accounts report'
+    'document.querySelector("h1")?.textContent.trim() === "Reports"',
+    'the reports page'
   );
   await waitFor(
     client,
@@ -1283,7 +1296,7 @@ async function runSmoke(
     'document.querySelector("#totals-title")?.closest("section")?.textContent || ""'
   );
   assert.match(totalsText, /\d+\.\d{2}/, 'the totals table shows a money figure');
-  process.stdout.write('✓ Payments across accounts renders read-only totals, rows and a settlement panel\n');
+  process.stdout.write('✓ Reports render read-only totals, rows and a settlement panel\n');
   await captureScreenshot(client, sessionId, process.env.SMOKE_SCREENSHOT_DIR || '', 'reports-1440.png');
 
   await navigate(client, sessionId, `${baseUrl}/demo/preflight#reset-demo`);
@@ -1306,6 +1319,8 @@ async function runSmoke(
     'document.querySelector("#presenter-reset-status")?.textContent.includes("Activity history cleared")',
     'the reset confirmation'
   );
+  assert.equal(store.list().length, 0);
+  process.stdout.write('✓ Readiness reset clears only the fixture’s local visible evidence\n');
   const resetStatusContrast = await evaluate(
     client,
     sessionId,
@@ -1338,6 +1353,20 @@ async function runSmoke(
   process.stdout.write('✓ Reset demo asks for confirmation, then clears the local activity history\n');
   await captureScreenshot(client, sessionId, process.env.SMOKE_SCREENSHOT_DIR || '', 'reset-demo-1440.png');
 
+  await navigate(client, sessionId, `${baseUrl}/demo/log`);
+  await waitFor(
+    client,
+    sessionId,
+    'document.body.textContent.includes("No activity yet")',
+    'the clean local event log'
+  );
+  assert.equal(
+    await evaluate(client, sessionId, 'Boolean(document.querySelector("[data-local-reset], #reset-local-demo"))'),
+    false,
+    'the activity log has no reset control'
+  );
+  process.stdout.write('✓ Activity log is clear after the readiness reset and offers no reset control\n');
+
   await navigate(client, sessionId, `${baseUrl}/demo/disputes`);
   await waitFor(
     client,
@@ -1345,10 +1374,19 @@ async function runSmoke(
     'Boolean(document.querySelector("#sample-webhook-form"))',
     'the disputes presenter tools'
   );
+  assert.equal(
+    await evaluate(
+      client,
+      sessionId,
+      'document.querySelectorAll("#sample-webhook-kind option[value^=\\"subscription\\"]").length === 0 && document.querySelectorAll("#sample-webhook-kind option").length > 0'
+    ),
+    true,
+    'the sample notification offers no subscription kinds'
+  );
   await evaluate(
     client,
     sessionId,
-    'document.querySelector("#sample-webhook-kind").value = "dispute_opened"; document.querySelector("#sample-webhook-form").requestSubmit(); true'
+    'document.querySelector(".dispute-sample").open = true; document.querySelector("#sample-webhook-kind").value = "dispute_opened"; document.querySelector("#sample-webhook-form").requestSubmit(); true'
   );
   await waitFor(
     client,
@@ -1376,6 +1414,11 @@ async function runSmoke(
     ),
     true,
     'a sample dispute offers no action control'
+  );
+  assert.equal(
+    await evaluate(client, sessionId, 'document.querySelector("#check-disputes-button").classList.contains("primary-button")'),
+    true,
+    'the dispute check is the primary action'
   );
   await evaluate(client, sessionId, 'document.querySelector("#check-disputes-button").click(); true');
   await waitFor(

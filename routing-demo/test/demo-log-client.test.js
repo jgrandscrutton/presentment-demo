@@ -63,7 +63,7 @@ function tick() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '', linkedEntry = null, search = '', liveTransaction = null } = {}) {
+function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, search = '', liveTransaction = null } = {}) {
   const assigned = [];
   const entry = new FakeElement();
   entry.dataset.eventId = 'event-123';
@@ -89,14 +89,7 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
     entry.selectors.set(`[data-maximum-copy="${action}"]`, new FakeElement());
   }
 
-  const resetPanel = new FakeElement();
-  const resetButton = new FakeElement();
-  resetButton.dataset.resetEndpoint = '/demo/log/reset';
-  resetButton.dataset.resetConfirmation = 'clear-local-demo-events';
-  const resetStatus = new FakeElement();
-
   const calls = [];
-  const confirmations = [];
   let reloads = 0;
   async function fetch(url, options = {}) {
     calls.push({
@@ -120,28 +113,6 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
           refund: { allowed: false },
         },
       });
-    }
-
-    if (url === '/demo/log/reset') {
-      if (actionOutcome === 'reset-success') {
-        return response(200, {
-          success: true,
-          clearedLocalEvents: 4,
-          braintreeObjectsChanged: false,
-        });
-      }
-      if (actionOutcome === 'reset-unreadable') {
-        return response(200, null, { readable: false });
-      }
-      if (actionOutcome === 'reset-error') {
-        return response(500, {
-          success: false,
-          error: {
-            message: 'Local demo history could not be cleared. Nothing in Braintree was changed.',
-          },
-        });
-      }
-      throw new Error('reset connection closed');
     }
 
     if (actionOutcome === 'transport-error') {
@@ -171,15 +142,12 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
     path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
     'utf8'
   );
-  vm.runInNewContext(source, {
+  runLogClient(source, {
     document: {
       getElementById(id) {
         return linkedEntry && linkedEntry.id === id ? linkedEntry : null;
       },
       querySelector(selector) {
-        if (selector === '[data-local-reset]') return resetPanel;
-        if (selector === '[data-local-reset-button]') return resetButton;
-        if (selector === '#local-reset-status') return resetStatus;
         return null;
       },
       querySelectorAll(selector) {
@@ -190,10 +158,6 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
     },
     fetch,
     window: {
-      confirm(message) {
-        confirmations.push(message);
-        return confirmReset;
-      },
       location: {
         hash,
         search,
@@ -215,13 +179,9 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
   return {
     button,
     calls,
-    confirmations,
     controls,
     entry,
     noActions,
-    resetButton,
-    resetPanel,
-    resetStatus,
     status,
     get reloads() {
       return reloads;
@@ -238,12 +198,17 @@ function createLogClientHarness(actionOutcome, { confirmReset = true, hash = '',
       await tick();
       await tick();
     },
-    async reset() {
-      resetButton.dispatch('click');
-      await tick();
-      await tick();
-    },
   };
+}
+
+// The shared labels load into the same context first, as console/head does in the browser.
+function runLogClient(source, globals) {
+  const context = vm.createContext(globals);
+  vm.runInContext(fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'scripts', 'console', 'labels.js'),
+    'utf8'
+  ), context, { filename: 'labels.js' });
+  return vm.runInContext(source, context, { filename: 'demo-log.js' });
 }
 
 test('log loads live Braintree state lazily when an operable row is expanded', async () => {
@@ -257,7 +222,7 @@ test('log loads live Braintree state lazily when an operable row is expanded', a
   assert.match(harness.calls[0].url, /event-123\/status$/);
   assert.equal(harness.controls.hidden, false);
   assert.equal(harness.button.disabled, false);
-  assert.match(harness.status.textContent, /Authorised.*2 actions available/);
+  assert.match(harness.status.textContent, /Awaiting capture.*2 actions available/);
 });
 
 test('a refunded payment says so in its live status, not only its settled state', async () => {
@@ -300,60 +265,6 @@ test('an explicitly retry-safe action validation failure re-enables the controls
   assert.equal(harness.reloads, 0);
 });
 
-test('local reset cancellation names the boundary and makes no request', async () => {
-  const harness = createLogClientHarness('reset-success', { confirmReset: false });
-
-  await harness.reset();
-
-  assert.equal(harness.calls.length, 0);
-  assert.equal(harness.reloads, 0);
-  assert.equal(harness.resetButton.disabled, false);
-  assert.equal(harness.confirmations.length, 1);
-  assert.match(
-    harness.confirmations[0],
-    /transactions, subscriptions, customers, payment methods, or disputes/i
-  );
-  assert.match(harness.resetStatus.textContent, /cancelled.*nothing changed/i);
-});
-
-test('confirmed local reset sends the exact guarded JSON request and reloads on success', async () => {
-  const harness = createLogClientHarness('reset-success');
-
-  await harness.reset();
-
-  assert.equal(harness.calls.length, 1);
-  assert.deepEqual(harness.calls[0], {
-    url: '/demo/log/reset',
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Demo-Reset-Confirmation': 'clear-local-demo-events',
-    },
-    body: { scope: 'local_event_store' },
-  });
-  assert.equal(harness.reloads, 1);
-  assert.equal(harness.resetButton.disabled, true);
-  assert.equal(harness.resetPanel.attributes.has('aria-busy'), false);
-  assert.equal(harness.resetStatus.dataset.state, 'success');
-  assert.match(harness.resetStatus.textContent, /4 local events cleared/i);
-  assert.match(harness.resetStatus.textContent, /Braintree objects are unchanged/i);
-});
-
-for (const outcome of ['reset-error', 'reset-unreadable', 'reset-transport']) {
-  test(`${outcome} keeps the local reset retryable and never reloads`, async () => {
-    const harness = createLogClientHarness(outcome);
-
-    await harness.reset();
-
-    assert.equal(harness.calls.length, 1);
-    assert.equal(harness.reloads, 0);
-    assert.equal(harness.resetButton.disabled, false);
-    assert.equal(harness.resetPanel.attributes.has('aria-busy'), false);
-    assert.equal(harness.resetStatus.dataset.state, 'error');
-    assert.match(harness.resetStatus.textContent, /Nothing in Braintree was changed/i);
-  });
-}
-
 test('a next-step link from the runner opens and scrolls to its payment row in Activity', () => {
   let scrolled = false;
   const linkedEntry = {
@@ -365,7 +276,7 @@ test('a next-step link from the runner opens and scrolls to its payment row in A
     },
   };
 
-  createLogClientHarness('reset-success', { hash: '#event-event-proof-1', linkedEntry });
+  createLogClientHarness('ok', { hash: '#event-event-proof-1', linkedEntry });
 
   assert.equal(linkedEntry.open, true);
   assert.equal(scrolled, true);
@@ -374,7 +285,7 @@ test('a next-step link from the runner opens and scrolls to its payment row in A
 test('a log without a matching hash leaves every row closed', () => {
   const linkedEntry = { id: 'event-proof-1', tagName: 'DETAILS', open: false };
 
-  const harness = createLogClientHarness('reset-success', { hash: '#event-unknown', linkedEntry });
+  const harness = createLogClientHarness('ok', { hash: '#event-unknown', linkedEntry });
 
   assert.equal(linkedEntry.open, false);
   assert.equal(harness.entry.open, false, 'the operable row stays closed');
@@ -383,7 +294,7 @@ test('a log without a matching hash leaves every row closed', () => {
 test('without a hash no payment row opens, so the list starts closed', () => {
   const linkedEntry = { id: 'event-proof-1', tagName: 'DETAILS', open: false, scrollIntoView() {} };
 
-  const harness = createLogClientHarness('reset-success', { hash: '', linkedEntry });
+  const harness = createLogClientHarness('ok', { hash: '', linkedEntry });
 
   assert.equal(linkedEntry.open, false);
   assert.equal(harness.entry.open, false, 'the operable row the script iterates stays closed');
@@ -398,7 +309,7 @@ test('a malformed event fragment does not throw and the Gateway filter is still 
   const form = new FakeElement();
   form.selectors.set('select[name="gateway"]', gateway);
   const windowListeners = new Map();
-  assert.doesNotThrow(() => vm.runInNewContext(source, {
+  assert.doesNotThrow(() => runLogClient(source, {
     document: {
       documentElement: {
         getAttribute(name) {
@@ -429,13 +340,13 @@ test('a malformed event fragment does not throw and the Gateway filter is still 
 test('a linked event opens its own row only', () => {
   const linkedEntry = { id: 'event-older-payment', tagName: 'DETAILS', open: false, scrollIntoView() {} };
 
-  createLogClientHarness('reset-success', { hash: '#event-older-payment', linkedEntry });
+  createLogClientHarness('ok', { hash: '#event-older-payment', linkedEntry });
 
   assert.equal(linkedEntry.open, true);
 });
 
 test('a hash whose row is hidden by the payments view reloads once with view=all', () => {
-  const harness = createLogClientHarness('reset-success', {
+  const harness = createLogClientHarness('ok', {
     hash: '#event-route-1',
     search: '?gateway=gateway-current&currency=GBP',
   });
@@ -446,7 +357,7 @@ test('a hash whose row is hidden by the payments view reloads once with view=all
 });
 
 test('a hidden hash never navigates again once view is already all', () => {
-  const harness = createLogClientHarness('reset-success', {
+  const harness = createLogClientHarness('ok', {
     hash: '#event-route-1',
     search: '?view=all',
   });
@@ -456,7 +367,7 @@ test('a hidden hash never navigates again once view is already all', () => {
 
 test('a linked row that is rendered does not trigger a view change', () => {
   const linkedEntry = { id: 'event-visible-1', tagName: 'DETAILS', open: false, scrollIntoView() {} };
-  const harness = createLogClientHarness('reset-success', {
+  const harness = createLogClientHarness('ok', {
     hash: '#event-visible-1',
     linkedEntry,
   });
@@ -465,7 +376,7 @@ test('a linked row that is rendered does not trigger a view change', () => {
   assert.deepEqual(harness.assigned, []);
 });
 
-test('business view leaves the hidden gateway filter out of the request; technical view keeps it', () => {
+test('business view leaves the hidden gateway and Show filters out of the request; technical view keeps them', () => {
   const source = fs.readFileSync(
     path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
     'utf8'
@@ -473,9 +384,12 @@ test('business view leaves the hidden gateway filter out of the request; technic
   for (const [audience, expectDisabled] of [['business', true], ['technical', false]]) {
     const gateway = new FakeElement();
     gateway.value = 'gateway-historical';
+    const view = new FakeElement();
+    view.value = 'all';
     const form = new FakeElement();
     form.selectors.set('select[name="gateway"]', gateway);
-    vm.runInNewContext(source, {
+    form.selectors.set('select[name="view"]', view);
+    runLogClient(source, {
       document: {
         documentElement: {
           getAttribute(name) {
@@ -490,7 +404,8 @@ test('business view leaves the hidden gateway filter out of the request; technic
       window: { location: { hash: '', search: '' } },
     });
     form.dispatch('submit');
-    assert.equal(gateway.disabled, expectDisabled, `${audience} view`);
+    assert.equal(gateway.disabled, expectDisabled, `${audience} view gateway`);
+    assert.equal(view.disabled, expectDisabled, `${audience} view Show filter`);
   }
 });
 
@@ -503,7 +418,7 @@ test('a back-forward cache restore re-enables the hidden gateway filter', () => 
   const form = new FakeElement();
   form.selectors.set('select[name="gateway"]', gateway);
   const windowListeners = new Map();
-  vm.runInNewContext(source, {
+  runLogClient(source, {
     document: {
       documentElement: {
         getAttribute(name) {
@@ -537,7 +452,7 @@ test('the gateway filter script tolerates a browser without window listeners', (
     'utf8'
   );
   const form = new FakeElement();
-  assert.doesNotThrow(() => vm.runInNewContext(source, {
+  assert.doesNotThrow(() => runLogClient(source, {
     document: {
       getElementById: () => null,
       querySelector: (selector) => (selector === '.log-filters' ? form : null),

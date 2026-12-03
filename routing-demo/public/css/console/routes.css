@@ -48,18 +48,14 @@
   margin-top: var(--space-3);
 }
 
-/* ---- Messages: one neutral box, the glyph carries the state ---- */
+/* ---- Messages: the shared notice, with its glyph beside the text ---- */
 
 .route-message {
   align-items: start;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   display: grid;
   gap: var(--space-1);
   grid-template-columns: 20px minmax(0, 1fr);
   margin-top: var(--space-2);
-  padding: var(--space-2);
 }
 
 .route-message > div {
@@ -89,15 +85,15 @@
   width: 20px;
 }
 
-.route-message.is-success > .status-icon {
+.route-message.notice--success > .status-icon {
   color: var(--color-success);
 }
 
-.route-message.is-warning > .status-icon {
+.route-message.notice--warning > .status-icon {
   color: var(--color-warning);
 }
 
-.route-message.is-error > .status-icon {
+.route-message.notice--failed > .status-icon {
   color: var(--color-danger);
 }
 

@@ -151,22 +151,38 @@ test('the Business / Technical choice lasts for the browser session, defaults to
 });
 
 test('a choice for this session is applied before the page is shown, even without a DOM', () => {
-  const session = memoryStorage({ 'merchantCo.consoleView': 'technical' });
-  const local = memoryStorage({ 'merchantCo.presenterBar': 'hidden' });
+  const session = memoryStorage({ 'merchantCo.consoleView': 'technical', 'merchantCo.presenterBar': 'hidden' });
   const doc = fakeDocument();
-  loadCommonScript({ sessionStorage: session, localStorage: local, document: doc });
+  loadCommonScript({ sessionStorage: session, localStorage: memoryStorage(), document: doc });
 
   assert.equal(doc.attributes['data-audience'], 'technical');
   assert.equal(doc.classes.has('presenter-bar-hidden'), true);
 
-  // A new session starts on Business, even if an older browser store holds a
-  // Technical audience. Only the presenter bar choice is remembered in localStorage.
+  // A new session starts on Business with the bar shown, even when an older
+  // browser store (localStorage) says Technical and hidden. Both choices use sessionStorage.
   const newSession = fakeDocument();
-  loadCommonScript({ sessionStorage: memoryStorage(), localStorage: memoryStorage({ 'merchantCo.consoleView': 'technical' }), document: newSession });
+  loadCommonScript({
+    sessionStorage: memoryStorage(),
+    localStorage: memoryStorage({ 'merchantCo.consoleView': 'technical', 'merchantCo.presenterBar': 'hidden' }),
+    document: newSession,
+  });
   assert.equal(newSession.attributes['data-audience'], 'business', 'a new session starts on Business');
+  assert.equal(newSession.classes.has('presenter-bar-hidden'), false, 'a new session shows the presenter bar');
 
   const headless = loadCommonScript({});
   assert.equal(headless.MerchantDemo.getAudience(headless), 'business', 'works with blocked storage');
+});
+
+test('the presenter bar choice is written to sessionStorage, not localStorage', () => {
+  const session = memoryStorage();
+  const local = memoryStorage();
+  const doc = fakeDocument();
+  const context = loadCommonScript({ sessionStorage: session, localStorage: local, document: doc });
+
+  context.MerchantDemo.setPresenterBarHidden(doc, true, context);
+  assert.equal(session.data['merchantCo.presenterBar'], 'hidden');
+  assert.equal(Object.hasOwn(local.data, 'merchantCo.presenterBar'), false);
+  assert.equal(doc.classes.has('presenter-bar-hidden'), true);
 });
 
 test('the console header offers both views as buttons with pressed state', () => {
@@ -426,4 +442,51 @@ test('progress text during a card payment uses the neutral busy colour, and only
   assert.ok(busy, 'the busy rule exists');
   assert.doesNotMatch(busy[1], /9b2c2c/);
   assert.match(busy[1], /color: #2C2E2F/);
+});
+
+test('the selected Business / Technical chip follows the html data-audience attribute, not aria-pressed', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'audience.css'), 'utf8');
+  assert.match(css, /html\[data-audience="business"\] \[data-audience-option="business"\],\s*html\[data-audience="technical"\] \[data-audience-option="technical"\] \{/);
+  assert.doesNotMatch(css, /aria-pressed="true"\]/, 'the chip no longer depends on aria-pressed');
+});
+
+test('the console uses the storefront indigo accent, with one focus ring and no blue', () => {
+  const tokens = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'tokens.css'), 'utf8');
+  assert.match(tokens, /--color-accent:\s*#2e2da8;/);
+  assert.match(tokens, /--color-accent-hover:\s*#1a1975;/);
+  assert.match(tokens, /--color-focus-ring:\s*#2e2da8;/);
+  assert.match(tokens, /--focus-ring:\s*#2e2da8;/);
+  assert.match(tokens, /--color-primary-soft:\s*var\(--color-accent-soft\);/);
+  assert.match(tokens, /--color-accent-decor:\s*#6c6bdd;/);
+  assert.match(tokens, /--text-3xl:\s*40px;/);
+  for (const file of ['tokens.css', 'base.css', 'audience.css']) {
+    const source = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', file), 'utf8');
+    // The old blue is written with a character class so this file does not
+    // itself trip a plain-text grep for the retired colour.
+    assert.doesNotMatch(source, /2563[e]b|1d4[e]d8|eff6ff/i, file);
+  }
+});
+
+test('the base layer reserves the scrollbar gutter and has one notice pattern and a panel title', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  assert.match(css, /html \{[^}]*scrollbar-gutter: stable;/);
+  for (const variant of ['info', 'success', 'warning', 'failed']) {
+    assert.match(css, new RegExp(`\\.notice--${variant} \\{`), `notice--${variant}`);
+  }
+  assert.match(css, /\.panel-title \{[^}]*font-size: var\(--text-lg\);[^}]*font-weight: 600;[^}]*line-height: 28px;/);
+});
+
+test('the console footer has no inline script, so the audience and bar state come from common.js alone', () => {
+  const footer = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'footer.hbs'), 'utf8');
+  assert.doesNotMatch(footer, /<script/);
+  assert.doesNotMatch(footer, /applyStoredState/);
+});
+
+test('the console head loads the labels script after common.js, with the indigo favicon', () => {
+  const head = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'head.hbs'), 'utf8');
+  assert.match(head, /fill='%232e2da8'/);
+  assert.doesNotMatch(head, /2563[e]b/);
+  const common = head.indexOf('/scripts/console/common.js');
+  const labels = head.indexOf('/scripts/console/labels.js');
+  assert.ok(common > 0 && labels > common, 'labels.js follows common.js');
 });

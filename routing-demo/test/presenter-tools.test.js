@@ -32,22 +32,28 @@ test('the disputes page labels sources in plain English and keeps sample dispute
   }
   assert.match(view, /data-endpoint="\/demo\/disputes\/check"/);
   assert.match(view, /data-endpoint="\/demo\/disputes\/sample-webhook"/);
-  for (const kind of [
-    'dispute_opened',
-    'dispute_won',
-    'dispute_lost',
-    'subscription_charged_successfully',
-    'subscription_charged_unsuccessfully',
-    'subscription_went_past_due',
-  ]) {
+  // The sample tool offers the three dispute kinds only. The server still accepts
+  // the subscription kinds for its own tests, but the page never offers them.
+  for (const kind of ['dispute_opened', 'dispute_won', 'dispute_lost']) {
     assert.match(view, new RegExp(`<option value="${kind}">`), kind);
   }
+  assert.doesNotMatch(view, /<option value="subscription_/);
+  assert.match(view, /<details class="dispute-sample">\s*<summary>Send a sample notification<\/summary>/);
   assert.match(script, /Found with the Disputes API/);
   assert.match(script, /Signed webhook/);
   assert.match(script, /Sample \(signed locally by the Braintree SDK\)/);
   assert.match(script, /dispute\.sample === true/);
   assert.match(script, /card\.dataset\.linked = String\(dispute\.linked === true && !isSample\)/);
   assert.doesNotMatch(view, /HTTPS tunnel exposes/);
+});
+
+test('the Disputes check is the primary action, and the console sheets set no one-off heading sizes', () => {
+  const view = read('views', 'demo-disputes.hbs');
+  assert.match(view, /<button id="check-disputes-button" class="primary-button" type="button"/);
+  for (const sheet of ['log', 'disputes', 'reports', 'preflight', 'routes']) {
+    const css = read('public', 'css', 'console', `${sheet}.css`);
+    assert.doesNotMatch(css, /\bh[1-4]\s*\{[^}]*font-size/, `${sheet}.css`);
+  }
 });
 
 test('the disputes client script is a classic script that runs in a vm without modules', () => {

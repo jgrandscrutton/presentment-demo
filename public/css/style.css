@@ -245,7 +245,6 @@ img { display: block; max-width: 100%; }
 .hero-float-badge.bot-right { bottom: 30px; right: -30px; }
 .hero-float-badge .badge-num { font-size: 1.2rem; color: var(--pp-blue); display: block; }
 
-/* ── Promo strip ───────────────────────────────────────────── */
 /* ── Featured Devices ──────────────────────────────────────── */
 .section { padding: 25px 0; }
 .section.bg-gray { background: var(--pp-gray); }
@@ -408,7 +407,7 @@ img { display: block; max-width: 100%; }
 }
 .footer-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
   gap: 40px;
   margin-bottom: 40px;
 }
@@ -428,8 +427,6 @@ img { display: block; max-width: 100%; }
   flex-wrap: wrap;
   gap: 12px;
 }
-.footer-bottom-links { display: flex; gap: 20px; }
-.footer-bottom-links a:hover { color: var(--pp-white); }
 
 /* ── Responsive ────────────────────────────────────────────── */
 @media (max-width: 900px) {
@@ -527,28 +524,10 @@ img { display: block; max-width: 100%; }
 
 .co-main { min-width: 0; }
 
-.co-tabs {
-  display: flex;
-  border-bottom: 2px solid #E0E8F0;
-  margin-bottom: 0;
-}
-.co-tab {
-  padding: 12px 20px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--pp-muted);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
-  transition: color 0.15s, border-color 0.15s;
-}
-.co-tab:hover { color: var(--pp-navy); }
-.co-tab--active { color: var(--pp-navy); border-bottom-color: var(--pp-navy); }
-
 .co-panel {
   background: #fff;
   border: 1px solid #E0E8F0;
-  border-top: none;
-  border-radius: 0 0 var(--radius) var(--radius);
+  border-radius: var(--radius);
   padding: 28px;
 }
 
@@ -585,30 +564,12 @@ img { display: block; max-width: 100%; }
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
-.form-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.88rem;
-  color: var(--pp-text);
-}
-.form-check input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
-
 .co-btn-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-top: 24px;
   gap: 12px;
-}
-
-.card-input-wrap { position: relative; }
-.card-icons {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 1.1rem;
 }
 
 .co-secure-note {
@@ -667,43 +628,7 @@ img { display: block; max-width: 100%; }
   gap: 12px;
   margin-bottom: 16px;
 }
-.detail-paypal-actions paypal-button,
-.detail-paypal-actions paypal-pay-later-button {
-  display: block;
-  width: 100%;
-  --paypal-button-border-radius: 50px;
-}
-
-paypal-message {
-   --paypal-message-font-size: 12px;
- }
-
 /* ── hosted Fields  ──────────────────────────────────────────────── */
-.card-fields-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.card-field {
-  height: 3.25rem;
-  border: 1px solid #C8D8E8;
-  border-radius: var(--radius);
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-}
-
-.card-fields-row {
-  display: flex;
-  gap: 12px;
-}
-
-.card-fields-row .card-field {
-  flex: 1;
-}
-
 /* Braintree payment controls within the original storefront layout. */
 .billing-hero { padding: 48px 0; background: var(--pp-light); color: var(--pp-navy); }
 .billing-hero h1 { font-size: clamp(2rem, 4vw, 3rem); margin-bottom: 12px; }
@@ -727,15 +652,17 @@ paypal-message {
 .card-payment-panel { margin: 24px 0; }
 .card-payment-panel summary { cursor: pointer; font-weight: 600; color: var(--pp-navy); padding: 12px 0; }
 .paylater-banner { padding: 20px 0; background: #f5f7ff; }
-/* Site-wide Pay Later strip under the nav. Hidden until PayPal renders a message into it. */
-.paylater-strip { padding: 4px 16px; background: var(--pp-white); border-bottom: 1px solid #E0E8F0; text-align: center; }
-/* PayPal's text message needs a real width: inside a shrink-to-fit box it lays out at 300px and wraps to three lines. */
-.paylater-strip [data-paylater-site-message] { width: min(100%, 1000px); margin: 0 auto; }
+/* Site-wide Pay Later strip under the nav. Its height is reserved from load, so the page does not move when PayPal's message arrives. It collapses only when PayPal renders nothing or the SDK fails. */
+.paylater-strip { min-height: 32px; padding: 4px 0; background: var(--pp-white); border-bottom: 1px solid #E0E8F0; text-align: left; }
+/* The message fills the shop container, so its text starts at the logo's edge and PayPal lays it out on one line. */
+.paylater-strip [data-paylater-site-message] { width: 100%; }
 .express-wallets > * { width: 100%; min-height: 44px; }
 .apple-pay-button { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; background: #000; color: #fff; border: 0; border-radius: 24px; min-height: 44px; cursor: pointer; }
 [data-saved-methods] .form-input { margin: 12px 0; }
 [data-saved-methods] .btn { width: 100%; margin-bottom: 16px; }
 [hidden] { display: none !important; }
+/* Empty payment slots take no space, so no gap shows while a wallet or saved-method list is empty. */
+[data-saved-methods]:empty, [data-express-wallets]:empty, [data-paypal-buttons]:empty, .payment-demo-note:empty { display: none; }
 @media (max-width: 768px) { .demo-billing-layout { grid-template-columns: 1fr; } .billing-card { padding: 20px; } }
 .hosted-card-field {
   height: 52px;

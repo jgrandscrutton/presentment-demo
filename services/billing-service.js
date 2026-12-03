@@ -37,7 +37,7 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
 
   function saveMethod(owner, details, type, customerId) {
     const token = details?.token || details?.implicitlyVaultedPaymentMethodToken;
-    if (!token) fail('Braintree did not return a saved payment method. Check the successful payment in Billing before trying again.', 502);
+    if (!token) fail('Braintree did not return a saved payment method. Wait a moment, then try again.', 502);
     const id = createHash('sha256').update(`${owner}:${token}`).digest('hex').slice(0, 24);
     return store.put('method', id, owner, { id, owner, token, type, customerId, label: type === 'PayPalAccount' ? `PayPal${details.email || details.payerEmail ? ` · ${details.email || details.payerEmail}` : ''}` : `${details.cardType || 'Card'} ··${details.last4 || 'saved'}`, removed: false });
   }
@@ -112,11 +112,11 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
         if (receipt) return receipt;
         fail('This basket requires review before retrying.', 409);
       }
-      if (!store.claim(resourceId, true)) fail('This basket is already processing or needs review. Check Billing before retrying.', 409);
+      if (!store.claim(resourceId, true)) fail('This basket is already processing or needs review. Wait a moment, then try again.', 409);
     }
     if (!store.claim(operationId, true)) {
       if (resourceId) store.finish(resourceId, 'review');
-      fail('This payment is already processing or needs review. Check Billing before retrying.', 409);
+      fail('This payment is already processing or needs review. Wait a moment, then try again.', 409);
     }
     store.put('attempt', operationId, owner, { id: operationId, owner, amount: prepared.amount, description: prepared.description, createdAt: now().toISOString(), status: 'processing' });
     let providerStarted = false;
@@ -136,7 +136,7 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
       if (!['CreditCard', 'PayPalAccount', 'ApplePayCard', 'AndroidPayCard'].includes(info.type)) fail('Choose a supported payment method.');
       const requires3DS = info.type === 'CreditCard' || (info.type === 'AndroidPayCard' && info.details?.isNetworkTokenized !== true);
       if (requires3DS && !info.threeDSecureInfo?.liabilityShifted) fail('Card authentication was not completed. Please try again.');
-      if (prepared.billing && ['ApplePayCard', 'AndroidPayCard'].includes(info.type)) fail('Use PayPal or a card to authorize recurring payments.');
+      if (prepared.billing && ['ApplePayCard', 'AndroidPayCard'].includes(info.type)) fail('Use PayPal or a card to authorise recurring payments.');
       const shouldSave = Boolean(prepared.billing || savePaymentMethod);
       if (shouldSave && ['ApplePayCard', 'AndroidPayCard'].includes(info.type)) fail('Use a card or PayPal to save a payment method.');
       const buyer = shouldSave ? await customer(owner, email) : undefined;
@@ -188,7 +188,7 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
       return receipt;
     } catch (error) {
       if (store.operation(operationId)?.state === 'processing') store.finish(operationId, providerStarted ? 'review' : 'declined', { message: providerStarted ? 'Payment status requires review before retrying.' : 'Payment did not start.' });
-      if (providerStarted && !error.status) fail('The provider response was interrupted. Check Billing before retrying.', 502);
+      if (providerStarted && !error.status) fail('The provider response was interrupted. Wait a moment, then try again.', 502);
       throw error;
     } finally {
       const attempt = store.get('attempt', operationId, owner);
@@ -260,7 +260,7 @@ function createBillingService({ gateway, store, now = () => new Date() }) {
     store.update('agreement', id, owner, value => {
       if (store.get('usage', key, owner)) return value;
       if (value.status !== 'active' || !['recurring', 'unscheduled'].includes(value.billing.type)) fail('This plan cannot accept usage right now.', 409);
-      if (value.billing.type === 'recurring' && value.accruedPence + costPence > value.billing.amountPence) fail('This usage exceeds the authorized billing-period limit.');
+      if (value.billing.type === 'recurring' && value.accruedPence + costPence > value.billing.amountPence) fail('This usage exceeds the authorised billing-period limit.');
       if (value.billing.type === 'unscheduled' && costPence > value.balancePence) fail('There is not enough prepaid credit for this usage.');
       store.put('usage', key, owner, { id: key, costPence, createdAt: now().toISOString() });
       return { ...value, balancePence: value.billing.type === 'unscheduled' ? value.balancePence - costPence : value.balancePence, accruedPence: value.billing.type === 'recurring' ? value.accruedPence + costPence : value.accruedPence };

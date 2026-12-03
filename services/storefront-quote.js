@@ -1,6 +1,7 @@
 const devices = require('../data/devices');
 const { allPlans } = require('../data/plans');
 const { money } = require('./billing-schedule');
+const { formatMoney } = require('./format');
 
 function invalid(message) {
   const error = new Error(message);
@@ -17,7 +18,7 @@ function deviceItem(selection) {
   const colour = selection.colour || device.colours[0];
   if (!device.colours.includes(colour)) invalid('Choose a valid colour.');
   return {
-    deviceId: device.id, brand: device.brand, name: device.name, emoji: device.emoji,
+    deviceId: device.id, brand: device.brand, name: device.name, displayName: device.displayName, emoji: device.emoji,
     size: storage.size, colour, upfrontPrice: storage.upfrontPrice, quantity: 1,
   };
 }
@@ -66,12 +67,12 @@ function quote(selection, cart) {
       billing = { type: 'recurring', name: plan.name, amountPence: money(selection.monthlyLimit || plan.typicalMonthlyAmount), initialPence: 0, frequency: 'monthly', cycles: 0 };
     }
     billing.planId = plan.id;
-    items = [{ name: `${plan.name} plan`, emoji: plan.emoji, upfrontPrice: amount, quantity: 1 }];
+    items = [{ name: `${plan.name} plan`, displayName: `${plan.name} plan`, emoji: plan.emoji, upfrontPrice: amount, quantity: 1 }];
   } else invalid('Choose a device, basket, or plan.');
 
   const amount = total(items);
-  // Brand and model together, so a model number such as "13" reads as "OnePlus 13" on payment records.
-  const description = items.map(item => `${item.quantity} × ${[item.brand, item.name].filter(Boolean).join(' ')}`).join(', ');
+  // The full device name, so a model number such as "13" reads as "OnePlus 13" on payment records.
+  const description = items.map(item => `${item.quantity} × ${item.displayName || item.name}`).join(', ');
   const paymentOptions = billing ? billingOptions(billing) : { flow: 'checkout', amount, currency: 'GBP', intent: 'capture', enableShippingAddress: true };
   return { kind, items, amount, currency: 'GBP', description, paymentOptions, billing, consentText: billing ? consentText(billing) : undefined };
 }
@@ -95,11 +96,11 @@ function billingOptions(billing) {
 }
 
 function consentText(billing) {
-  const amount = `£${(billing.amountPence / 100).toFixed(2)}`;
-  if (billing.type === 'unscheduled') return `Pay ${amount} now and automatically top up by ${amount} whenever your balance falls below £${(billing.thresholdPence / 100).toFixed(2)}. You can cancel future top-ups from Billing.`;
-  if (billing.type === 'recurring') return `No payment today. Save your payment method and pay for recorded usage ${billing.frequency}, up to ${amount} per billing period. You can cancel future charges from Billing.`;
+  const amount = formatMoney(billing.amountPence / 100);
+  if (billing.type === 'unscheduled') return `Pay ${amount} now and automatically top up by ${amount} whenever your balance falls below ${formatMoney(billing.thresholdPence / 100)}.`;
+  if (billing.type === 'recurring') return `No payment today. Save your payment method and pay for recorded usage ${billing.frequency}, up to ${amount} per billing period.`;
   const limit = billing.cycles ? ` for ${billing.cycles - 1} further payment${billing.cycles === 2 ? '' : 's'}` : ' until cancelled';
-  return `Pay £${(billing.initialPence / 100).toFixed(2)} now, then ${amount} ${billing.frequency}${limit}. Your payment method will be saved for these charges. Manage or cancel future payments from Billing.`;
+  return `Pay ${formatMoney(billing.initialPence / 100)} now, then ${amount} ${billing.frequency}${limit}. Your payment method will be saved for these charges.`;
 }
 
 function demoQuote(input) {
@@ -114,12 +115,12 @@ function demoQuote(input) {
   const thresholdPence = type === 'unscheduled' ? money(input.reloadThreshold) : 0;
   if (type === 'unscheduled' && thresholdPence >= amountPence) invalid('The threshold must be below the top-up amount.');
   const cycles = type === 'installments' ? Number(input.installments) : 0;
-  if (type === 'installments' && (!Number.isInteger(cycles) || cycles < 2 || cycles > 60)) invalid('Choose between 2 and 60 installments.');
+  if (type === 'installments' && (!Number.isInteger(cycles) || cycles < 2 || cycles > 60)) invalid('Choose between 2 and 60 instalments.');
   const initialPence = type === 'recurring' ? 0 : amountPence + setupPence;
   const billing = { type, name, frequency, amountPence, setupPence, thresholdPence, cycles, initialPence };
   return {
     kind: 'plan', amount: (initialPence / 100).toFixed(2), currency: 'GBP', description: name, billing,
-    items: [{ name, upfrontPrice: initialPence / 100, quantity: 1, emoji: '📱' }],
+    items: [{ name, displayName: name, upfrontPrice: initialPence / 100, quantity: 1, emoji: '📱' }],
     paymentOptions: billingOptions(billing), consentText: consentText(billing),
   };
 }

@@ -22,8 +22,6 @@
       <ul class="nav-links">
         <li><a href="/devices">Devices</a></li>
         <li><a href="/plans">Plans</a></li>
-        <li><a href="/basic">Billing models</a></li>
-        <li><a href="/billing">Billing</a></li>
       </ul>
       <div class="nav-actions">
         <a href="/checkout" class="btn btn-outline">Checkout</a>
@@ -41,8 +39,10 @@
   </nav>
 
   {{#unless hidePayLaterStrip}}
-  <div class="paylater-strip" data-paylater-strip hidden>
-    <div data-paylater-site-message></div>
+  <div class="paylater-strip" data-paylater-strip>
+    <div class="container">
+      <div data-paylater-site-message></div>
+    </div>
   </div>
   {{/unless}}
 
@@ -80,13 +80,6 @@
             <li><a href="/devices">Devices</a></li>
             <li><a href="/plans">Plans</a></li>
             <li><a href="/cart">Basket</a></li>
-          </ul>
-        </div>
-        <div>
-          <p class="footer-col-title">Account</p>
-          <ul class="footer-links">
-            <li><a href="/billing">Billing</a></li>
-            <li><a href="/webhook-activity">Webhook activity</a></li>
           </ul>
         </div>
       </div>

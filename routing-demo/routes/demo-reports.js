@@ -6,6 +6,7 @@ const { getReportingClient } = require('../lib/braintree/gateway');
 const { getRuntimeCatalogService } = require('../lib/catalog/runtime');
 const { formatCurrencyAmount, getCurrencyDecimalPlaces } = require('../lib/currency');
 const { PAYMENT_METHOD_LABELS, paymentMethodFromInstrumentType } = require('../lib/payment-methods');
+const { statusLabel: sharedStatusLabel } = require('../public/scripts/console/labels');
 
 const WINDOWS = Object.freeze({
   '24h': Object.freeze({ label: 'Last 24 hours', hours: 24 }),
@@ -16,22 +17,6 @@ const LIST_LIMIT = 50;
 // Totals and the list are computed from at most this many transactions per window.
 const SCAN_LIMIT = 200;
 
-// Braintree transaction statuses only.
-const STATUS_LABELS = Object.freeze({
-  authorized: 'Awaiting capture',
-  submitted_for_settlement: 'Submitted for settlement',
-  settling: 'Settling',
-  settlement_pending: 'Settlement pending',
-  settled: 'Settled',
-  partially_settled: 'Partly settled',
-  voided: 'Voided',
-  authorization_expired: 'Authorisation expired',
-  processor_declined: 'Declined by the bank',
-  gateway_rejected: 'Rejected by Braintree',
-  settlement_declined: 'Settlement declined',
-  failed: 'Failed',
-  unrecognized: 'Not recognised',
-});
 // A sale counts as completed once it is captured (submitted for settlement or
 // later). An uncaptured 'authorized' sale is not completed. The same statuses
 // mean a refund (credit) has been accepted for settlement.
@@ -54,8 +39,9 @@ function textOrNull(value) {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
+// The shared status words; a blank status reads as Unknown in this table.
 function statusLabel(status) {
-  return STATUS_LABELS[status] || humanise(status);
+  return sharedStatusLabel(status) || 'Unknown';
 }
 
 // Each status pairs a glyph with its label, so colour is never the only signal.
@@ -278,7 +264,7 @@ async function buildReportViewModel({
   const state = catalog.getState();
   const window = windowFor(windowKey, now);
   const base = {
-    title: 'Payments across accounts',
+    title: 'Reports',
     windowKey: window.key,
     windowLabel: window.label,
     windowOptions: Object.entries(WINDOWS).map(([value, option]) => ({

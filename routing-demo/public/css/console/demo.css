@@ -14,93 +14,8 @@
   gap: var(--space-2);
 }
 
-.runner-steps {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.runner-steps li {
-  align-items: center;
-  border-left: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  display: flex;
-  font-size: var(--text-sm);
-  gap: var(--space-1);
-  line-height: 20px;
-  min-height: 44px;
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
-}
-
-.runner-steps li:first-child {
-  border-left: 0;
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
-}
-
-.runner-steps li:last-child {
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-
-.runner-steps li > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-1);
-  min-width: 0;
-}
-
-.runner-steps strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.runner-steps li > span {
-  align-items: center;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 50%;
-  display: inline-flex;
-  flex-shrink: 0;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  height: 24px;
-  justify-content: center;
-  width: 24px;
-}
-
-.runner-steps li.is-current {
-  background: var(--color-primary-soft);
-  color: var(--color-text);
-}
-
-.runner-steps li.is-current > span {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
 /* A finished step swaps its number for a tick. The number stays in the DOM
    (transparent, normal size) so the text-size audit and screen readers agree. */
-.runner-steps li.is-complete > span {
-  color: transparent;
-  position: relative;
-}
-
-.runner-steps li.is-complete > span::before {
-  align-items: center;
-  color: var(--color-success);
-  content: "✓";
-  display: flex;
-  font-size: var(--text-xs);
-  inset: 0;
-  justify-content: center;
-  position: absolute;
-}
-
 /* Custom controls keep a visible 3px ring (the generic base ring is 3px too, but
    these cards and option boxes sit inside borders that would hide it). */
 .routing-demo .scenario-preset:focus-visible,
@@ -108,8 +23,7 @@
 .routing-demo .three-d-secure-toggle:focus-within,
 .routing-demo .three-d-secure-options label:focus-within,
 .routing-demo .advanced-options > summary:focus-visible,
-.routing-demo .inspector-details > summary:focus-visible,
-.routing-demo .registry-details > summary:focus-visible {
+.routing-demo .inspector-details > summary:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -655,6 +569,16 @@
   grid-column: 1 / -1;
 }
 
+@media (min-width: 1024px) {
+  .card-fields {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .card-fields .hosted-field-wide {
+    grid-column: auto;
+  }
+}
+
 .hosted-field-group label,
 .hosted-field-label {
   color: var(--color-text);
@@ -827,8 +751,7 @@
   font-weight: 600;
 }
 
-.three-d-secure-status[data-state="authenticated"],
-.three-d-secure-status[data-state="verified"] {
+.three-d-secure-status[data-state="authenticated"] {
   color: var(--color-text);
   font-weight: 600;
 }
@@ -898,6 +821,22 @@
 
 .checkout-actions #run-payment {
   min-width: 200px;
+}
+
+/* Status and the two buttons stay on screen while the form scrolls (1024px and up). */
+.checkout-actionbar {
+  background: var(--color-surface);
+  display: grid;
+  gap: var(--space-1);
+}
+
+@media (min-width: 1024px) {
+  .checkout-actionbar {
+    bottom: 0;
+    padding-bottom: var(--space-1);
+    position: sticky;
+    z-index: 2;
+  }
 }
 
 /* ---- Inspector: the routing answer, sticky beside the form on wide screens ---- */
@@ -973,7 +912,7 @@
 
 .account-node {
   background: var(--color-primary-soft);
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--color-accent-border);
   border-radius: var(--radius-md);
   display: grid;
   gap: var(--space-0-5);
@@ -1713,30 +1652,6 @@
     padding: var(--space-2);
   }
 
-  .runner-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .runner-steps li:nth-child(2) {
-    border-left: 1px solid var(--color-border);
-    border-radius: 0 var(--radius-md) 0 0;
-  }
-
-  .runner-steps li:nth-child(3) {
-    border-left: 0;
-    border-top: 1px solid var(--color-border);
-    border-radius: 0 0 0 var(--radius-md);
-  }
-
-  .runner-steps li:last-child {
-    border-top: 1px solid var(--color-border);
-  }
-
-  .runner-steps li > div {
-    flex-direction: column;
-    gap: 0;
-  }
-
   .intent-grid,
   .advanced-options-grid,
   .recurring-option-grid,
@@ -1822,9 +1737,9 @@
   flex: 0 0 auto;
   font-size: var(--text-sm);
   font-weight: 700;
-  height: 32px;
+  height: 28px;
   justify-content: center;
-  width: 32px;
+  width: 28px;
 }
 
 /* Blue for the step the run is on, green for success, red for failure. */
@@ -1835,14 +1750,14 @@
 }
 
 .narration-step.is-success .narration-marker {
-  background: var(--color-success);
-  border-color: var(--color-success);
+  background: var(--color-success-text);
+  border-color: var(--color-success-text);
   color: var(--color-on-accent);
 }
 
 .narration-step.is-error .narration-marker {
-  background: var(--color-danger);
-  border-color: var(--color-danger);
+  background: var(--color-danger-text);
+  border-color: var(--color-danger-text);
   color: var(--color-on-accent);
 }
 
@@ -1873,4 +1788,14 @@
   .primary-button {
     transition: none;
   }
+}
+
+/* Simulate the result sits outside More options. Business view shows it only when PayPal is chosen. */
+.expected-outcome-field {
+  margin-top: var(--space-3);
+  max-width: 24rem;
+}
+
+html:not([data-audience="technical"]) #demo-payment-form:not([data-payment-method="paypal"]) .expected-outcome-field {
+  display: none !important;
 }

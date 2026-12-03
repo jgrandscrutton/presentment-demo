@@ -24,7 +24,6 @@
         <div class="co-panel">
           <p style="color:var(--pp-muted);margin-bottom:24px;font-size:0.9rem">Enter your email to continue as a guest. No account required.</p>
           <form action="/checkout/account" method="POST">
-            <input type="hidden" name="type" value="guest">
             <div class="form-group">
               <label class="form-label" for="guest-email">Email address</label>
               <input class="form-input" type="email" id="guest-email" name="email" placeholder="you@example.com" required>
@@ -42,20 +41,20 @@
         <div class="co-summary-item">
           <span class="co-summary-emoji">{{emoji}}</span>
           <div class="co-summary-info">
-            <p class="co-summary-name">{{name}}</p>
+            <p class="co-summary-name">{{displayName}}</p>
             <p class="co-summary-meta">{{size}} · {{colour}} × {{quantity}}</p>
           </div>
-          <span class="co-summary-price">£{{itemTotal upfrontPrice quantity}}</span>
+          <span class="co-summary-price">{{itemTotal upfrontPrice quantity}}</span>
         </div>
         {{/each}}
         <div class="cart-summary-row" style="margin-top:12px">
-          <span>Subtotal</span><span>£{{total}}</span>
+          <span>Subtotal</span><span>{{money total}}</span>
         </div>
         <div class="cart-summary-row">
           <span>Delivery</span><span style="color:#2E7D32;font-weight:600">Free</span>
         </div>
         <div class="cart-summary-total">
-          <span>Total</span><span>£{{total}}</span>
+          <span>Total</span><span>{{money total}}</span>
         </div>
       </div>
 

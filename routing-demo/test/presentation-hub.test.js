@@ -8,10 +8,9 @@ const fs = require('node:fs');
 
 const {
   ALSO_AVAILABLE,
+  SHOWN_PRODUCTS,
   STOREFRONT_BASKET_PATH,
   STOREFRONT_DEVICE_PATH,
-  STORY_CLOSE,
-  STORY_STEPS,
   STORY_STOPS,
 } = require('../presentation/story');
 const { buildHubViewModel } = require('../presentation/hub');
@@ -66,9 +65,8 @@ const HEALTHY = catalogService([
   account('eur-sales', 'EUR', ['one_time', 'recurring'], { threeDSecurePolicy: 'optional' }),
 ]);
 
-// Every kind of preset the steps can point at: a bank-check route, PayPal,
-// a Braintree Subscription plan, an optional-authentication route for the
-// dispute and fraud presets.
+// Every kind of preset the stops can point at: a bank-check route, a
+// Braintree Subscription plan, and a dispute preset.
 const FULL = catalogService([
   account('gbp-sales', 'GBP', ['one_time'], {
     isDefault: true,
@@ -79,12 +77,7 @@ const FULL = catalogService([
   account('eur-sales', 'EUR', ['one_time', 'recurring'], { threeDSecurePolicy: 'optional' }),
 ], [{ id: 'gbp-monthly', name: 'GBP monthly', currency: 'GBP' }]);
 
-// No route requires a bank check, so the bank-check step has no preset.
-const NO_BANK_CHECK = catalogService([
-  account('gbp-sales', 'GBP', ['one_time'], { isDefault: true, threeDSecurePolicy: 'optional' }),
-]);
-
-// Every one-time route requires a bank check: no dispute or fraud preset exists.
+// Every one-time route requires a bank check: no dispute preset exists.
 const BANK_CHECK_ONLY = catalogService([
   account('gbp-sales', 'GBP', ['one_time'], { isDefault: true, threeDSecurePolicy: 'required' }),
 ]);
@@ -95,15 +88,13 @@ function hubFor(service) {
     scenarios: model.scenarios,
     catalogAvailable: model.catalogAvailable,
     discoveryError: model.discoveryError,
-    accountCount: model.accountCount,
-    currencyCount: model.currencyCount,
   });
 }
 
-function stepById(hub, id) {
-  const step = hub.steps.find((candidate) => candidate.id === id);
-  assert.ok(step, `${id} is in the hub`);
-  return step;
+function stopById(hub, id) {
+  const stop = hub.stops.find((candidate) => candidate.id === id);
+  assert.ok(stop, `${id} is on the hub`);
+  return stop;
 }
 
 function presetOf(model, link) {
@@ -141,36 +132,6 @@ function invoke(handler, request = {}) {
   });
 }
 
-test('story steps are complete, in pitch order, and each names where it ends', () => {
-  assert.deepEqual(
-    STORY_STEPS.map((step) => step.id),
-    [
-      'shopper-checkout',
-      'smart-routing',
-      'strong-customer-authentication',
-      'paypal-through-braintree',
-      'recurring-revenue',
-      'payment-operations',
-      'disputes-and-webhooks',
-      'safe-failure-handling',
-    ]
-  );
-  for (const step of STORY_STEPS) {
-    assert.ok(step.title && step.value, `${step.id} has a title and value`);
-    assert.ok(step.endsOn, `${step.id} says where it ends`);
-    assert.ok(step.products.length > 0, `${step.id} names products`);
-    assert.ok(step.destination.label, `${step.id} has a link label`);
-    if (step.destination.kind === 'console') {
-      assert.ok(Array.isArray(step.destination.prefer) || step.destination.href, step.id);
-    } else {
-      assert.match(step.destination.href, /^\//, step.id);
-    }
-  }
-  assert.equal(STORY_STEPS[0].destination.href, STOREFRONT_DEVICE_PATH, 'the first step opens a device page with the basket and wallets');
-  assert.equal(STORY_CLOSE.link.href, '/demo/reports?window=7d');
-  assert.equal(STORY_CLOSE.link.label, 'Open reports');
-});
-
 test('every also-available entry explains why it is not shown', () => {
   assert.equal(ALSO_AVAILABLE.length, 5);
   for (const entry of ALSO_AVAILABLE) {
@@ -198,7 +159,7 @@ test('the also-available list is UK-trimmed: US-only methods are in the docs, no
   assert.equal(local.availability, 'Euro account needed');
 });
 
-test('the five stops follow the presenter path, and each has an outcome and one primary destination', () => {
+test('the five stops follow the presenter path, and each has an outcome and one destination', () => {
   assert.deepEqual(
     STORY_STOPS.map((stop) => stop.id),
     ['find-a-phone', 'shopper-pays', 'routed-and-proven', 'operate-and-dispute', 'the-numbers']
@@ -212,8 +173,24 @@ test('the five stops follow the presenter path, and each has an outcome and one 
   assert.equal(STORY_STOPS[0].destination.href, STOREFRONT_DEVICE_PATH);
   assert.equal(STORY_STOPS[1].destination.href, STOREFRONT_BASKET_PATH);
   assert.equal(STORY_STOPS[4].destination.href, '/demo/reports?window=7d');
-  assert.match(STORY_STOPS[1].outcome, /What's happening/);
-  assert.doesNotMatch(STORY_STOPS.map((stop) => stop.outcome).join(' '), /Pay Later (now|today|instantly|for free)|interest-free|6 months|trust and security/i);
+  assert.equal(
+    STORY_STOPS[1].outcome,
+    'Card with a bank check, or PayPal with Pay Later. A returning PayPal buyer sees their saved account.'
+  );
+  assert.doesNotMatch(STORY_STOPS.map((stop) => stop.outcome).join(' '), /What's happening|Pay Later (now|today|instantly|for free)|interest-free|6 months|trust and security/i);
+});
+
+test('the shown-products list is frozen, unique, and contains the key products', () => {
+  assert.ok(Object.isFrozen(SHOWN_PRODUCTS));
+  assert.equal(SHOWN_PRODUCTS.length, 18);
+  assert.equal(new Set(SHOWN_PRODUCTS).size, SHOWN_PRODUCTS.length, 'no product is listed twice');
+  for (const name of ['Hosted Fields', '3D Secure 2', 'Apple Pay', 'PayPal Checkout', 'Pay Later messaging', 'Customer vault', 'Sale', 'Webhooks']) {
+    assert.ok(SHOWN_PRODUCTS.includes(name), `${name} is shown`);
+  }
+  for (const name of SHOWN_PRODUCTS) {
+    assert.doesNotMatch(name, /^(Settle|Processor declines|Gateway rejections|Unsupported currency|Smart routing|Server-side routing|Merchant-managed billing)$/);
+  }
+  assert.doesNotMatch(SHOWN_PRODUCTS.join(' '), /Venmo|Trustly|Drop-in|Klarna/);
 });
 
 test('the lead stops resolve to the lead presets, the basket, and the disputes fallback', () => {
@@ -248,6 +225,15 @@ test('with no dispute preset, operate-and-dispute offers Open disputes under its
   assert.doesNotMatch(operate.secondaryLink.href, /preset=/);
 });
 
+test('an optional link with no preset is left off, and the stop keeps its runner link', () => {
+  const hub = buildHubViewModel({ scenarios: [], catalogAvailable: true });
+  const routed = hub.stops.find((stop) => stop.id === 'routed-and-proven');
+  assert.equal(routed.secondaryLink, null, 'no decline preset means no optional link');
+  assert.equal(routed.link.href, '/demo/payments');
+  assert.equal(routed.unavailable, '');
+  assert.equal(hub.stops.length, 5);
+});
+
 test('with discovery down, stops still link to the runner and name no route as missing', () => {
   const hub = buildHubViewModel({ catalogAvailable: false, discoveryError: 'Down.' });
   const routed = hub.stops.find((stop) => stop.id === 'routed-and-proven');
@@ -255,190 +241,88 @@ test('with discovery down, stops still link to the runner and name no route as m
   assert.equal(routed.unavailable, '');
   assert.equal(hub.stops.find((stop) => stop.id === 'find-a-phone').link.href, STOREFRONT_DEVICE_PATH);
   assert.equal(hub.stops.length, 5);
+  assert.equal(hub.discoveryError, 'Down.');
 });
 
-test('a stop with no destination and no fallback shows its quiet note', () => {
-  const hub = buildHubViewModel({
-    scenarios: [],
-    catalogAvailable: true,
-  });
-  const disputeWithoutFallback = { ...STORY_STOPS[3], destination: { ...STORY_STOPS[3].destination, prefer: [], fallback: 'none', unavailable: 'No dispute test route in this Sandbox.' } };
-  const stopLike = (() => {
-    const { link, unavailable } = { link: null, unavailable: disputeWithoutFallback.destination.unavailable };
-    return { link, unavailable };
-  })();
-  assert.equal(stopLike.link, null);
-  assert.equal(stopLike.unavailable, 'No dispute test route in this Sandbox.');
-  assert.equal(hub.stops.length, 5);
-});
-
-test('console steps deep-link to a discovered preset and fall back to the runner otherwise', async () => {
+test('console stops deep-link to a discovered preset and fall back to the runner otherwise', () => {
   const model = buildDemoViewModel(HEALTHY);
   const hub = buildHubViewModel({
     scenarios: model.scenarios,
     catalogAvailable: true,
-    accountCount: model.accountCount,
-    currencyCount: model.currencyCount,
   });
-  const consoleSteps = hub.steps.filter((step) => step.link?.href.startsWith('/demo/payments'));
-  assert.ok(consoleSteps.length >= 4);
-  for (const step of consoleSteps) {
-    const id = new URL(step.link.href, 'http://x').searchParams.get('preset');
-    if (id) assert.ok(model.scenarios.some((scenario) => scenario.id === id), step.id);
+  const consoleLinks = hub.stops
+    .flatMap((stop) => [stop.link, stop.secondaryLink])
+    .filter((link) => link?.href.startsWith('/demo/payments'));
+  assert.ok(consoleLinks.length >= 2);
+  for (const link of consoleLinks) {
+    const id = new URL(link.href, 'http://x').searchParams.get('preset');
+    if (id) assert.ok(model.scenarios.some((scenario) => scenario.id === id), link.href);
   }
-  assert.ok(consoleSteps.some((step) => step.link.href.includes('?preset=')), 'some steps find a preset');
+  assert.ok(consoleLinks.some((link) => link.href.includes('?preset=')), 'some stops find a preset');
 
   const unavailable = buildHubViewModel({ catalogAvailable: false, discoveryError: 'Down.' });
   assert.equal(unavailable.catalogAvailable, false);
-  assert.equal(unavailable.steps.filter((step) => step.link?.href.includes('?preset=')).length, 0);
-  assert.equal(stepById(unavailable, 'smart-routing').link.href, '/demo/payments');
+  assert.equal(unavailable.stops.filter((stop) => stop.link?.href.includes('?preset=')).length, 0);
+  assert.equal(stopById(unavailable, 'routed-and-proven').link.href, '/demo/payments');
   assert.equal(unavailable.discoveryError, 'Down.');
 });
 
-test('the bank-check step links to a bank-check preset and never to the one-time preset', () => {
-  const model = buildDemoViewModel(FULL);
-  const step = stepById(hubFor(FULL), 'strong-customer-authentication');
-  assert.equal(step.link.label, 'Run a payment with a bank check');
-  assert.equal(presetOf(model, step.link).role, 'sca');
-  assert.equal(presetOf(model, step.link).threeDSecurePolicy, 'required');
-  assert.equal(step.unavailable, '');
-});
-
-test('with no bank-check route, the bank-check step shows a note and no link', () => {
-  const hub = hubFor(NO_BANK_CHECK);
-  const step = stepById(hub, 'strong-customer-authentication');
-  assert.equal(step.link, null, 'no fallback to the one-time preset');
-  assert.equal(step.secondaryLink, null);
-  assert.equal(
-    step.unavailable,
-    'No bank check route in this Sandbox.'
-  );
-});
-
-test('the PayPal step links to the PayPal preset, or shows a note when there is no PayPal route', () => {
-  const model = buildDemoViewModel(FULL);
-  const step = stepById(hubFor(FULL), 'paypal-through-braintree');
-  assert.equal(step.link.label, 'Run a PayPal payment');
-  assert.equal(presetOf(model, step.link).paymentMethod, 'paypal');
-
-  const none = stepById(hubFor(HEALTHY), 'paypal-through-braintree');
-  assert.equal(none.link, null);
-  assert.equal(none.unavailable, 'No PayPal route in this Sandbox.');
-});
-
-test('the recurring step offers a Braintree Subscription link only when a subscription preset exists', () => {
-  const model = buildDemoViewModel(FULL);
-  const step = stepById(hubFor(FULL), 'recurring-revenue');
-  assert.equal(step.link.label, 'Set up recurring billing');
-  assert.equal(step.secondaryLink.label, 'Start a Braintree subscription');
-  assert.equal(presetOf(model, step.secondaryLink).recurringModel, 'braintree_subscription');
-
-  const withoutPlans = stepById(hubFor(HEALTHY), 'recurring-revenue');
-  assert.equal(withoutPlans.secondaryLink, null);
-});
-
-test('the authorise-capture step has the activity log as its one secondary link', () => {
+test('the operate stop links to the capture preset when one exists', () => {
   const model = buildDemoViewModel(HEALTHY);
-  const step = stepById(hubFor(HEALTHY), 'payment-operations');
-  assert.equal(step.link.label, 'Authorise now, capture later');
-  assert.equal(presetOf(model, step.link).transactionMode, 'authorize_only');
-  assert.equal(step.secondaryLink.label, 'Open the activity log');
-  assert.equal(step.secondaryLink.href, '/demo/log');
+  const stop = stopById(hubFor(HEALTHY), 'operate-and-dispute');
+  assert.equal(stop.link.label, 'Authorise now, capture later');
+  assert.equal(presetOf(model, stop.link).transactionMode, 'authorize_only');
 });
 
-test('the dispute step links to the dispute preset, with Open disputes as its secondary link', () => {
-  const model = buildDemoViewModel(FULL);
-  const step = stepById(hubFor(FULL), 'disputes-and-webhooks');
-  assert.equal(step.link.label, 'Run a chargeback dispute');
-  assert.equal(presetOf(model, step.link).disputeScenario, true);
-  assert.equal(step.secondaryLink.label, 'Open disputes');
-  assert.equal(step.secondaryLink.href, '/demo/disputes');
-});
-
-test('with no dispute route, the dispute step shows a note and keeps Open disputes', () => {
-  const step = stepById(hubFor(BANK_CHECK_ONLY), 'disputes-and-webhooks');
-  assert.equal(step.link, null);
-  assert.equal(step.unavailable, 'No dispute test route in this Sandbox.');
-  assert.equal(step.secondaryLink.href, '/demo/disputes');
-});
-
-test('the failure step links to the processor decline preset', () => {
-  const model = buildDemoViewModel(FULL);
-  const step = stepById(hubFor(FULL), 'safe-failure-handling');
-  assert.equal(step.link.label, 'Try a declined payment');
-  assert.equal(presetOf(model, step.link).role, 'processor-decline');
-});
-
-test('a fraud rejection is not taken for a plain Braintree rejection', () => {
-  const fraudOnly = [{
-    id: 'gbp-fraud-rejected',
-    role: 'fraud-rejection',
-    currency: 'GBP',
-    title: 'GBP fraud rejection',
-    paymentType: 'one_time',
-    expectedOutcome: 'gateway_rejected',
-    fraudScenario: 'rejected',
-  }];
-  const step = stepById(buildHubViewModel({ scenarios: fraudOnly, catalogAvailable: true }), 'safe-failure-handling');
-  assert.equal(step.link.href, '/demo/payments', 'the runner, with no preset');
-  assert.doesNotMatch(step.link.href, /preset=/);
-});
-
-test('while discovery is unavailable, route steps say so instead of claiming no route', () => {
+test('while discovery is unavailable, the stops say so and never claim a route is missing', () => {
   const hub = buildHubViewModel({ catalogAvailable: false, discoveryError: 'Down.' });
-  assert.equal(stepById(hub, 'strong-customer-authentication').unavailable, 'Waiting for merchant account discovery.');
-  assert.equal(stepById(hub, 'paypal-through-braintree').unavailable, 'Waiting for merchant account discovery.');
-});
-
-test('the first step states the Apple Pay condition in plain Business copy, without localhost', () => {
-  const step = STORY_STEPS[0];
-  assert.match(
-    step.value,
-    /Apple Pay appears in Safari on Apple devices when the store runs on a secure \(HTTPS\) address\./
-  );
-  assert.doesNotMatch(step.value, /localhost|Chrome/);
-  assert.doesNotMatch(step.endsOn, /localhost/);
-});
-
-test('each step ends on a named screen and place, never on a button label', () => {
-  const expected = {
-    'shopper-checkout': 'the storefront checkout, before Place order',
-    'smart-routing': "Activity, on the payment's row",
-    'strong-customer-authentication': "Activity, on the payment's row",
-    'paypal-through-braintree': "Activity, on the payment's row",
-    'recurring-revenue': 'Run a payment, on the recurring actions',
-    'payment-operations': 'Activity, ready to capture',
-    'disputes-and-webhooks': 'Disputes',
-    'safe-failure-handling': 'the result in Run a payment',
-  };
-  for (const step of STORY_STEPS) {
-    assert.equal(step.endsOn, expected[step.id], step.id);
-    assert.doesNotMatch(step.endsOn, /Open this payment|Open disputes|Capture this payment|Run the approved purchase/, step.id);
-    assert.doesNotMatch(step.endsOn, /:/, `${step.id} has no colon`);
+  for (const stop of hub.stops) {
+    assert.doesNotMatch(stop.unavailable, /No .* route in this Sandbox/, stop.id);
   }
 });
 
-test('the PayPal step says Pay Later sits beside PayPal, and lists Pay Later messaging as a product', () => {
-  const step = STORY_STEPS.find((candidate) => candidate.id === 'paypal-through-braintree');
-  assert.equal(step.title, 'PayPal and Pay Later in the same console');
-  assert.match(step.value, /Pay Later beside PayPal/);
-  assert.match(step.value, /routed like a card payment/);
-  assert.deepEqual([...step.products], ['PayPal Checkout', 'Pay Later messaging']);
-  assert.doesNotMatch(step.value, /Pay Later (now|today|instantly|for free)|interest-free/i);
+test('only stop 1 has the primary button, and the view model marks it', () => {
+  const hub = hubFor(FULL);
+  assert.deepEqual(hub.stops.map((stop) => stop.primary), [true, false, false, false, false]);
 });
 
-test('GET /demo renders the hub with five stops, the eight-step walkthrough, the close line and the coverage map', async () => {
+test('the storefront is visited at stops 1 and 2, and both pages exist in the storefront', () => {
+  const devices = require('../../data/devices');
+  const storefrontLinks = STORY_STOPS
+    .flatMap((stop) => [stop.destination, stop.secondary])
+    .filter((action) => action && action.kind === 'storefront');
+  assert.deepEqual(storefrontLinks.map((action) => action.href), [STOREFRONT_DEVICE_PATH, STOREFRONT_BASKET_PATH]);
+  const deviceMatch = STOREFRONT_DEVICE_PATH.match(/^\/devices\/([a-z0-9-]+)$/);
+  assert.ok(deviceMatch, 'the device path has the expected shape');
+  assert.ok(
+    devices.some((device) => device.id === deviceMatch[1]),
+    `${STOREFRONT_DEVICE_PATH} must name a device in the storefront catalogue`
+  );
+});
+
+test('the hub keeps the storefront billing models out of the main path', () => {
+  const hrefs = STORY_STOPS
+    .flatMap((stop) => [stop.destination, stop.secondary])
+    .filter(Boolean)
+    .map((action) => action.href)
+    .filter(Boolean);
+  assert.equal(hrefs.some((href) => href.startsWith('/basic')), false);
+});
+
+test('GET /demo renders the hub with five stops and the shown products', async () => {
   const router = createDemoRouter({ getCatalogService: () => HEALTHY });
   const hub = await invoke(routeHandler(router, 'get', '/'), { query: {} });
   assert.equal(hub.status, 200);
   assert.equal(hub.view, 'start');
+  assert.equal(hub.model.title, 'Start here');
   assert.equal(hub.model.stops.length, 5);
-  assert.equal(hub.model.steps.length, 8);
-  assert.equal(hub.model.doors, undefined, 'the two doors are replaced by the five stops');
   assert.equal(hub.model.stops[0].link.href, STOREFRONT_DEVICE_PATH);
-  assert.equal(hub.model.close.link.href, '/demo/reports?window=7d');
+  assert.equal(hub.model.coverage.shown.length, 18);
   assert.ok(hub.model.coverage.shown.includes('Apple Pay'));
-  assert.equal(hub.model.coverage.alsoAvailable.length, 5);
+  for (const removed of ['steps', 'close', 'doors', 'accountCount', 'currencyCount', 'runnerPath']) {
+    assert.equal(hub.model[removed], undefined, `${removed} is no longer in the hub model`);
+  }
+  assert.equal(hub.model.coverage.alsoAvailable, undefined, 'also available moved to the presenter notes');
 });
 
 test('GET /demo?preset= redirects with 302 to the runner, and the runner preselects only valid presets', async () => {
@@ -448,10 +332,10 @@ test('GET /demo?preset= redirects with 302 to the runner, and the runner presele
   assert.equal(redirect.location, '/demo/payments?preset=eur-sales-one-time');
 
   const runner = routeHandler(router, 'get', '/payments');
-  const valid = await invoke(runner, { query: { preset: 'eur-one-time' } });
+  const valid = await invoke(runner, { query: { preset: 'eur-dispute' } });
   assert.equal(valid.view, 'demo');
-  assert.equal(valid.model.preselectedScenarioId, 'eur-one-time');
-  assert.equal(valid.model.activeScenarioId, 'eur-one-time');
+  assert.equal(valid.model.preselectedScenarioId, 'eur-dispute');
+  assert.equal(valid.model.activeScenarioId, 'eur-dispute');
   assert.equal(valid.model.initialCurrency, 'EUR');
 
   const unknown = await invoke(runner, { query: { preset: 'not-a-preset' } });
@@ -461,10 +345,10 @@ test('GET /demo?preset= redirects with 302 to the runner, and the runner presele
 
 test('the runner marks the preselected preset for the browser and keeps the Sandbox-only copy', async () => {
   const router = createDemoRouter({ getCatalogService: () => HEALTHY });
-  const runner = await invoke(routeHandler(router, 'get', '/payments'), { query: { preset: 'eur-one-time' } });
+  const runner = await invoke(routeHandler(router, 'get', '/payments'), { query: { preset: 'eur-dispute' } });
   const selected = runner.model.scenarios.filter((scenario) => scenario.isActive);
-  assert.deepEqual(selected.map((scenario) => scenario.id), ['eur-one-time']);
-  assert.ok(runner.model.scenarios.find((scenario) => scenario.id === 'eur-one-time').isPreselected);
+  assert.deepEqual(selected.map((scenario) => scenario.id), ['eur-dispute']);
+  assert.ok(runner.model.scenarios.find((scenario) => scenario.id === 'eur-dispute').isPreselected);
 });
 
 test('discovery failure still gives the hub a notice and working links', async () => {
@@ -480,17 +364,18 @@ test('discovery failure still gives the hub a notice and working links', async (
   assert.equal(hub.model.stops[0].link.href, STOREFRONT_DEVICE_PATH);
 });
 
-test('the Start here view renders the value proposition, notice and coverage markup', () => {
+test('the Start here view has the H1, the promise, the notice, five stops and the chips', () => {
   const source = fs.readFileSync(path.join(ROOT, 'views', 'start.hbs'), 'utf8');
   assert.match(source, /\{\{> console\/header current="start"/);
+  assert.match(source, /<h1 id="page-title">Start here<\/h1>/);
+  assert.match(source, /<p class="page-lead start-promise">\{\{valueProposition\}\}<\/p>/);
+  assert.match(source, /class="notice notice--warning" role="status"/);
+  assert.match(source, /href="\/demo\/preflight"/);
   assert.match(source, /class="product-chips"/);
-  assert.match(source, /role="status"/);
-  assert.match(source, /Also available with Braintree/);
+  assert.match(source, /Shown in this demo/);
   assert.match(source, /Five stops, in order/);
-  assert.match(source, /Full walkthrough \(eight steps\)/);
-  assert.match(source, /<details class="start-walkthrough">/);
-  assert.match(source, /<section class="start-questions"/);
-  assert.doesNotMatch(source, /page-actions|doors/);
+  assert.match(source, /class="\{\{#if primary\}\}primary-button\{\{else\}\}secondary-link\{\{\/if\}\} stop-button"/);
+  assert.doesNotMatch(source, /beat-|start-walkthrough|start-questions|coverage-also|story-close|Full walkthrough|Questions|page-actions|doors|start-notice/);
 });
 
 function sentinelRouter(label) {
@@ -524,18 +409,16 @@ test('the console hub mounts with its real view engine and answers the redirect 
   const hub = await fetch(`${base}/demo`, { redirect: 'manual' });
   assert.equal(hub.status, 200);
   const html = await hub.text();
-  assert.match(html, /<h1 id="page-title">Every payment routed to the right merchant account, with proof\.<\/h1>/);
+  assert.match(html, /<h1 id="page-title">Start here<\/h1>/);
+  assert.match(html, /<p class="page-lead start-promise">Every payment routed to the right merchant account, with proof\.<\/p>/);
   assert.match(html, /class="routing-demo"/);
   assert.equal((html.match(/class="stop-card"/g) || []).length, 5, 'five numbered stops');
-  assert.ok(html.indexOf('class="stop-list"') < html.indexOf('class="start-walkthrough"'), 'the stops come before the walkthrough');
-  assert.match(html, /<details class="start-walkthrough">\s*<summary>Full walkthrough \(eight steps\)<\/summary>/);
-  assert.equal((html.match(/class="beat-card"/g) || []).length, 8, 'eight numbered steps');
-  assert.equal((html.match(/class="beat-meta">Ends on /g) || []).length, 8, 'each step says where it ends');
-  assert.match(html, /<a class="beat-link" href="\/devices\/iphone-16-pro">Open a device in the storefront<span class="visually-hidden"> \(leaves the console\)<\/span><\/a>/);
+  assert.equal((html.match(/class="stop-list"[\s\S]*?<\/ol>/)[0].match(/class="primary-button/g) || []).length, 1, 'exactly one primary button in the stops');
   assert.match(html, /<a class="primary-button stop-button" href="\/devices\/iphone-16-pro">Open a phone in the storefront<span class="visually-hidden"> \(leaves the console\)<\/span><\/a>/);
-  assert.doesNotMatch(html, /class="page-actions"|class="primary-button" href="\/demo\/payments"/);
-  // Handlebars escapes '=' in attribute output; the browser reads it back as '='.
-  assert.match(html, /<a class="beat-link" href="\/demo\/reports\?window(=|&#x3D;)7d">Open reports<\/a>/);
+  assert.ok((html.match(/<li>/g) || []).length >= 9, 'at least nine shown-product chips');
+  assert.ok(html.indexOf('class="stop-list"') < html.indexOf('class="start-shown"'), 'the stops come before the chips');
+  assert.doesNotMatch(html, /class="beat-card"|start-questions|coverage-also|Full walkthrough/);
+  assert.doesNotMatch(html, /class="page-actions"/);
   assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/, 'the console serves an inline favicon');
   assert.doesNotMatch(html, /Nine steps|\/basic\?type=subscription/);
 
@@ -545,40 +428,6 @@ test('the console hub mounts with its real view engine and answers the redirect 
 
   const favicon = await fetch(`${base}/favicon.ico`, { redirect: 'manual' });
   assert.notEqual(favicon.status, 200, 'the browser does not need to request /favicon.ico');
-});
-
-test('the only storefront link in the story is the device page, which opens the basket and wallets', () => {
-  const devices = require('../../data/devices');
-  const storefrontLinks = STORY_STEPS
-    .flatMap((step) => [step.destination, step.secondary])
-    .filter((action) => action && action.kind === 'storefront');
-  assert.equal(storefrontLinks.length, 1, 'storefront is visited once, at step 1');
-  const deviceMatch = STOREFRONT_DEVICE_PATH.match(/^\/devices\/([a-z0-9-]+)$/);
-  assert.ok(deviceMatch, 'the device path has the expected shape');
-  assert.ok(
-    devices.some((device) => device.id === deviceMatch[1]),
-    `${STOREFRONT_DEVICE_PATH} must name a device in the storefront catalogue`
-  );
-});
-
-test('the story keeps the storefront billing models out of the main path', () => {
-  assert.equal(STORY_STEPS.some((step) => step.id === 'billing-models'), false);
-  const hrefs = STORY_STEPS
-    .flatMap((step) => [step.destination, step.secondary])
-    .filter(Boolean)
-    .map((action) => action.href)
-    .filter(Boolean);
-  assert.equal(hrefs.some((href) => href.startsWith('/basic')), false);
-});
-
-test('the story names each Braintree product once, with no outcomes or Sandbox helpers', () => {
-  for (const step of STORY_STEPS) {
-    assert.equal(new Set(step.products).size, step.products.length, `${step.id} lists no product twice`);
-  }
-  const names = STORY_STEPS.flatMap((step) => step.products);
-  for (const name of names) {
-    assert.doesNotMatch(name, /^(Settle|Processor declines|Gateway rejections|Unsupported currency|Smart routing|Server-side routing|Merchant-managed billing)$/);
-  }
 });
 
 test('the Level 2 and 3 reason says the data is optional and that this demo does not send it', () => {

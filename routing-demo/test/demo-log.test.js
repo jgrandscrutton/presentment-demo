@@ -490,7 +490,7 @@ test('gateway, currency, and merchant-account filters compose without enabling h
   assert.equal(invalid.selectedAccount, ALL_FILTER);
 });
 
-test('transaction log template escapes values and explains the local-only reset boundary', async () => {
+test('transaction log template escapes values and has no reset control', async () => {
   const unsafeEvents = events();
   unsafeEvents[1].scenarioId = '<script>alert(1)</script>';
   unsafeEvents[1].request.note = '</pre><img src=x onerror=alert(1)>';
@@ -514,12 +514,9 @@ test('transaction log template escapes values and explains the local-only reset 
   assert.match(html, /&lt;unsafe account label&gt;/);
   assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
   assert.doesNotMatch(html, /onerror=alert\(1\)>/);
-  assert.match(html, /Clear activity history/);
-  assert.match(
-    html,
-    /Braintree transactions, subscriptions, customers, payment methods, and disputes stay unchanged/
-  );
-  assert.match(html, /data-reset-confirmation="clear-local-demo-events"/);
+  // The reset moved to Readiness: Activity keeps only the read-only list.
+  assert.doesNotMatch(html, /Clear activity history/);
+  assert.doesNotMatch(html, /local-reset|data-reset-confirmation|log-reset/);
   assert.doesNotMatch(html, /<style>/i);
 });
 

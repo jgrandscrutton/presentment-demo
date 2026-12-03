@@ -1,18 +1,13 @@
 'use strict';
 
-const {
-  ALSO_AVAILABLE,
-  STORY_CLOSE,
-  STORY_STEPS,
-  STORY_STOPS,
-} = require('./story');
+const { SHOWN_PRODUCTS, STORY_STOPS } = require('./story');
 
 const RUNNER_PATH = '/demo/payments';
 
 const WAITING_FOR_DISCOVERY = 'Waiting for merchant account discovery.';
 
 /**
- * The first preset, in the order the step prefers, that exists in the
+ * The first preset, in the order the stop prefers, that exists in the
  * discovered scenario list. Returns null when none matches.
  */
 function findPreset(preferences = [], scenarios = []) {
@@ -25,8 +20,8 @@ function findPreset(preferences = [], scenarios = []) {
 
 /**
  * Turns one destination into a link, or null when it should not be offered.
- * A null result means: an optional link with no preset, or a step that has no
- * fallback and no preset (the step shows its unavailable note instead).
+ * A null result means: an optional link with no preset, or a stop that has no
+ * fallback and no preset (the stop shows its unavailable note instead).
  */
 function resolveAction(action, scenarios) {
   if (action.kind === 'storefront') {
@@ -95,28 +90,6 @@ function resolveDestination(action, scenarios, catalogAvailable) {
   return { link, unavailable };
 }
 
-// A step's cross-account wording only appears when a discovered preset
-// really charges a saved card on a different account.
-function buildSteps(scenarios, { catalogAvailable }) {
-  return STORY_STEPS.map((step, index) => {
-    const crossAccount = step.crossAccount && scenarios.some(step.crossAccount.when)
-      ? step.crossAccount
-      : null;
-    const { link, unavailable } = resolveDestination(step.destination, scenarios, catalogAvailable);
-    return {
-      number: index + 1,
-      id: step.id,
-      title: step.title,
-      value: crossAccount ? crossAccount.value : step.value,
-      endsOn: step.endsOn,
-      products: [...step.products],
-      link,
-      secondaryLink: step.secondary ? resolveAction(step.secondary, scenarios) : null,
-      unavailable,
-    };
-  });
-}
-
 function buildStops(scenarios, { catalogAvailable }) {
   return STORY_STOPS.map((stop, index) => {
     const { link, unavailable } = resolveDestination(stop.destination, scenarios, catalogAvailable);
@@ -125,6 +98,7 @@ function buildStops(scenarios, { catalogAvailable }) {
       id: stop.id,
       title: stop.title,
       outcome: stop.outcome,
+      primary: index === 0,
       link,
       secondaryLink: stop.secondary ? resolveAction(stop.secondary, scenarios) : null,
       unavailable,
@@ -132,30 +106,18 @@ function buildStops(scenarios, { catalogAvailable }) {
   });
 }
 
-function buildCoverage(steps) {
-  const shown = [...new Set(steps.flatMap((step) => step.products))];
-  return {
-    shown,
-    alsoAvailable: ALSO_AVAILABLE.map((entry) => ({ ...entry })),
-  };
-}
-
 /**
  * View model for GET /demo. `scenarios` is the runner's scenario list (empty
- * when discovery is unavailable), so console stops and steps only deep-link to
- * presets that the discovered catalog actually offers.
+ * when discovery is unavailable), so stops only deep-link to presets that the
+ * discovered catalog actually offers.
  */
 function buildHubViewModel({
   scenarios = [],
   catalogAvailable = false,
   discoveryError = null,
-  accountCount = 0,
-  currencyCount = 0,
 } = {}) {
   const available = Boolean(catalogAvailable);
   const liveScenarios = available ? scenarios : [];
-  const stops = buildStops(liveScenarios, { catalogAvailable: available });
-  const steps = buildSteps(liveScenarios, { catalogAvailable: available });
   return {
     title: 'Start here',
     valueProposition:
@@ -164,17 +126,8 @@ function buildHubViewModel({
     discoveryError: available
       ? null
       : discoveryError || 'Merchant account discovery has not completed.',
-    accountCount,
-    currencyCount,
-    stops,
-    steps,
-    close: {
-      title: STORY_CLOSE.title,
-      value: STORY_CLOSE.value,
-      link: { ...STORY_CLOSE.link },
-    },
-    coverage: buildCoverage(steps),
-    runnerPath: RUNNER_PATH,
+    stops: buildStops(liveScenarios, { catalogAvailable: available }),
+    coverage: { shown: [...SHOWN_PRODUCTS] },
   };
 }
 

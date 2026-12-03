@@ -431,3 +431,40 @@ test('the storefront layout loads the drawer before the payment script, and rend
   assert.match(layout, /<aside class="narration-drawer" id="narration-drawer"[^>]* hidden>/);
   assert.match(layout, /<ol class="narration-steps" id="narration-steps" aria-live="polite">/);
 });
+
+test('the drawer sits below the presenter bar and the shop nav, and caps its height', () => {
+  const css = read('public/css/narration.css');
+  const drawer = css.match(/\.narration-drawer \{([^}]*)\}/);
+  assert.ok(drawer, 'the drawer rule exists');
+  assert.match(drawer[1], /top: 140px;/);
+  assert.match(drawer[1], /max-height: min\(420px, calc\(100vh - 160px\)\);/);
+  assert.match(drawer[1], /width: 340px;/, 'the width stays fixed');
+  assert.match(css, /\.presenter-bar-hidden \.narration-drawer \{\s*top: 104px;\s*\}/);
+});
+
+test('the Storefront link is current only when no other presenter bar link matches the page', () => {
+  const script = read('routing-demo/public/scripts/console/presenter-bar.js');
+  const linkFor = href => {
+    const attributes = {};
+    return { href, pathname: href, attributes,
+      getAttribute: name => (name === 'href' ? href : Object.prototype.hasOwnProperty.call(attributes, name) ? attributes[name] : null),
+      setAttribute: (name, value) => { attributes[name] = String(value); } };
+  };
+  const currentMarks = pathname => {
+    const links = ['/', '/demo', '/demo/payments', '/basic', '/billing'].map(linkFor);
+    const bar = { querySelector: () => fakeElement(), querySelectorAll: () => links };
+    const document = {
+      getElementById: id => (id === 'presenter-bar' ? bar : null),
+      querySelector: () => null,
+      documentElement: fakeElement(),
+    };
+    const context = { document, location: { pathname }, console, MerchantDemo: { setPresenterBarHidden() {}, applyStoredState() {} } };
+    context.window = context;
+    vm.createContext(context);
+    vm.runInContext(script, context);
+    return Object.fromEntries(links.map(link => [link.href, link.attributes['aria-current'] ?? null]));
+  };
+  assert.deepEqual(currentMarks('/devices/phone'), { '/': 'true', '/demo': null, '/demo/payments': null, '/basic': null, '/billing': null });
+  assert.deepEqual(currentMarks('/basic'), { '/': null, '/demo': null, '/demo/payments': null, '/basic': 'page', '/billing': null });
+  assert.equal(currentMarks('/')['/'], 'page');
+});

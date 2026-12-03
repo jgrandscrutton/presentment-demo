@@ -314,7 +314,7 @@ test('the reports page renders over HTTP through the console app with technical 
   const page = await fetch(`${base}/demo/reports?window=24h`);
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /<h1 id="page-title">Payments across every account<\/h1>/);
+  assert.match(html, /<h1 id="page-title">Reports<\/h1>/);
   assert.match(html, /Read-only boundary/);
   assert.match(html, /data-audience="technical"[^>]*>[\s\S]*?txn-1/);
   assert.match(html, /<th scope="col" data-audience="technical">Order ID<\/th>/);

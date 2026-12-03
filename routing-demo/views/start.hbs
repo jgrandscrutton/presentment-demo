@@ -1,20 +1,19 @@
-{{> console/head stylesheet="start" description="Start here: a five-stop tour of the Merchant & Co. Braintree demonstration, with the full walkthrough and the questions."}}
+{{> console/head stylesheet="start" description="Start here: a five-stop tour of the Merchant & Co. Braintree demonstration, and the products it shows."}}
 <body class="routing-demo">
   {{> console/header current="start" skipHref="#main" skipLabel="Skip to the five stops"}}
 
   <main id="main" class="start-page">
     <section class="page-head" aria-labelledby="page-title">
       <div class="page-head-text">
-        <h1 id="page-title">{{valueProposition}}</h1>
+        <h1 id="page-title">Start here</h1>
+        <p class="page-lead start-promise">{{valueProposition}}</p>
       </div>
     </section>
 
     {{#unless catalogAvailable}}
-      <aside class="start-notice" role="status" aria-labelledby="notice-title">
-        <h2 id="notice-title">Merchant account discovery is unavailable</h2>
-        <p>{{discoveryError}} Route and payment steps are paused until the gateway answers. You can still open the storefront, or check what is ready.</p>
-        <a class="secondary-link" href="/demo/preflight">Open the readiness check</a>
-      </aside>
+      <div class="notice notice--warning" role="status">
+        <p><strong>Merchant account discovery is unavailable.</strong> {{discoveryError}} Route and payment stops are paused until the gateway answers. You can still open the storefront, or <a class="secondary-link" href="/demo/preflight">open the readiness check</a>.</p>
+      </div>
     {{/unless}}
 
     <section class="start-stops" aria-labelledby="stops-title">
@@ -31,7 +30,7 @@
             </div>
             <div class="stop-action">
               {{#if link}}
-              <a class="primary-button stop-button" href="{{link.href}}">{{link.label}}{{#if link.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
+              <a class="{{#if primary}}primary-button{{else}}secondary-link{{/if}} stop-button" href="{{link.href}}">{{link.label}}{{#if link.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
               {{/if}}
               {{#if secondaryLink}}
               <a class="stop-link" href="{{secondaryLink.href}}">{{secondaryLink.label}}{{#if secondaryLink.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
@@ -42,75 +41,11 @@
       </ol>
     </section>
 
-    <details class="start-walkthrough">
-      <summary>Full walkthrough (eight steps)</summary>
-      <ol class="beat-list">
-        {{#each steps}}
-          <li class="beat-card" id="beat-{{id}}">
-            <span class="beat-number" aria-hidden="true">{{number}}</span>
-            <h3 class="beat-title">{{title}}</h3>
-            <p class="beat-value">{{value}}</p>
-            <p class="beat-meta">Ends on {{endsOn}}.{{#if products.length}} Shows: {{#each products}}{{#unless @first}}, {{/unless}}{{this}}{{/each}}.{{/if}}</p>
-            <div class="beat-actions">
-              {{#if link}}
-              <a class="beat-link" href="{{link.href}}">{{link.label}}{{#if link.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
-              {{else}}
-              {{#if unavailable}}<p class="beat-unavailable">{{unavailable}}</p>{{/if}}
-              {{/if}}
-              {{#if secondaryLink}}
-              <a class="beat-link beat-link-secondary" href="{{secondaryLink.href}}">{{secondaryLink.label}}{{#if secondaryLink.leavesConsole}}<span class="visually-hidden"> (leaves the console)</span>{{/if}}</a>
-              {{/if}}
-            </div>
-            {{#if link.note}}
-            <p class="beat-note" data-audience="technical">{{link.note}}</p>
-            {{/if}}
-          </li>
-        {{/each}}
-      </ol>
-
-      <div class="story-close">
-        <h3>{{close.title}}</h3>
-        <p class="story-close-value">{{close.value}}</p>
-        <a class="beat-link" href="{{close.link.href}}">{{close.link.label}}</a>
-      </div>
-    </details>
-
-    <section class="start-questions" aria-labelledby="questions-title">
-      <h2 id="questions-title">Questions</h2>
-      <ul class="question-list">
-        <li>
-          <a class="question-link" href="/demo/preflight">Readiness check</a>
-          <span class="question-note">Checks the Sandbox merchant accounts and routes before you present.</span>
-        </li>
-        <li>
-          <a class="question-link" href="/demo/routes">Routing rules</a>
-          <span class="question-note">Which merchant account each kind of payment uses. Changing a rule needs the presenter passcode.</span>
-        </li>
+    <section class="start-shown" aria-labelledby="shown-title">
+      <h2 id="shown-title">Shown in this demo</h2>
+      <ul class="product-chips">
+        {{#each coverage.shown}}<li>{{this}}</li>{{/each}}
       </ul>
-
-      <details class="start-coverage">
-        <summary>Also available, and every product shown</summary>
-        <div class="coverage-grid">
-          <section class="coverage-shown" aria-labelledby="shown-title">
-            <h3 id="shown-title">Shown in this demo</h3>
-            <ul class="product-chips">
-              {{#each coverage.shown}}<li>{{this}}</li>{{/each}}
-            </ul>
-          </section>
-          <section class="coverage-also" aria-labelledby="also-title">
-            <h3 id="also-title">Also available with Braintree</h3>
-            <ul class="coverage-list">
-              {{#each coverage.alsoAvailable}}
-                <li>
-                  <strong>{{name}}</strong>
-                  <span class="coverage-availability">{{availability}}</span>
-                  <span class="coverage-reason">{{reason}}</span>
-                </li>
-              {{/each}}
-            </ul>
-          </section>
-        </div>
-      </details>
     </section>
   </main>
 

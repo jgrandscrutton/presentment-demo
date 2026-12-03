@@ -11,19 +11,19 @@
     </section>
 
     <section class="dispute-tools" aria-label="Dispute tools">
-      <button id="check-disputes-button" class="secondary-button" type="button" data-endpoint="/demo/disputes/check">Check for disputes now</button>
-      <form id="sample-webhook-form" class="dispute-sample-form" data-endpoint="/demo/disputes/sample-webhook">
-        <label for="sample-webhook-kind">Sample type</label>
-        <select id="sample-webhook-kind" name="kind">
-          <option value="dispute_opened">Dispute opened</option>
-          <option value="dispute_won">Dispute won</option>
-          <option value="dispute_lost">Dispute lost</option>
-          <option value="subscription_charged_successfully">Subscription payment taken</option>
-          <option value="subscription_charged_unsuccessfully">Subscription payment failed</option>
-          <option value="subscription_went_past_due">Subscription past due</option>
-        </select>
-        <button type="submit" class="secondary-button">Send sample notification</button>
-      </form>
+      <button id="check-disputes-button" class="primary-button" type="button" data-endpoint="/demo/disputes/check">Check for disputes now</button>
+      <details class="dispute-sample">
+        <summary>Send a sample notification</summary>
+        <form id="sample-webhook-form" class="dispute-sample-form" data-endpoint="/demo/disputes/sample-webhook">
+          <label for="sample-webhook-kind">Sample type</label>
+          <select id="sample-webhook-kind" name="kind">
+            <option value="dispute_opened">Dispute opened</option>
+            <option value="dispute_won">Dispute won</option>
+            <option value="dispute_lost">Dispute lost</option>
+          </select>
+          <button type="submit" class="secondary-button">Send sample</button>
+        </form>
+      </details>
     </section>
     <p class="dispute-tools-help">The check reads your recent sales and changes nothing in Braintree.</p>
     <p id="check-disputes-status" class="dispute-tool-status" role="status" aria-live="polite"></p>

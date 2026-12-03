@@ -60,13 +60,13 @@
         <p class="detail-label">Initial top-up amount</p>
         <div class="topup-options">
           {{#each plan.topUpAmounts}}
-          <button class="topup-pill {{#if (eq this ../plan.defaultTopUp)}}active{{/if}}" data-amount="{{this}}">£{{this}}</button>
+          <button class="topup-pill {{#if (eq this ../plan.defaultTopUp)}}active{{/if}}" data-amount="{{this}}">{{money this}}</button>
           {{/each}}
         </div>
         <p class="detail-label" style="margin-top:20px">Auto top-up when balance drops below</p>
         <div class="threshold-options">
           {{#each plan.thresholds}}
-          <button class="threshold-pill {{#if (eq this ../plan.defaultThreshold)}}active{{/if}}" data-threshold="{{this}}">£{{this}}</button>
+          <button class="threshold-pill {{#if (eq this ../plan.defaultThreshold)}}active{{/if}}" data-threshold="{{this}}">{{money this}}</button>
           {{/each}}
         </div>
       </div>
@@ -85,11 +85,11 @@
       <div class="detail-price-block">
         {{#if contractPrices}}
           <div style="font-size:0.8rem;color:var(--pp-muted);margin-bottom:4px">Monthly price</div>
-          <div class="detail-price">£<span id="plan-price">{{contractPrices.[0].effectiveMonthlyPrice}}</span><span class="price-unit">/month</span></div>
+          <div class="detail-price"><span id="plan-price">{{money contractPrices.[0].effectiveMonthlyPrice}}</span><span class="price-unit">/month</span></div>
           <div id="discount-badge" style="display:none;margin-top:10px">
             <span class="saving-badge"></span>
           </div>
-          <div id="contract-summary" style="font-size:0.8rem;color:var(--pp-muted);margin-top:8px">1-month rolling &mdash; cancel anytime</div>
+          <div id="contract-summary" style="font-size:0.8rem;color:var(--pp-muted);margin-top:8px">1-month rolling</div>
         {{else if (eq plan.subType 'variable')}}
           <div class="detail-price" style="font-size:1.6rem">Usage-based billing</div>
           <p style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">No fixed monthly charge. You're billed for what you use.</p>
@@ -97,10 +97,10 @@
           <input class="form-input" id="monthly-limit" data-monthly-limit type="number" min="1" max="10000" step="0.01" value="{{plan.typicalMonthlyAmount}}">
         {{else}}
           <div style="font-size:0.8rem;color:var(--pp-muted);margin-bottom:4px">Initial top-up</div>
-          <div class="detail-price">£<span id="topup-display">{{plan.defaultTopUp}}</span></div>
+          <div class="detail-price"><span id="topup-display">{{money plan.defaultTopUp}}</span></div>
           <div id="config-summary" style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">
-            Auto top-ups of £<span id="summary-amount">{{plan.defaultTopUp}}</span>
-            when balance falls below £<span id="summary-threshold">{{plan.defaultThreshold}}</span>
+            Auto top-ups of <span id="summary-amount">{{money plan.defaultTopUp}}</span>
+            when balance falls below <span id="summary-threshold">{{money plan.defaultThreshold}}</span>
           </div>
         {{/if}}
       </div>
@@ -116,13 +116,11 @@
           <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
         </div>
       </div>
-      <div id="plan-feedback" style="display:none;margin-top:10px;padding:10px 16px;border-radius:8px;font-size:0.875rem;font-weight:600"></div>
 
-      <p class="payment-demo-note">Braintree sandbox. Manage saved payment methods, upcoming charges, and cancellation from <a href="/billing">Billing</a>.</p>
+      <p class="payment-demo-note">Test payments only. No real money is taken.</p>
       <div class="detail-trust">
         <span>🔒 Secure checkout</span>
         <span>📱 Use on any device</span>
-        <span>↩️ Cancel anytime</span>
       </div>
 
       <div class="detail-highlights">
@@ -167,7 +165,7 @@
           <tr>
             <th>{{label}}</th>
             <td>
-              £{{effectiveMonthlyPrice}}/mo
+              {{money effectiveMonthlyPrice}}/mo
               {{#if discountPct}}<span style="color:var(--pp-blue);font-size:0.8rem;font-weight:600"> &mdash; save {{discountPct}}%</span>{{/if}}
             </td>
           </tr>
@@ -216,7 +214,7 @@
         <p class="plan-name">{{name}}</p>
         <p class="plan-tagline">{{tagline}}</p>
         {{#if baseMonthlyPrice}}
-        <div class="plan-price">£{{baseMonthlyPrice}}<span>/month</span></div>
+        <div class="plan-price">{{money baseMonthlyPrice}}<span>/month</span></div>
         <p style="font-size:0.75rem;color:var(--pp-muted);margin-top:4px">from, on 1-month rolling</p>
         {{else}}
         <div class="plan-price" style="font-size:1.3rem;line-height:1.3">Usage-based</div>

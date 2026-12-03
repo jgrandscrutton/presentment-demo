@@ -13,14 +13,9 @@ const PAYMENT_METHOD_ORDER = Object.freeze([
   'local_payment',
 ]);
 
-const PAYMENT_METHOD_LABELS = Object.freeze({
-  [PAYMENT_METHOD_CARD]: 'Card',
-  [paymentMethodPayPal]: 'PayPal',
-  venmo: 'Venmo',
-  apple_pay: 'Apple Pay',
-  google_pay: 'Google Pay',
-  local_payment: 'Local payment method',
-});
+// The method labels come from the shared labels module, so the server and the
+// browser read the same words.
+const { PAYMENT_METHOD_LABELS } = require('../public/scripts/console/labels');
 
 const KNOWN_PAYMENT_METHODS = new Set(PAYMENT_METHOD_ORDER);
 const IMPLEMENTED_PAYMENT_METHODS = new Set([

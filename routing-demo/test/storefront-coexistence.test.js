@@ -93,10 +93,11 @@ test('main storefront and merchant console coexist in one application', async (t
   const html = await demo.text();
   assert.match(html, /class="routing-demo"/);
 
-  const storefrontToken = await fetch(baseUrl + '/api/client-token');
+  const storefrontToken = await fetch(baseUrl + '/api/storefront/client-token');
   assert.equal(storefrontToken.status, 200);
-  assert.equal(await storefrontToken.text(), 'storefront-fixture',
+  assert.equal((await storefrontToken.json()).clientToken, 'storefront-fixture',
     'the storefront client-token endpoint is served by the storefront, not the console');
+  assert.equal((await fetch(baseUrl + '/api/client-token')).status, 404, 'the unused storefront client-token route is gone');
 
   const preview = await fetch(baseUrl + '/api/demo/route-preview', { method: 'POST',
     headers: { 'content-type': 'application/json' },

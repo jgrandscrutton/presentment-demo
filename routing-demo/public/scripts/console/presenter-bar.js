@@ -52,14 +52,19 @@
     });
   }
 
-  // The storefront link is current on every shop page, not only on "/".
+  // The storefront link is current on every shop page, not only on "/", but only when no other bar link matches the page.
   var links = bar.querySelectorAll('a[href]');
   var inConsole = window.location.pathname.indexOf('/demo') === 0;
-  for (var index = 0; index < links.length; index += 1) {
+  var matches = 0;
+  var index;
+  for (index = 0; index < links.length; index += 1) {
+    if (links[index].pathname === window.location.pathname) matches += 1;
+  }
+  for (index = 0; index < links.length; index += 1) {
     var link = links[index];
     if (link.pathname === window.location.pathname) {
       link.setAttribute('aria-current', 'page');
-    } else if (link.getAttribute('href') === '/' && !inConsole) {
+    } else if (link.getAttribute('href') === '/' && !inConsole && matches === 0) {
       link.setAttribute('aria-current', 'true');
     }
   }

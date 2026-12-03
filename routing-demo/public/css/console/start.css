@@ -1,7 +1,6 @@
 /*
  * Start here. The page head (promise line) comes from base.css. This sheet
- * styles the five stops on the first screen, the questions block, and the
- * collapsed full walkthrough and coverage map below it.
+ * styles the five stops and the chips of products the demo shows.
  */
 .start-page {
   padding-bottom: var(--space-4);
@@ -12,39 +11,9 @@
   padding-bottom: var(--space-1);
 }
 
-.start-page .page-head h1 {
-  font-size: var(--text-xl);
-  line-height: 32px;
-}
-
-.start-notice {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-warning);
-  border-radius: var(--radius-md);
-  display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-}
-
-.start-notice h2 {
-  font-size: var(--text-md);
-  line-height: 24px;
-}
-
-.start-notice p {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-.start-notice .secondary-link {
-  justify-self: start;
-}
-
 /* Section headings on the hub: one size, one rule above each block. */
 .start-stops > h2,
-.start-questions > h2 {
+.start-shown > h2 {
   font-size: var(--text-md);
   line-height: 24px;
   padding-bottom: var(--space-1);
@@ -139,266 +108,29 @@
   white-space: nowrap;
 }
 
-/* The collapsed disclosures: the full walkthrough and the coverage map. */
-.start-walkthrough,
-.start-coverage {
+/* Shown in this demo: always visible, below the stops. */
+.start-shown {
   border-top: 1px solid var(--color-border);
   margin-top: var(--space-3);
   padding-top: var(--space-1);
 }
 
-.start-walkthrough > summary,
-.start-coverage > summary {
-  align-items: center;
-  color: var(--color-text);
-  cursor: pointer;
-  display: flex;
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 24px;
-  list-style: none;
-  min-height: 44px;
-}
-
-.start-walkthrough > summary::-webkit-details-marker,
-.start-coverage > summary::-webkit-details-marker {
-  display: none;
-}
-
-.start-walkthrough > summary::before,
-.start-coverage > summary::before {
-  border-bottom: 2px solid currentColor;
-  border-right: 2px solid currentColor;
-  content: "";
-  height: 6px;
-  margin-right: var(--space-1);
-  transform: rotate(-45deg);
-  width: 6px;
-}
-
-.start-walkthrough[open] > summary::before,
-.start-coverage[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-.start-walkthrough > .beat-list {
-  margin-top: var(--space-1);
-}
-
-/* The walkthrough: a numbered agenda, one block per step. The title row holds
-   the number, the title and the link; the value and one meta line span the
-   full width, so the meta line does not wrap beside the link. */
-.beat-list {
-  border-top: 1px solid var(--color-border);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.beat-card {
-  align-items: start;
-  border-bottom: 1px solid var(--color-border);
-  column-gap: var(--space-2);
-  display: grid;
-  grid-template-areas:
-    "number title actions"
-    "number value value"
-    "number meta meta";
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  padding: var(--space-2) 0;
-}
-
-.beat-number {
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  grid-area: number;
-  line-height: 24px;
-}
-
-.beat-title {
-  font-size: var(--text-md);
-  grid-area: title;
-  line-height: 24px;
-  min-width: 0;
-}
-
-.beat-value {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  grid-area: value;
-  line-height: 20px;
-  margin-top: 2px;
-  max-width: 90ch;
-}
-
-.beat-meta {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  grid-area: meta;
-  line-height: 16px;
-  margin-top: 2px;
-}
-
-.beat-actions {
-  align-items: center;
-  column-gap: var(--space-2);
+.product-chips {
   display: flex;
   flex-wrap: wrap;
-  grid-area: actions;
-  justify-content: flex-end;
-  margin-block: -10px;
-}
-
-.beat-link {
-  align-items: center;
-  color: var(--color-accent);
-  display: inline-flex;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  white-space: nowrap;
-}
-
-.beat-link-secondary {
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-.beat-unavailable {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  max-width: 26rem;
-  padding-block: 2px;
-  text-align: right;
-}
-
-.beat-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  grid-column: 2 / -1;
-  line-height: 16px;
-  max-width: 90ch;
-}
-
-/* The close line on Reports: not a numbered step. */
-.story-close {
-  align-items: center;
-  border-bottom: 1px solid var(--color-border);
-  column-gap: var(--space-2);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: var(--space-2) 0;
-}
-
-.story-close h3 {
-  font-size: var(--text-md);
-  line-height: 24px;
-}
-
-.story-close-value {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  max-width: 90ch;
-}
-
-/* Questions: two plain answers and the also-available map. */
-.start-questions {
-  margin-top: var(--space-3);
-}
-
-.question-list {
-  border-top: 1px solid var(--color-border);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.question-list li {
-  align-items: center;
-  border-bottom: 1px solid var(--color-border);
-  column-gap: var(--space-2);
-  display: grid;
-  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
-  padding: var(--space-0-5) 0;
-}
-
-.question-link {
-  align-items: center;
-  color: var(--color-accent);
-  display: inline-flex;
-  font-size: var(--text-md);
-  font-weight: 600;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.question-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-}
-
-.coverage-grid {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: var(--space-2);
-  padding-bottom: var(--space-3);
-}
-
-.coverage-grid h3 {
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin-bottom: var(--space-1);
-}
-
-.product-chips {
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.product-chips li {
-  display: inline;
-}
-
-.product-chips li:not(:last-child)::after {
-  content: ", ";
-  white-space: pre;
-}
-
-.coverage-list {
-  display: grid;
   gap: var(--space-1);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.coverage-list li {
-  display: grid;
-  gap: 2px;
+.product-chips li {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
   font-size: var(--text-sm);
   line-height: 20px;
-}
-
-.coverage-availability {
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-.coverage-reason {
-  color: var(--color-text-muted);
+  padding: 4px 10px;
 }
 
 @media (max-width: 719px) {
@@ -411,36 +143,5 @@
   .stop-action {
     grid-column: 2;
     justify-items: start;
-  }
-
-  .beat-card {
-    grid-template-areas:
-      "number title"
-      "number value"
-      "number meta"
-      ". actions";
-    grid-template-columns: 24px minmax(0, 1fr);
-  }
-
-  .beat-actions {
-    justify-content: flex-start;
-    margin-block: -8px;
-  }
-
-  .beat-unavailable {
-    text-align: left;
-  }
-
-  .story-close {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .question-list li {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 2px;
-  }
-
-  .coverage-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

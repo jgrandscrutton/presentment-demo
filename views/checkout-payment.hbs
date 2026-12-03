@@ -17,7 +17,7 @@
       <div class="co-main">
         <div class="co-panel">
           <h2 class="co-section-title">Payment details</h2>
-          <p class="payment-demo-note">Sandbox checkout. Use your sandbox PayPal account or a Braintree test card.</p>
+          <p class="payment-demo-note">Test payment details only. Use a test card or a test PayPal account.</p>
           <form data-card-form>
             <div class="form-group">
               <label class="form-label" for="card-number">Card number</label>
@@ -38,7 +38,7 @@
             <p data-card-feedback class="payment-feedback" role="status" aria-live="polite"></p>
             <div class="co-btn-row">
               <a href="/checkout/shipping" class="btn btn-outline">Back</a>
-              <button type="submit" class="btn btn-primary" data-card-submit disabled>Place order · £{{total}}</button>
+              <button type="submit" class="btn btn-primary" data-card-submit disabled>Place order · {{money total}}</button>
             </div>
           </form>
         </div>
@@ -56,13 +56,13 @@
         {{#each cart}}
         <div class="co-summary-item">
           <span class="co-summary-emoji">{{emoji}}</span>
-          <div class="co-summary-info"><p class="co-summary-name">{{name}}</p><p class="co-summary-meta">{{size}} · {{colour}} × {{quantity}}</p></div>
-          <span class="co-summary-price">£{{itemTotal upfrontPrice quantity}}</span>
+          <div class="co-summary-info"><p class="co-summary-name">{{displayName}}</p><p class="co-summary-meta">{{size}} · {{colour}} × {{quantity}}</p></div>
+          <span class="co-summary-price">{{itemTotal upfrontPrice quantity}}</span>
         </div>
         {{/each}}
-        <div class="cart-summary-row"><span>Subtotal</span><span>£{{total}}</span></div>
+        <div class="cart-summary-row"><span>Subtotal</span><span>{{money total}}</span></div>
         <div class="cart-summary-row"><span>Delivery</span><span style="color:#2E7D32">Free</span></div>
-        <div class="cart-summary-total"><span>Total</span><span>£{{total}}</span></div>
+        <div class="cart-summary-total"><span>Total</span><span>{{money total}}</span></div>
         <div data-paylater-message data-paylater-amount="{{total}}" data-paylater-placement="payment"></div>
         <div class="co-ship-summary">
           <p class="detail-label">Shipping to</p>

@@ -33,6 +33,22 @@
   margin: var(--space-1) 0 0;
 }
 
+/* The sample notification is a closed disclosure beside the check. */
+.dispute-sample > summary {
+  align-items: center;
+  color: var(--color-accent);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  min-height: 44px;
+}
+
+.dispute-sample > summary::-webkit-details-marker {
+  display: none;
+}
+
 .dispute-sample-form {
   align-items: center;
   display: flex;
@@ -85,11 +101,6 @@
   flex-wrap: wrap;
   gap: var(--space-0-5) var(--space-2);
   justify-content: space-between;
-}
-
-.dispute-inbox-head h2 {
-  font-size: var(--text-lg);
-  line-height: 28px;
 }
 
 .dispute-polling {

@@ -16,11 +16,6 @@ const UNSUPPORTED_CURRENCY_FALLBACKS = Object.freeze([
 // Official Braintree Sandbox dispute trigger. This is test data, not a credential.
 const DISPUTE_TEST_CARD = '4023898493988028';
 
-// Fraud Protection Advanced test cards. Both need the tool enabled in the
-// Sandbox Control Panel; without it the Sandbox does not return these results.
-const FRAUD_REVIEW_TEST_CARD = '4111140000000002';
-const FRAUD_REJECTION_TEST_CARD = '4000111111111511';
-
 // The lead presets, in the order a presenter shows them: the home purchase,
 // PayPal, recurring billing and the bank decline. Everything else sits under
 // "More payment types". The hub finds presets by role, not by position.
@@ -37,13 +32,8 @@ const PRESENTATION_ROLE_ORDER = Object.freeze([
   'sca',
   'authorize-capture',
   'dispute',
-  'gateway-rejection',
   'unsupported',
   'subscription',
-  'alternate-purchase',
-  // Optional: these need Fraud Protection Advanced in the Sandbox.
-  'fraud-review',
-  'fraud-rejection',
 ]);
 
 function presentationRank(scenario) {
@@ -157,26 +147,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 3. A second one-time currency, preferring one without a required bank check.
-  const alternateCandidates = ordered.filter((currency) =>
-    currency !== home && currency !== scaCurrency && oneTimeRoute(currency).matched
-  );
-  const alternateCurrency = alternateCandidates.find((currency) =>
-    !isRequiredRoute(oneTimeRoute(currency))
-  ) || alternateCandidates[0] || null;
-  if (alternateCurrency) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(alternateCurrency, 'one-time'),
-      role: 'alternate-purchase',
-      currency: alternateCurrency,
-      paymentType: 'one_time',
-      amount: getDemoAmount(alternateCurrency),
-      title: `${alternateCurrency} one-time purchase`,
-      subtitle: `A one-time card payment in ${alternateCurrency}.`,
-    }));
-  }
-
-  // 4. PayPal, on the first one-time route that enables it.
+  // 3. PayPal, on the first one-time route that enables it.
   const paypalCurrency = ordered.find((currency) => {
     const decision = oneTimeRoute(currency);
     return decision.matched &&
@@ -196,7 +167,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 5. Recurring billing run by the merchant from this server.
+  // 4. Recurring billing run by the merchant from this server.
   if (home && recurringRoute(home).matched) {
     const recurring = recurringRoute(home);
     const oneTime = oneTimeRoute(home);
@@ -219,7 +190,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 6. Braintree Subscription, on a recurring route with a discovered plan.
+  // 5. Braintree Subscription, on a recurring route with a discovered plan.
   // Cards cannot start a subscription on a required-authentication route.
   const subscriptionCurrency = ordered.find((currency) => {
     const decision = recurringRoute(currency);
@@ -243,7 +214,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 7. Authorise now, capture later, on the home purchase route.
+  // 6. Authorise now, capture later, on the home purchase route.
   if (home && oneTimeRoute(home).matched) {
     scenarios.push(withPaymentDefaults({
       id: scenarioId(home, 'authorize-capture'),
@@ -257,32 +228,21 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 8 and 9. Sandbox decline and rejection on the home currency.
+  // 7. Sandbox bank decline on the home currency.
   if (home) {
-    const sandboxCurrency = home;
     scenarios.push(withPaymentDefaults({
-      id: scenarioId(sandboxCurrency, 'processor-declined'),
+      id: scenarioId(home, 'processor-declined'),
       role: 'processor-decline',
-      currency: sandboxCurrency,
+      currency: home,
       paymentType: 'one_time',
-      amount: getSandboxOutcomeAmount(sandboxCurrency, 'processor_declined'),
-      title: `${sandboxCurrency} bank decline`,
+      amount: getSandboxOutcomeAmount(home, 'processor_declined'),
+      title: `${home} bank decline`,
       subtitle: 'Simulated card decline · fixed Sandbox trigger amount',
       expectedOutcome: 'processor_declined',
     }));
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(sandboxCurrency, 'gateway-rejected'),
-      role: 'gateway-rejection',
-      currency: sandboxCurrency,
-      paymentType: 'one_time',
-      amount: getSandboxOutcomeAmount(sandboxCurrency, 'gateway_rejected'),
-      title: `${sandboxCurrency} Braintree rejection`,
-      subtitle: 'Simulated gateway rejection · fixed Sandbox trigger amount',
-      expectedOutcome: 'gateway_rejected',
-    }));
   }
 
-  // 10. Dispute workflow. The Sandbox dispute card is submitted without 3D
+  // 8. Dispute workflow. The Sandbox dispute card is submitted without 3D
   // Secure, so only advertise it where the resolved route permits that flow.
   const disputeCurrency = ordered.find((currency) => {
     const decision = oneTimeRoute(currency);
@@ -302,43 +262,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 10b and 10c. Fraud screening with test cards. Like the dispute preset, it
-  // runs on an optional-authentication route, so no bank check is offered.
-  const fraudCurrency = ordered.find((currency) => {
-    const decision = oneTimeRoute(currency);
-    return decision.matched && decision.account?.threeDSecurePolicy === 'optional';
-  }) || null;
-  if (fraudCurrency) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(fraudCurrency, 'fraud-review'),
-      role: 'fraud-review',
-      currency: fraudCurrency,
-      paymentType: 'one_time',
-      amount: getDemoAmount(fraudCurrency),
-      title: `${fraudCurrency} fraud review`,
-      subtitle: 'Optional. Needs Fraud Protection Advanced in the Sandbox. Braintree may flag the payment for review.',
-      optional: true,
-      fraudScenario: 'review',
-      fraudCardNumber: FRAUD_REVIEW_TEST_CARD,
-    }));
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(fraudCurrency, 'fraud-rejected'),
-      role: 'fraud-rejection',
-      currency: fraudCurrency,
-      paymentType: 'one_time',
-      amount: getDemoAmount(fraudCurrency),
-      title: `${fraudCurrency} fraud rejection`,
-      subtitle: 'Optional. Needs Fraud Protection Advanced in the Sandbox. Braintree is expected to reject it for fraud.',
-      expectedOutcome: 'gateway_rejected',
-      optional: true,
-      fraudScenario: 'rejected',
-      fraudCardNumber: FRAUD_REJECTION_TEST_CARD,
-      // The card, not the amount, triggers this rejection.
-      cardTriggeredOutcome: true,
-    }));
-  }
-
-  // 11. Unsupported currency: the runner stops before Braintree is called.
+  // 9. Unsupported currency: the runner stops before Braintree is called.
   const unsupportedCurrency = UNSUPPORTED_CURRENCY_FALLBACKS.find(
     (currency) => !currencies.includes(currency)
   );
@@ -365,27 +289,10 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
   );
 }
 
-// Scenario IDs whose expected outcome is triggered by the test card rather than
-// a fixed amount. A throwing catalog offers none.
-function cardTriggeredScenarioIds(catalog) {
-  try {
-    return new Set(
-      buildDemoScenarios(catalog)
-        .filter((scenario) => scenario.cardTriggeredOutcome === true)
-        .map((scenario) => scenario.id)
-    );
-  } catch {
-    return new Set();
-  }
-}
-
 module.exports = {
   DISPUTE_TEST_CARD,
-  FRAUD_REJECTION_TEST_CARD,
-  FRAUD_REVIEW_TEST_CARD,
   LEAD_ROLE_ORDER,
   UNSUPPORTED_CURRENCY_FALLBACKS,
   buildDemoScenarios,
-  cardTriggeredScenarioIds,
   discoveredCurrencies,
 };

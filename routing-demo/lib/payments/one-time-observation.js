@@ -10,24 +10,7 @@ const { publicDecision } = require('../intent');
 const { verifyThreeDSecure } = require('../three-d-secure');
 const { verifyTransactionCurrency, verifyTransactionPaymentMethod } = require('../verification');
 
-// The outcome words the console uses everywhere (public/scripts/demo.js
-// outcomeLabelFor). Keep the two lists in step.
-const OUTCOME_LABELS = Object.freeze({
-  approved: 'Approved',
-  processor_declined: 'Declined by the bank',
-  gateway_rejected: 'Rejected by Braintree',
-});
-const PAYPAL_OUTCOME_LABELS = Object.freeze({
-  processor_declined: 'Declined by PayPal',
-  gateway_rejected: 'Rejected by Braintree',
-});
-
-function outcomeLabel(outcome, paymentMethod) {
-  if (paymentMethod === 'paypal' && PAYPAL_OUTCOME_LABELS[outcome]) {
-    return PAYPAL_OUTCOME_LABELS[outcome];
-  }
-  return OUTCOME_LABELS[outcome] || 'A different result';
-}
+const { outcomeLabel } = require('../../public/scripts/console/labels');
 
 // The plan-versus-result sentence the console shows when Braintree disagrees.
 function unexpectedOutcomeMessage({ actual, expected, paymentMethod, paymentApproved }) {
@@ -36,10 +19,7 @@ function unexpectedOutcomeMessage({ actual, expected, paymentMethod, paymentAppr
     return `Braintree approved this payment, but the plan was ${expectedLabel}. Do not retry this transaction.`;
   }
   const actualLabel = outcomeLabel(actual, paymentMethod);
-  const verb = actual === 'gateway_rejected'
-    ? 'rejected'
-    : actual === 'processor_declined' ? 'declined' : 'returned a different result';
-  return `Braintree ${verb} this payment (${actualLabel}), but the plan was ${expectedLabel}.`;
+  return `${actualLabel}, but the plan was ${expectedLabel}.`;
 }
 
 // Maps a Braintree sale result to the demo's outcome label.

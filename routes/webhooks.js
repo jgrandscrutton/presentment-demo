@@ -20,7 +20,6 @@ router.post('/braintree', async (req, res) => {
     res.sendStatus(200);
   } catch { store.finish(operation, 'declined'); res.sendStatus(503); }
 });
-router.post('/paypal', (req, res) => res.status(410).send('Send signed Braintree notifications to /api/webhooks/braintree.'));
 router.get('/activity', (req, res) => {
   const events = store.list('webhook').sort((left, right) => right.timestamp.localeCompare(left.timestamp)).slice(0, 50);
   res.set('Cache-Control', 'no-store').json({ events, count: events.length });

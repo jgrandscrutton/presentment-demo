@@ -33,7 +33,7 @@
 </div>
 
 {{!-- Device grid --}}
-<section class="section" data-storefront-messaging>
+<section class="section">
   <div class="container">
     {{#if devices.length}}
     <p style="color:var(--pp-muted);font-size:0.875rem;margin-bottom:24px">Showing {{devices.length}} device{{#if (gt devices.length 1)}}s{{/if}}</p>
@@ -62,12 +62,10 @@
           <div class="product-card-footer">
             <div>
               <div class="product-price-sub" style="margin-bottom:2px">From</div>
-              <div class="product-price">£{{upfrontPrice}}</div>
+              <div class="product-price">{{money upfrontPrice}}</div>
               <div
                   data-paylater-message
                   data-pp-style-layout="text"
-                  data-pp-style-logo-type="primary"
-                  data-pp-style-text-color="black"
                   data-paylater-amount="{{upfrontPrice}}">
               </div>
             </div>

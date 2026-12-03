@@ -76,15 +76,23 @@
   padding: 12px 0;
 }
 
-/* The header row and each summary share one column template. */
+/* The header row and each summary share one column template. Business view has
+ * six columns; the Account check column is Technical-only and adds a seventh. */
 .log-columns,
 .transaction-log-entry > summary {
-  --log-grid: minmax(200px, 1fr) 136px 112px 104px 192px 112px 76px;
+  --log-grid: minmax(200px, 1fr) 136px 112px 104px 192px 76px;
   align-items: center;
   column-gap: var(--space-2);
   display: grid;
   grid-template-columns: var(--log-grid);
   padding: 0 var(--space-2);
+}
+
+@media (min-width: 1100px) {
+  html[data-audience="technical"] .log-columns,
+  html[data-audience="technical"] .transaction-log-entry > summary {
+    --log-grid: minmax(200px, 1fr) 136px 112px 104px 192px 112px 76px;
+  }
 }
 
 .log-columns {
@@ -255,13 +263,6 @@ details[open] .log-chevron {
   min-width: 0;
 }
 
-.operation-panel h3,
-.log-inspector h3 {
-  font-size: var(--text-md);
-  line-height: 24px;
-  margin: 0;
-}
-
 .operation-status,
 .readonly-note {
   color: var(--color-text-muted);
@@ -370,62 +371,6 @@ details[open] .log-chevron {
 
 .log-shell .empty-state p {
   margin: 0 0 var(--space-2);
-}
-
-/* Presenter clear: a closed disclosure at the foot of the page. */
-.log-reset {
-  border-top: 1px solid var(--color-border);
-  margin-top: var(--space-3);
-  padding-top: var(--space-1);
-}
-
-.log-reset > summary {
-  align-items: center;
-  color: var(--color-accent);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  list-style: none;
-  min-height: 44px;
-}
-
-.log-reset > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The plus and minus disclosure used by the runner advanced options. */
-.log-reset > summary::after {
-  content: "+";
-  font-size: var(--text-md);
-  line-height: 1;
-  margin-left: var(--space-1);
-}
-
-.log-reset[open] > summary::after {
-  content: "−";
-}
-
-.log-reset-body {
-  display: grid;
-  gap: var(--space-1);
-  justify-items: start;
-  padding-bottom: var(--space-2);
-}
-
-.log-reset-body p {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: 0;
-}
-
-.log-reset-status[data-state="success"] {
-  color: var(--color-text);
-}
-
-.log-reset-status[data-state="error"] {
-  color: var(--color-danger-text);
 }
 
 /* Narrow screens: each row stacks into labelled cells and the labels show. */

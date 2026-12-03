@@ -135,9 +135,8 @@ test('demo view model derives scenarios, currencies, precision, and assignments 
   assert.equal(model.catalogAvailable, true);
   assert.equal(model.gatewayMerchantId, 'dynamic-gateway');
   assert.equal(model.accountCount, 4);
-  assert.equal(model.activeAccountCount, 4);
   assert.equal(model.currencyCount, 2);
-  assert.equal(model.currenciesLabel, 'CAD · JPY');
+  assert.equal(typeof JSON.parse(model.accountLabelsJson), 'object');
   assert.deepEqual(
     model.scenarios.map((scenario) => scenario.id),
     [
@@ -147,12 +146,8 @@ test('demo view model derives scenarios, currencies, precision, and assignments 
       'cad-processor-declined',
       'cad-authorize-capture',
       'cad-dispute',
-      'cad-gateway-rejected',
       'chf-no-route',
       'cad-subscription',
-      'jpy-one-time',
-      'cad-fraud-review',
-      'cad-fraud-rejected',
     ]
   );
   assert.deepEqual(
@@ -184,31 +179,11 @@ test('demo view model derives scenarios, currencies, precision, and assignments 
       label: 'CAD Monthly · 21.36 CAD · every 1 month',
     },
   ]);
-  assert.deepEqual(model.planAvailability, [
-    {
-      currency: 'CAD',
-      available: true,
-      planCount: 1,
-      message: '1 plan available',
-    },
-    {
-      currency: 'JPY',
-      available: false,
-      planCount: 0,
-      message: 'No plan available',
-    },
-  ]);
   assert.equal(model.initialPlanId, 'cad-monthly');
   assert.equal(model.planDiscoveryStatus, 'ok');
   assert.equal(model.planDiscoveryMessage, 'Plans loaded from Braintree Sandbox.');
   assert.equal(Object.hasOwn(model.planOptions[0], 'internalOnly'), false);
 
-  const spare = model.accounts.find(
-    (candidate) => candidate.merchantAccountId === 'jpy-spare'
-  );
-  assert.equal(spare.assignmentStateLabel, 'Available · not assigned');
-  assert.equal(spare.roleSourceLabel, 'None');
-  assert.equal(spare.hasPaymentTypes, false);
   assert.equal(service.accountReads, 1);
 });
 
@@ -216,25 +191,21 @@ test('demo template presents dynamic discovery metadata, demo FX labels, and raw
   const model = buildDemoViewModel(serviceWith());
   const html = await render(model);
 
-  for (const accountEntry of model.accounts) {
-    assert.match(html, new RegExp(`<code>${accountEntry.merchantAccountId}</code>`));
-  }
+  // Account names reach the console as a label map; raw IDs stay out of the Business view.
+  assert.match(html, /data-account-labels="\{&quot;/);
 
-  assert.match(html, /Each payment goes to the merchant account routing picks, and Braintree confirms it\./);
+  assert.doesNotMatch(html, /Each payment goes to the merchant account routing picks/);
   assert.match(html, /id="payment-method-chooser"/);
   assert.match(html, /name="paymentMethod" value="card"/);
   assert.match(html, /name="paymentMethod" value="paypal"/);
   assert.match(html, /id="paypal-button"/);
-  assert.match(html, /payment-method-paypal">PayPal</);
+  assert.match(html, /<strong>PayPal<\/strong>/);
   assert.match(html, /paypal-checkout\.min\.js/);
   assert.match(html, /three-d-secure\.min\.js/);
   assert.match(html, /id="three-d-secure-panel"/);
   assert.match(html, /4000 0000 0000 2701/);
-  assert.match(html, /id="three-d-secure-proof"/);
+  assert.match(html, /id="three-d-secure-proof" class="proof-list" data-audience="technical"/);
   assert.match(html, /id="three-d-secure-scope-proof"/);
-  assert.match(html, /Bank check \(3D Secure\)/);
-  assert.match(html, /dynamic-gateway/);
-  assert.match(html, /2026-10-15T09:30:00\.000Z/);
   assert.match(html, /Fixed demo rates from GBP — not live FX/);
   assert.match(html, /data-step="1"/);
   assert.match(html, /data-processor-declined-amount="2001"/);
@@ -256,10 +227,8 @@ test('demo template presents dynamic discovery metadata, demo FX labels, and raw
   assert.match(html, /id="refresh-subscription"/);
   assert.match(html, /id="cancel-subscription"/);
   assert.match(html, /href="\/demo\/log"/);
-  assert.match(html, /Available · not assigned/);
-  assert.match(html, /Your routing rules/);
-  assert.match(html, /Reload from Braintree/);
-  assert.match(html, /POLICY_NOTE/);
+  assert.doesNotMatch(html, /Available · not assigned|Reload from Braintree|Your merchant accounts/);
+  assert.doesNotMatch(html, /POLICY_NOTE|Things to check/);
   assert.doesNotMatch(html, /Sandbox connected/);
   assert.doesNotMatch(html, /clientToken|paymentMethodNonce/);
   assert.doesNotMatch(html, /Preview only/);
@@ -280,7 +249,7 @@ test('demo template keeps the routing workflow focused and keyboard discoverable
   assert.match(html, /<h2 id="runner-title" class="visually-hidden">Run a payment<\/h2>/);
   assert.match(html, /<h3>Choose a payment<\/h3>/);
   assert.match(html, /aria-current="page"[^>]*>Run a payment<\/a>/);
-  assert.match(html, /<h2 id="registry-title">Your merchant accounts<\/h2>/);
+  assert.doesNotMatch(html, /id="account-registry"|registry-title/);
 
   assert.doesNotMatch(html, /class="proof-strip"/);
   assert.doesNotMatch(html, /class="review-gate"/);
@@ -291,13 +260,13 @@ test('routing demo stylesheet exposes clean, accessible interaction contracts', 
     .map((name) => fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', name), 'utf8'))
     .join('\n');
 
-  assert.match(css, /--color-focus-ring:\s*#2563eb;/);
-  assert.match(css, /--color-accent:\s*#2563eb;/);
+  assert.match(css, /--color-focus-ring:\s*#2e2da8;/);
+  assert.match(css, /--color-accent:\s*#2e2da8;/);
   assert.match(css, /--color-success:\s*#16a34a;/);
   assert.match(css, /--color-danger:\s*#dc2626;/);
   assert.match(css, /--space-1:\s*8px;/);
   assert.match(css, /--font-primary:/);
-  assert.match(css, /--focus-ring:\s*#2563eb;/);
+  assert.match(css, /--focus-ring:\s*#2e2da8;/);
   assert.match(css, /\.skip-link:focus(?:-visible)?\s*\{/);
   assert.match(
     css,
@@ -407,7 +376,6 @@ test('demo template escapes discovered merchant account and gateway values', asy
   const html = await render(model);
 
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(html, /&lt;img src&#x3D;x onerror&#x3D;alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
 });
@@ -473,24 +441,20 @@ test('runner presets lead with the home purchase and label what each one needs',
       'eur-sca',
       'gbp-authorize-capture',
       'gbp-dispute',
-      'gbp-gateway-rejected',
       'jpy-no-route',
       'gbp-subscription',
-      'usd-one-time',
-      'gbp-fraud-review',
-      'gbp-fraud-rejected',
     ]
   );
   assert.equal(model.initialScenarioId, 'gbp-one-time', 'the UK purchase is the default selection');
   assert.equal(model.scenarios.filter((scenario) => scenario.isActive).length, 1);
   assert.equal(byId['gbp-one-time'].isActive, true);
 
-  const badgeLabels = (id) => byId[id].badges.map((badge) => badge.label);
-  assert.deepEqual(badgeLabels('gbp-one-time'), ['3D Secure optional']);
-  assert.deepEqual(badgeLabels('eur-sca'), ['3D Secure required']);
-  assert.deepEqual(badgeLabels('gbp-paypal'), ['PayPal']);
-  assert.deepEqual(badgeLabels('gbp-subscription'), ['3D Secure optional', 'Plan available']);
-  assert.deepEqual(badgeLabels('jpy-no-route'), []);
+  // One chip per preset: the wallet, the required bank check, or the plan. Optional bank checks stay off the chip.
+  assert.equal(byId['gbp-one-time'].chipLabel, '');
+  assert.equal(byId['eur-sca'].chipLabel, '3D Secure required');
+  assert.equal(byId['gbp-paypal'].chipLabel, 'PayPal');
+  assert.equal(byId['gbp-subscription'].chipLabel, 'Plan available');
+  assert.equal(byId['jpy-no-route'].chipLabel, '');
 
   const html = await render(model);
   assert.match(html, /class="scenario-preset is-selected"[^>]*data-scenario-id="gbp-one-time"/);
@@ -501,6 +465,20 @@ test('runner presets lead with the home purchase and label what each one needs',
   assert.doesNotMatch(html, /class="preset-badge|preset-meta|preset-badges/);
   assert.match(html, /data-payment-method="paypal"/);
   assert.match(html, /data-plan-id="gbp-monthly"/);
+
+  // Both preset groups render through one partial, so every button carries the same attributes.
+  assert.doesNotMatch(html, /data-fraud-card-number/);
+  const buttons = html.match(/<button class="scenario-preset[\s\S]*?<\/button>/g) || [];
+  assert.equal(buttons.length, model.scenarios.length);
+  const attributeNames = (button) => [...button.matchAll(/\s(data-[a-z-]+)=/g)]
+    .map((match) => match[1])
+    .filter((name) => name !== 'data-preselected')
+    .sort()
+    .join(' ');
+  const expectedAttributes = attributeNames(buttons[0]);
+  for (const button of buttons) {
+    assert.equal(attributeNames(button), expectedAttributes);
+  }
 });
 
 test('runner copy keeps the business view free of engineering jargon and Stage labels', async () => {
@@ -514,7 +492,7 @@ test('runner copy keeps the business view free of engineering jargon and Stage l
     assert.doesNotMatch(visibleText, new RegExp(jargon, 'i'), `the page must not say "${jargon}"`);
   }
   assert.doesNotMatch(html, /Check presenter readiness/);
-  assert.match(html, /<details class="advanced-options">/);
+  assert.match(html, /<details class="advanced-options" data-audience="technical">/);
   assert.match(html, /id="presenter-notes"[^>]*hidden/);
   assert.match(html, /id="copy-standard-card"/);
   assert.match(html, /id="copy-dispute-card"/);
@@ -522,13 +500,9 @@ test('runner copy keeps the business view free of engineering jargon and Stage l
   assert.match(html, /id="expected-returned"[^>]*hidden/);
 });
 
-test('runner step numbers are hidden from assistive tech, so the completed tick is not read aloud', async () => {
-  const model = buildDemoViewModel(serviceWith());
-  const html = await render(model);
-  const steps = ['choose', 'preview', 'pay', 'verify'];
-  for (const [index, step] of steps.entries()) {
-    assert.match(html, new RegExp(`<li[^>]*data-runner-step="${step}"[^>]*><span aria-hidden="true">${index + 1}</span>`));
-  }
+test('the runner has no four-step bar and no lead line', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  assert.doesNotMatch(html, /runner-steps|data-runner-step|page-lead|pay-step-copy/);
   assert.doesNotMatch(html, /<span>[1-4]<\/span><div><strong>/);
 });
 
@@ -550,8 +524,7 @@ test('runner fields are named by visible labels, and status glyphs are markup, n
   }
   assert.doesNotMatch(html, /class="hosted-field" aria-label=/);
 
-  // Each active account shows its status glyph in markup, aria-hidden.
-  assert.match(html, /<span class="status-glyph" aria-hidden="true">✓<\/span> Active/);
+  // The inspector's status glyph is markup, aria-hidden.
   assert.match(html, /<span id="inspector-state-glyph"[^>]*aria-hidden="true"/);
 
   // The glyph is no longer generated by CSS, so screen readers cannot read it out.
@@ -638,16 +611,13 @@ test('the presenter notes describe the lead presets, then More payment types, an
   assert.match(section, /enter <code>1234<\/code>/);
 });
 
-test('fraud presets are marked optional, and the authorise-capture preset says it is captured in Activity', () => {
+test('the authorise-capture preset says it is captured in Activity, and no optional fraud group is offered', () => {
   const model = buildDemoViewModel(serviceWith());
   const byId = Object.fromEntries(model.scenarios.map((scenario) => [scenario.id, scenario]));
 
-  for (const id of ['cad-fraud-review', 'cad-fraud-rejected']) {
-    assert.equal(byId[id].optional, true, id);
-    assert.match(byId[id].subtitle, /^Optional\. Needs Fraud Protection Advanced in the Sandbox\./, id);
-  }
   assert.equal(byId['cad-authorize-capture'].subtitle, 'Holds the funds until you capture them in Activity.');
-  assert.equal(model.scenarios.at(-1).optional, true, 'the optional group stays last');
+  assert.equal(model.scenarios.some((scenario) => scenario.optional), false);
+  assert.equal(model.scenarios.some((scenario) => /fraud/.test(scenario.id)), false);
 });
 
 test('the console sends the PayPal buyer country only on Sandbox', () => {
@@ -711,4 +681,33 @@ test('the raw 3D Secure status is a Technical-only line beside the plain bank ch
   assert.match(rawTag, /data-audience="technical"/);
   assert.match(rawTag, /hidden/);
   assert.match(view, /id="three-d-secure-raw-status-code"/);
+});
+
+test('the result proof and the bank check are Technical-only, and Simulate the result is gated to PayPal in Business', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  assert.match(html, /<dl id="card-proof" class="proof-list card-proof" data-audience="technical"/);
+  assert.match(html, /<dl id="three-d-secure-proof" class="proof-list" data-audience="technical"/);
+  assert.match(html, /<details class="advanced-options" data-audience="technical">/);
+  assert.match(html, /<label id="three-d-secure-optional-control" class="three-d-secure-toggle" data-audience="technical"/);
+
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'demo.css'), 'utf8');
+  assert.match(
+    css,
+    /html:not\(\[data-audience="technical"\]\) #demo-payment-form:not\(\[data-payment-method="paypal"\]\) \.expected-outcome-field \{\s*display: none !important;/
+  );
+  // The Simulate the result select is outside More options, so Business view can show it for PayPal.
+  assert.doesNotMatch(html, /<details class="advanced-options"[^>]*>[\s\S]*id="expected-outcome"/);
+});
+
+test('both preset groups render the same preset button attributes through one partial', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  const buttons = html.match(/<button class="scenario-preset[\s\S]*?<\/button>/g) || [];
+  assert.ok(buttons.length >= 2);
+  for (const button of buttons) {
+    assert.match(button, /data-scenario-id="[^"]+"/);
+    assert.match(button, /data-currency="[^"]*"/);
+    assert.match(button, /data-payment-type="[^"]*"/);
+    assert.match(button, /data-expected-outcome="[^"]*"/);
+    assert.match(button, /aria-pressed="(true|false)"/);
+  }
 });
