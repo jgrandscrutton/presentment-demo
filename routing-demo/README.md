@@ -38,7 +38,7 @@ Pages (the labels below are the same in the top navigation and on each page):
 
 | URL | Purpose |
 | --- | --- |
-| `/demo` | "Start here" hub: a promise line, the five stops in pitch order, a collapsed "Full walkthrough (eight steps)" with the Reports close line, and the Questions block. Each stop links to the storefront or to a runner preset. Built by `presentation/hub.js` from `presentation/story.js` |
+| `/demo` | Redirects (302) to `/demo/log`. The old "Start here" hub is retired. `/demo?preset=<id>` still redirects to `/demo/payments?preset=<id>` |
 | `/demo/payments` | Runner ("Run a payment"): the four lead presets, then a collapsed "More payment types"; payment fields, "Check where it goes", decision trace, proof, "How this payment ran" (after a run), inspector, account registry, presenter notes |
 | `/demo/log` | Activity: redacted event log with filters and the local reset ("Clear activity history") |
 | `/demo/disputes` | Disputes: "Check for disputes now", "Send sample notification", dispute inbox (polls the activity feed every 5 seconds) |
@@ -66,7 +66,7 @@ Console API (all JSON, under `/api/demo`):
 
 Other endpoints used by the pages:
 
-- `GET /demo/payments`: the runner. Accepts `?preset=<scenario id>` to open with a preset selected (the hub's links use this).
+- `GET /demo/payments`: the runner. Accepts `?preset=<scenario id>` to open with a preset selected.
 - `GET /demo/log`: filters are query parameters from the log form (`view`, `gateway`, `currency`, `account`). `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" and the Activity page's "Clear activity history" both call this endpoint.
 - `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). A sale settled today appears in the batch for the next settlement date, so it may not show yet. Order IDs are shown only in the Technical view.
 - `POST /demo/disputes/check`: Disputes API check of up to 10 recent verified sales (one check at a time; a second request returns `409 DISPUTE_CHECK_IN_PROGRESS`).
@@ -136,7 +136,7 @@ Start-up banner (`describeConsoleAccess`), by `HOST`:
 
 | `HOST` | What the banner lists | Warning |
 | --- | --- | --- |
-| `127.0.0.1` (default), `localhost`, `::1` | The hub (`/demo`) and the storefront at `http://localhost`. | None |
+| `127.0.0.1` (default), `localhost`, `::1` | The merchant console (`/demo/log`) and the storefront at `http://localhost`. | None |
 | `0.0.0.0` or `::` | The storefront at `http://localhost` (on this computer) and at each network address (for other devices). The console at `http://localhost/demo` only, or also at the network address with `ROUTING_DEMO_ALLOW_REMOTE=true`. | None |
 | A LAN IP or hostname | The storefront only. The console is not listed, unless `ROUTING_DEMO_ALLOW_REMOTE=true`, which lists it too. | Without the flag, the console cannot be reached; set `HOST=0.0.0.0`. |
 
@@ -230,6 +230,7 @@ Disputes:
 
 Presentation and log:
 
+- **Storefront sales.** Each successful storefront sale is recorded once as a root transaction event (`source: storefront`, `scenarioId: storefront-purchase`) by `lib/storefront-events.js`. Activity shows it as **Storefront purchase** with a **Storefront** tag, and its actions follow the same rules as any other sale. A recording error is logged and does not fail the checkout. The storefront's API responses carry a `trace` of the Braintree calls only for local requests (`isLocalRequest`).
 - **Local reset** clears `events.json` only. It makes no Braintree call and changes no gateway object.
 - **Restore starting routing** (`/demo/routes`, passcode, with the confirmation checkbox) reapplies the local baseline. It does not create or delete any Braintree object.
 - **Saved-card charges are read-only in Activity.** A one-off or later-cycle charge on a saved card is linked to its recurring payment, so Activity cannot void or refund it. Its row names the Sandbox Control Panel and links to it. Capture, settle, refund and void rows show 3D Secure as "Not run on this charge", because they run no bank check of their own.
@@ -367,7 +368,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 
 | File | Responsibility |
 | --- | --- |
-| `demo.js` | The hub (`/demo`) and the runner (`/demo/payments`), including preset badges and the `?preset=` deep link |
+| `demo.js` | The runner (`/demo/payments`), including preset badges and the `?preset=` deep link. `/demo` itself only redirects (see `routes/demo.js`) |
 | `demo-api.js` | `/api/demo`: catalog refresh, route preview, client token, one-time payment |
 | `demo-operations.js` | `/api/demo/transactions`: live status, capture, void, settle (Sandbox), refund |
 | `demo-recurring-api.js` | `/api/demo/recurring`: start a vault, next cycle, one-time from vault, subscription status and cancel |
@@ -382,8 +383,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 
 | File | Responsibility |
 | --- | --- |
-| `story.js` | The five hub stops (`STORY_STOPS`), the eight-step walkthrough (`STORY_STEPS`) with its Reports close line, and the "also available" list. Copy lives here |
-| `hub.js` | Turns the story into the hub view model, choosing each preset link from the discovered catalog |
+| `story.js` | Exports `ALSO_AVAILABLE`: the products this demo does not show live, with their status. The runner's presenter notes use it. The Start here stops and walkthrough were removed with the hub |
 | `narration.js` | "How this payment ran": a pure function that turns a returned payment result, its route and the audience into `narration.steps` (`key`, `kind`, `business`, `technical`). Attached to the one-time and recurring first-payment responses only |
 
 ### Library (`lib/`)
@@ -410,6 +410,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 | `disputes/service.js`, `discovery.js`, `authority.js`, `summary.js` | Dispute actions, the Disputes API check (up to 10 recent sales), the stored dispute rows, and whether an action is allowed |
 | `webhooks/events.js` | Summarises signed notifications; marks samples and "actionable" disputes |
 | `events/store.js` | The local evidence log (`events.json`), written atomically with a cross-process lock |
+| `storefront-events.js` | `recordStorefrontTransaction`: appends a storefront sale as a root transaction event. Returns `{ eventId }`, or `null` when the catalogue is unavailable. Exported from `index.js` and called by the storefront after a successful sale |
 | `audit/route.js`, `audit/recurring.js` | Writes the route and vault evidence events |
 | `inspector/redact.js` | Removes credentials, tokens, nonces and similar values before anything is stored or shown |
 | `money/currency.js`, `demo-fx.js`, `sandbox-amounts.js`, `transaction-amounts.js` | Currency precision, demo FX (illustrative, never live), Sandbox trigger amounts and action amounts |

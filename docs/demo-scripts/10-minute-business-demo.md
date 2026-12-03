@@ -1,8 +1,8 @@
 # 10-minute business demo
 
-For commercial, product and leadership audiences. The message: one Braintree integration sends each payment to the right merchant account and shows the proof, and the shopper's browser never decides where money goes.
+For commercial, product and leadership audiences. The message: one Braintree integration takes the shopper from the product page to a confirmed order, shows what each payment method and bank check does, and hands the sale to the back office, where it can be captured, refunded or reported.
 
-This script follows the five stops on **Start here** (`/demo`). The eight-step walkthrough, the 15-minute technical script and the full presenter notes are linked from the [presenter guide](../presenter-guide.md).
+The script follows the shopper's path on the storefront: product page, basket, checkout, confirmation. Then it moves to the merchant console, which is the back office after the sale. The [presenter guide](../presenter-guide.md) has the full notes, the rehearsal checklist and the recovery table. The [15-minute technical script](15-minute-technical-demo.md) covers the same path in more depth.
 
 **Timings are estimates** until you have timed a full rehearsal. Keep the total near ten minutes by cutting the optional parts, not by skipping the proof.
 
@@ -12,116 +12,116 @@ This is a Sandbox demonstration. Do not present it as a production launch or a p
 
 Work through the rehearsal checklist in [presenter-guide.md](../presenter-guide.md). At minimum:
 
-- Start the app yourself (`npm start`). Open **Start here** (`/demo`) on the presenting computer, in a tab on `localhost`.
-- Check **Readiness check** (under **Presenter**) so you know which merchant accounts and routes exist.
-- Run one bank check payment (stop 3's euro route) and one PayPal payment before the session. Mark both **check in rehearsal** until you have seen them work in your Sandbox.
-- Sign in to the storefront once in a second tab, and check the **What's happening** button appears in the presenter bar.
+- Start the app yourself. Open the storefront (`http://localhost:3000/`) on the presenting computer, in a tab on `localhost`.
+- Open **What's happening** in the presenter bar once, to check that it opens, and close it again.
+- Check **Readiness check** (`/demo/preflight`, under **Presenter**), so you know which merchant accounts exist.
+- Run one frictionless pass card payment and one PayPal payment before the session. Mark both **check in rehearsal** until you have seen them work in your Sandbox.
+- Check whether **Pay by bank** appears on checkout. If it does not, say so and skip that part.
 - Keep the Braintree Sandbox Control Panel in a separate window, not on the shared screen.
-- Use **Business** detail level (the default).
-- Use test cards only from the table in [sandbox-test-data.md](../sandbox-test-data.md).
+- Use **Business** view (the default).
+- Use test cards only from the scenario picker or the table in [sandbox-test-data.md](../sandbox-test-data.md#test-cards).
 
 ## 0:00 to 0:30: Set the context (about 30 seconds)
 
-Open **Start here**. Read the promise line, "Every payment routed to the right merchant account, with proof.", then point to the five stops.
+Open the storefront. Read the page's Pay Later message under the menu bar. Point to the **What's happening** button in the presenter bar.
 
 Say:
 
-> One checkout, one Braintree integration. Where a payment lands is a business decision, made on our side, not in the shopper's browser.
+> One checkout, one Braintree integration. The shopper pays on the store's own pages, and the card details go to Braintree's secure fields, not through our server. The panel beside the page shows each step as it happens.
 
-## 0:30 to 2:30: Stop 1 and stop 2, the shopper (about 2 minutes)
+## 0:30 to 1:30: The product page (about 1 minute)
 
-Select **Open a phone in the storefront**. Show the device page and its Pay Later message under the menu bar. Say that PayPal decides whether the message shows.
-
-Select **Add to basket**, then **Open the basket**. Point to PayPal and Pay Later above the **Checkout** button. At 1280 x 720 they sit in view with one device in the basket.
-
-Open **What's happening** in the presenter bar. It is a panel that stays beside the page and does not move it. Select **Checkout**, then continue as a guest and enter a shipping address. The panel lists the steps as they happen: the card fields loading, and the card details turned into a one-time token by Braintree. Stop before **Place order**.
+Open a phone, for example the iPhone. Point to the **Express checkout** label above the wallet buttons, and to PayPal's Pay Later message.
 
 Say:
 
-> The shopper pays on the store's own checkout. The card details go straight to Braintree's secure fields, not through our server. The panel shows each step as it happens.
+> A shopper can pay straight from here. Express checkout skips the basket and checkout steps. PayPal decides whether the Pay Later message shows.
 
-Do not place a real order. Storefront card sales use the store's own Sandbox account, and they are not routed by the console's rules.
+## 1:30 to 2:00: The basket (about 30 seconds)
 
-Then select **Merchant console** in the presenter bar to return to the console.
+Select **Add to basket**, then open the basket. Point to PayPal and Pay Later above **Checkout**, so the shopper can pay in one step, or continue to checkout.
 
-## 2:30 to 5:00: Stop 3, routed and proven (about 2.5 minutes)
+## 2:00 to 4:30: Checkout (about 2.5 minutes)
 
-On **Start here**, select **Run a payment** on stop 3. It opens the home-currency one-time purchase. Select **Check where it goes**.
+Select **Checkout**, continue as a guest, enter a shipping address and select **Continue to payment**. The stage tracker in the panel now reads **Checkout**.
 
-Point to **Goes to**, and to the reason beneath it.
+Point to the card fields and to **Test card scenario**. Say:
+
+> The card fields are Braintree's Hosted Fields. Each scenario is a real Braintree test card, so the bank's response is what changes. Here I choose one that passes the bank check.
+
+Select **Frictionless pass**. The fields fill in. The outcome line reads "Bank check passes. Braintree authorises the payment." Select **Place order**.
+
+When the order is confirmed, open the panel's 3D Secure step. Read the **Expected** line, then **Braintree returned**. Say:
+
+> The store expected the bank to pass the check, and Braintree says it did. The panel shows both, and says so plainly when they differ.
+
+If time allows, show a failure: go back to checkout, select **Challenge fail**, and read the outcome line, "Bank check fails, so the store stops before taking payment. Nothing is charged." Do not select **Place order**.
+
+Do not place a second live order on a live site, and do not show a payment method you have not tested.
+
+## 4:30 to 5:30: Other ways to pay (about 1 minute)
+
+Point to the **Pay by bank** section, if it shows: iDEAL for the Netherlands, Bancontact for Belgium. Read the line "Charged in euros: €X at a demo exchange rate of Y. No real money moves." Say:
+
+> Bank payments are in euros, at a demo rate. They do not save a card, and they are not recurring.
+
+If the section is hidden, say that local payment methods are not enabled in this Sandbox, and move on.
+
+Show the **PayPal** button, if time allows, and say that the buyer approves in a PayPal window.
+
+## 5:30 to 6:00: Confirmation and the back office (about 30 seconds)
+
+Select **Order confirmed** in the panel's last step, or the confirmation page. Select **View in the merchant console**.
 
 Say:
 
-> This payment goes to this merchant account, and this is the rule that sends it there. The browser only said what the customer is buying.
+> The sale is now in the back office. The merchant can act on it from here.
 
-Use the test card `4111 1111 1111 1111`, any future expiry and any 3-digit code. Select the run button.
+## 6:00 to 7:30: Activity (about 1.5 minutes)
 
-When the proof shows **Confirmed: Braintree processed this as planned**, scroll to **How this payment ran**. Read two or three steps aloud: the details, the one-time token, the account the rule chose, and Braintree's answer. Say:
-
-> Each step comes from Braintree's answer, not from our plan. If Braintree had answered differently, this panel would say so.
-
-Then on a bank check route, if your Sandbox has one: select the preset named "<currency> purchase with a bank check" (in this Sandbox, EUR). Under **Bank check result to test**, leave **No challenge** selected and type `4000 0000 0000 2701`, not the standard test card. Run the payment with **Check card and pay**. If a Sandbox page asks for a code, enter `1234`.
-
-Point to **Bank check policy**, which shows **Required**.
-
-Do not say that liability has moved to the bank unless the proof shows **Fraud chargeback liability moved to the bank** as **Yes** after a successful payment.
-
-If there is no bank check route in this Sandbox, stop 3 offers the same routing story with the home-currency purchase only. Say that this Sandbox has no bank check route, and move on.
-
-## 5:00 to 7:00: Stop 4, operate and dispute (about 2 minutes)
-
-Select **Authorise now, capture later** on stop 4, or open the preset named "<currency> authorise now, capture later". Run it. When it is authorised, select **Capture this payment in Activity**, or open **Activity** (`/demo/log`).
-
-In Activity, open the payment's row and show the actions Braintree allows for it. The actions depend on Braintree's current status.
+On the Activity page, the sale reads **Storefront purchase**, with a **Storefront** tag. Open its row and show the actions Braintree allows for it: **Capture full amount**, **Partial capture**, **Void transaction**, **Refund remaining amount** or **Partial refund**. The actions depend on Braintree's current status.
 
 Say:
 
 > Capture, void and refund are separate actions, and each one is recorded. The log checks Braintree's status live.
 
-Then, only if time allows, select **Run a chargeback dispute** (or **Open disputes**). Select **Check for disputes now**. Explain that accept and evidence actions appear only on a case linked to a sale made in this console.
+## 7:30 to 8:30: Disputes and Reports (about 1 minute)
 
-## 7:00 to 8:00: Stop 5, the numbers (about 1 minute)
+Open **Reports** (`/demo/reports?window=7d`). Point to **By merchant account**. Say:
 
-Select **Open reports** on stop 5 (`/demo/reports?window=7d`). Point to **By merchant account**.
+> One report covers every merchant account, grouped by account and currency. Storefront sales appear here too. Payments can take a short time to appear.
 
-Say:
-
-> One report covers every merchant account, grouped by account and currency. Payments from this console appear after a short search delay. Storefront sales appear here too, but not in Activity or Disputes.
+If there is time, open **Disputes** and select **Check for disputes now**. Explain that accept and evidence actions appear only on a case linked to a sale made in this console.
 
 ## Optional, if time allows
 
-- **Declines** (the walkthrough's step 8): select **Try a bank decline** on stop 3. Say that a decline stops cleanly with a plain reason, and that nothing is approved.
-- **PayPal and Pay Later**: select **Run a PayPal payment** from the walkthrough (**Full walkthrough (eight steps)**, step 4). Point to the Pay Later button beside PayPal and say the buyer approves in a PayPal Sandbox window. Scroll to the buttons first. Check the PayPal decline and rejection amounts in rehearsal before you show them.
-- **Returning PayPal customer** (check in rehearsal): the storefront can show a saved PayPal account on a device page once a buyer has bought a plan with PayPal. Set-up is in the [presenter guide](../presenter-guide.md#returning-paypal-customer). Do not promise it until you have seen it in your own Sandbox with the Sandbox buyer.
+- **Routing across merchant accounts** (**Run a payment**, under **Routing and proof**). Select the home-currency one-time purchase, then **Check where it goes**. Say that the browser does not choose the merchant account, the server does, by rule. Storefront checkout uses the store's own account, not these rules.
+- **Declines.** On **Run a payment**, run the bank decline preset (one of the four lead presets). Say that a decline stops cleanly with a plain reason, and nothing is approved.
+- **Returning PayPal customer** (check in rehearsal). Once a buyer has bought a plan with PayPal, a device page can show the saved PayPal account. Set-up is in the [presenter guide](../presenter-guide.md#returning-paypal-customer). Do not promise it until you have seen it in your own Sandbox.
+- **Recurring plans.** On a plan page the card is saved for future charges. The console's **Run next billing cycle** charges it again. Say that the store, not the shopper, starts a repeat charge.
 
-## Questions
+## What not to say
 
-Close with the questions block on **Start here**, if the audience asks:
-
-- **Readiness check** shows the merchant accounts and routes before you present.
-- **Routing rules** shows which merchant account each payment type uses. Changing a rule needs the presenter passcode.
-- **Also available, and every product shown** lists the Braintree products this demo does not show live, and the status of each.
+- That the demo is live, or ready for production.
+- That the amounts are real prices or current exchange rates. The euro amount on pay by bank is at a demo rate.
+- That a bank will approve, exempt or pass a payment. The bank decides.
+- That liability has moved to the bank, unless the panel shows it.
+- That storefront sales follow the routing rules.
+- That PayPal will offer Pay Later to a particular buyer. PayPal decides.
+- That bank payments are available to every shopper, or on every Sandbox.
+- Any figure for conversion, cost or savings.
 
 ## If something goes wrong
 
 | Problem | What to say and do |
 | --- | --- |
-| The runner says "Braintree not reachable" | Do not run a payment. Say that payments pause until the gateway answers, then move to Activity or Reports, or end early |
-| Card fields do not load | Refresh once. If they still do not load, skip the card step and say so |
-| The bank check page does not appear | Try once more with the same card. If it still fails, say so and move on |
+| "Payment scripts could not load" | Refresh once. If it still fails, say so and move to the console |
+| Card fields do not load | Refresh once. If they still do not load, use PayPal or skip the card step and say so |
+| "Card authentication was not completed" | Say that the bank check did not pass, and the store stops. Try once more with the same card, then move on |
 | A payment result is unknown | Do not retry. Say that Braintree's record is checked before anything else is attempted |
+| **They differ** in the 3D Secure step | Say that Braintree returned something other than the expected result, and the store followed Braintree |
 | Nothing in **Disputes** | Select **Check for disputes now**. If still nothing, say that disputes appear once a dispute exists, and move on |
-| **What's happening** shows no steps on the storefront | Refresh the basket or device page and try again. If it stays empty, skip the panel and say so |
-
-## What not to say
-
-- That the demo is live, or ready for production.
-- That the amounts are real prices or current exchange rates.
-- That a bank will approve, or exempt, a payment.
-- That Venmo, ACH, iDEAL, SEPA or Fastlane are shown. They are not.
-- That storefront sales follow the routing rules.
-- That PayPal will offer Pay Later to a particular buyer. PayPal decides.
-- Any figure for conversion, cost or savings.
+| The panel shows no steps | Refresh the page and try again. If it stays empty, skip the panel and say so |
 
 ## After the demo
 

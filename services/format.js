@@ -8,4 +8,12 @@ function formatMoney(value) {
   return `£${pounds}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
 }
 
-module.exports = { formatMoney };
+// Euro amounts for the Pay by bank copy, in the same en-GB style: €1,414.82.
+const euroFormat = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' });
+function formatEuro(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return '';
+  return euroFormat.format(amount);
+}
+
+module.exports = { formatMoney, formatEuro };

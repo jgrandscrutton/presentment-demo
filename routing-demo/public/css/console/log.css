@@ -189,8 +189,17 @@
   display: block;
 }
 
+/* The bank check colour follows its tone: passed green, failed red, neutral muted. */
+.log-three-d-secure.is-passed {
+  color: var(--color-success-text);
+}
+
 .log-three-d-secure.is-failed {
   color: var(--color-danger-text);
+}
+
+.log-three-d-secure.is-neutral {
+  color: var(--color-text-muted);
 }
 
 /* Screen-reader labels: the column header names them on wide screens. */

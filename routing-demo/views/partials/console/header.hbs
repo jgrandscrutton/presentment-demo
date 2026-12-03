@@ -1,7 +1,7 @@
 <a class="skip-link" href="{{skipHref}}">{{skipLabel}}</a>
 <header class="site-header">
   <div class="site-header-inner">
-    <a class="brand" href="/demo">
+    <a class="brand" href="/demo/log">
       <span class="logo-mark" aria-hidden="true">M</span>
       <span class="brand-name">Merchant &amp; Co.</span>
     </a>
@@ -11,11 +11,10 @@
       <details class="console-menu" open>
         <summary>Menu</summary>
         <ul class="console-nav-list">
-          <li><a href="/demo"{{#if (eq current "start")}} aria-current="page"{{/if}}>Start here</a></li>
-          <li><a href="/demo/payments"{{#if (eq current "payments")}} aria-current="page"{{/if}}>Run a payment</a></li>
           <li><a href="/demo/log"{{#if (eq current "log")}} aria-current="page"{{/if}}>Activity</a></li>
           <li><a href="/demo/disputes"{{#if (eq current "disputes")}} aria-current="page"{{/if}}>Disputes</a></li>
           <li><a href="/demo/reports"{{#if (eq current "reports")}} aria-current="page"{{/if}}>Reports</a></li>
+          <li><a href="/demo/payments"{{#if (eq current "payments")}} aria-current="page"{{/if}}>Run a payment</a></li>
         </ul>
       </details>
     </nav>

@@ -8,6 +8,7 @@ const {
 } = require('../lib/braintree/result');
 const { getRuntimeCatalogService } = require('../lib/catalog/runtime');
 const eventStore = require('../lib/events/store');
+const { STOREFRONT_SCENARIO_ID, STOREFRONT_SOURCE } = require('../lib/storefront-events');
 const { buildDemoScenarios } = require('../lib/demo/scenarios');
 const { formatCurrencyAmount } = require('../lib/currency');
 const { redact } = require('../lib/inspector/redact');
@@ -184,6 +185,27 @@ function rawThreeDSecureStatus(event) {
     : {};
   const value = event.threeDSecureStatus ?? verification.status ?? null;
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+}
+
+// The bank check's colour follows the tone rule the console uses elsewhere:
+// passed green, failed red, neutral muted. A storefront sale can fail its
+// account check (verified false) yet still have a passed bank check, so the
+// account check never colours it. A summary that says no check ran on this
+// charge has no bank result to colour, so it stays neutral even when the
+// stored status belongs to an earlier saved-card check.
+function threeDSecureTone(event, threeDSecure) {
+  const label = threeDSecure.label || '';
+  if (
+    label === 'Not recorded' ||
+    label.includes(NOT_RUN_ON_CHARGE) ||
+    label.startsWith('Saved payment') ||
+    label.startsWith('Not applicable')
+  ) {
+    return 'neutral';
+  }
+  const status = rawThreeDSecureStatus(event);
+  if (status !== null) return merchantLabels.threeDSecureStatusTone(status);
+  return threeDSecure.className === 'is-failed' ? 'failed' : 'neutral';
 }
 
 function threeDSecureSummary(event) {
@@ -382,9 +404,17 @@ function eventTypeLabel(event) {
   return labels[event.type] || humanise(event.type) || 'Recorded event';
 }
 
+// A sale taken on the storefront. It is recorded by the storefront checkout,
+// not by the runner, so its row names the shopper journey and carries a source tag.
+const STOREFRONT_ROW_TITLE = 'Storefront purchase';
+function isStorefrontRecord(event) {
+  return event.source === STOREFRONT_SOURCE || event.scenarioId === STOREFRONT_SCENARIO_ID;
+}
+
 // Plain scenario wording: a preset title when the scenario is known, otherwise
 // a description built from the event itself. Raw IDs stay in technical detail.
 function scenarioLabelFor(event, presetTitles) {
+  if (isStorefrontRecord(event)) return STOREFRONT_ROW_TITLE;
   const preset = event.scenarioId ? presetTitles.get(event.scenarioId) : null;
   if (preset) return preset;
   if (event.type === 'dispute_search' && event.disputeReason) {
@@ -576,6 +606,7 @@ function buildDemoLogViewModel({
 
     return {
       ...event,
+      storefront: isStorefrontRecord(event),
       timestampLabel: displayTimestamp(event.timestamp),
       amountLabel: displayAmount(event),
       scenarioLabel,
@@ -596,6 +627,7 @@ function buildDemoLogViewModel({
       threeDSecureRecorded: threeDSecure.label !== 'Not recorded',
       threeDSecureStatusRaw: rawThreeDSecureStatus(event),
       threeDSecureClass: threeDSecure.className,
+      threeDSecureToneClass: `is-${threeDSecureTone(event, threeDSecure)}`,
       verificationLabel: accountCheckLabel(event.verified),
       verificationTone: accountCheckTone(event.verified, statusTone(statusRaw)),
       verificationIcon: TONE_ICONS[accountCheckTone(event.verified, statusTone(statusRaw))],

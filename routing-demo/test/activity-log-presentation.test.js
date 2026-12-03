@@ -965,3 +965,85 @@ test('a sample webhook shows a visible Sample tag in Business view, and an expla
     'no explanation slot is filled until the row carries one'
   );
 });
+
+// The bank check colour follows the bank check's own status, the same tone
+// rule the console uses elsewhere. The account check never colours it.
+test('a storefront bank check that passed reads green even when the account check failed', async () => {
+  const storefrontSale = transaction({
+    id: 'storefront-sale-passed',
+    scenarioId: 'storefront-purchase',
+    verified: false,
+    threeDSecurePolicy: 'required',
+    threeDSecureStatus: 'authenticate_successful',
+    liabilityShifted: true,
+    threeDSecureVerification: {
+      policy: 'required',
+      performed: true,
+      status: 'authenticate_successful',
+      liabilityShifted: true,
+    },
+  });
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([storefrontSale]),
+    query: { view: VIEW_ALL },
+  });
+  const row = rowsById(model).get('storefront-sale-passed');
+  assert.equal(row.threeDSecureToneClass, 'is-passed');
+  assert.equal(row.threeDSecureShortLabel, 'Authenticated');
+  assert.equal(row.verificationTone, 'failed', 'the account check still reports its own result');
+  // The rendered bank check cell uses the tone class, so the green shows on the page.
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+  assert.match(html, /<span class="log-three-d-secure is-passed">Authenticated<\/span>/, 'the bank check cell is green on the page');
+
+});
+
+test('a failed bank check reads red, and an unrecognised or missing one reads neutral', async () => {
+  const failed = transaction({
+    id: 'bank-check-failed',
+    threeDSecurePolicy: 'required',
+    threeDSecureStatus: 'authenticate_rejected',
+    liabilityShifted: false,
+    threeDSecureVerification: {
+      policy: 'required',
+      performed: true,
+      status: 'authenticate_rejected',
+      liabilityShifted: false,
+      passed: false,
+    },
+  });
+  const unknown = transaction({
+    id: 'bank-check-unknown',
+    threeDSecurePolicy: 'optional',
+    threeDSecureStatus: 'lookup_enrolled',
+    liabilityShifted: null,
+    threeDSecureVerification: {
+      policy: 'optional',
+      performed: true,
+      status: 'lookup_enrolled',
+      liabilityShifted: null,
+    },
+  });
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([failed, unknown]),
+    query: { view: VIEW_ALL },
+  });
+  const rows = rowsById(model);
+  assert.equal(rows.get('bank-check-failed').threeDSecureToneClass, 'is-failed');
+  assert.equal(rows.get('bank-check-unknown').threeDSecureToneClass, 'is-neutral');
+
+});
+
+test('the Activity stylesheet colours each bank check tone and drops the old unstyled class', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'log.css'), 'utf8');
+  const rule = (selector) => {
+    const start = css.indexOf(`${selector} {`);
+    assert.notEqual(start, -1, `${selector} is styled`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  assert.match(rule('.log-three-d-secure.is-passed'), /color: var\(--color-success-text\)/);
+  assert.match(rule('.log-three-d-secure.is-failed'), /color: var\(--color-danger-text\)/);
+  assert.match(rule('.log-three-d-secure.is-neutral'), /color: var\(--color-text-muted\)/);
+  assert.doesNotMatch(css, /is-verified/);
+});

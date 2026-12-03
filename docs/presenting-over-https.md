@@ -8,11 +8,11 @@ This guide covers Safari only. It makes no claim about other browsers.
 
 | Wallet | Where it shows | Requirement |
 | --- | --- | --- |
-| Apple Pay | Storefront checkout | Safari on an Apple device that can pay, on an HTTPS page. The storefront checks the page address before it offers the button, so on `localhost` the button stays hidden. Where it is not offered, the wallet area says: "Apple Pay appears in Safari on Apple devices, on secure (HTTPS) pages." |
-| Google Pay | Storefront checkout | Needs a secure page. `localhost` counts as secure, but in the last rehearsal the button did not show on `localhost`. Check it on the presenting computer before you promise it. Over a tunnel, the page must be HTTPS. |
+| Apple Pay | Storefront express area (device page and basket) and checkout payment | Safari on an Apple device that can pay, on an HTTPS page. The storefront checks the page address before it offers the button, so on `localhost` the button stays hidden. Where it is not offered, the wallet area says: "Apple Pay appears in Safari on Apple devices, on secure (HTTPS) pages." |
+| Google Pay | Storefront express area and checkout payment | Needs a secure page. `localhost` counts as secure, but in the last rehearsal the button did not show on `localhost`. Check it on the presenting computer before you promise it. Over a tunnel, the page must be HTTPS. |
 | PayPal | Storefront and console | Works on `localhost`. |
 
-Apple Pay does not show in **Run a payment** in the console. The runner offers card and PayPal only. Show Apple Pay in the storefront.
+Apple Pay does not show in **Run a payment** in the console. The runner offers card and PayPal only. Show Apple Pay in the storefront, where it sits with the express checkout buttons.
 
 ## Mac checklist
 
@@ -34,7 +34,7 @@ Use this when you need Apple Pay on a device.
 2. Start your tunnel from an HTTPS address to the main app port (`PORT`, default `3000`). Do not use the webhook port.
 3. Register the exact domain in the Sandbox Control Panel (see below).
 4. On the device, open the storefront at the tunnel address in Safari, and go to checkout.
-5. Keep the console on the presenting Mac. Open `http://localhost:3000/demo` in a second tab.
+5. Keep the console on the presenting Mac. Open `http://localhost:3000/demo/log` (Activity) in a second tab.
    - Do not open the console through the tunnel address. A tunnel that sends forwarding headers (ngrok and cloudflared do) gets a 403 page: "The merchant console runs on the presenting computer."
    - On the tunnel address the presenter bar shows **Storefront** and the note "The merchant console runs on the presenting computer." It has no console links.
 
@@ -56,5 +56,5 @@ These steps summarise Braintree's documentation for this build. Check the live B
 ## Google Pay
 
 - Enable Google Pay in the Sandbox Control Panel: gear icon, then **Account Settings**, then **Payment Methods**, and turn on Google Pay.
-- The storefront's Google Pay flow uses GBP.
+- The storefront's Google Pay flow uses GBP. Google Pay sales are recorded in Activity as **Storefront purchase**, like the other storefront sales.
 - In production, Google Pay also needs a Google merchant ID (`GOOGLE_PAY_MERCHANT_ID`). The Sandbox does not need it.

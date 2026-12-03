@@ -62,7 +62,7 @@
               <summary>
                 <div class="log-cell log-payment">
                   <span class="log-label">Payment</span>
-                  <strong>{{rowTitle}}</strong>{{#if sample}} <span class="log-sample-tag">Sample</span>{{/if}}
+                  <strong>{{rowTitle}}</strong>{{#if sample}} <span class="log-sample-tag">Sample</span>{{/if}}{{#if storefront}} <span class="log-sample-tag">Storefront</span>{{/if}}
                   <span class="log-subtle">{{timestampLabel}} · {{rowContext}}</span>
                   <code class="log-type" data-audience="technical">{{eventTypeLabel}}</code>
                   <code class="log-technical" data-audience="technical">{{technicalReference}}</code>
@@ -71,7 +71,7 @@
                 <div class="log-cell log-amount numeric"><span class="log-label">Amount</span><strong>{{amountLabel}}</strong></div>
                 <div class="log-cell log-3ds">
                   <span class="log-label">Bank check</span>
-                  {{#if threeDSecureRecorded}}<span class="log-three-d-secure {{threeDSecureClass}}">{{threeDSecureShortLabel}}</span>{{else}}<span class="log-three-d-secure is-neutral"><span aria-hidden="true">–</span><span class="visually-hidden">Not recorded</span></span>{{/if}}
+                  {{#if threeDSecureRecorded}}<span class="log-three-d-secure {{threeDSecureToneClass}}">{{threeDSecureShortLabel}}</span>{{else}}<span class="log-three-d-secure is-neutral"><span aria-hidden="true">–</span><span class="visually-hidden">Not recorded</span></span>{{/if}}
                 </div>
                 <div class="log-cell log-status">
                   <span class="log-label">Status</span>

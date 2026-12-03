@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { store, billing } = require('./config/payment-runtime');
 const { environment: braintreeEnvironment, buyerCountryFor } = require('./config/braintree-environment');
 const { createRoutingDemoApp } = require('./routing-demo');
-const { formatMoney } = require('./services/format');
+const { formatMoney, formatEuro } = require('./services/format');
 // The console's presenter bar partial is shared with the storefront layout.
 const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
 
@@ -31,6 +31,7 @@ app.engine('hbs', exphbs.engine({
     incremented: n => n + 1,
     decremented: n => Math.max(0, n - 1),
     money: formatMoney,
+    euro: formatEuro,
     itemTotal: (price, quantity) => formatMoney(Math.round(price * 100) * quantity / 100),
   }
 }));

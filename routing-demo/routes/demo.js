@@ -27,11 +27,10 @@ const {
 const { resolveRoute } = require('../lib/routing/resolve-route');
 const { lowValueExemptionLimitFor } = require('../lib/three-d-secure');
 const { assertSandboxConfiguration } = require('../lib/braintree/config');
-const {
-  RUNNER_PATH,
-  buildHubViewModel,
-} = require('../presentation/hub');
 const { ALSO_AVAILABLE } = require('../presentation/story');
+
+const RUNNER_PATH = '/demo/payments';
+const LOG_PATH = '/demo/log';
 
 // A link to one runner preset. Every preset id resolves through ?preset=.
 function presetHref(presetId) {
@@ -427,25 +426,16 @@ function createDemoRouter({ getCatalogService = getRuntimeCatalogService } = {})
 
   const router = express.Router();
 
-  // Start here: the hub. Old runner links with ?preset= move to the runner.
+  // The console opens on Activity. Old runner links with ?preset= still reach
+  // the runner, and the retired Start here hub at /demo lands on Activity.
   router.get('/', (req, res) => {
-    if (typeof req.query?.preset === "string") {
+    if (typeof req.query?.preset === 'string') {
       return res.redirect(
         302,
         `${RUNNER_PATH}?preset=${encodeURIComponent(req.query.preset)}`
       );
     }
-    const model = buildDemoViewModel(getCatalogService());
-    return res.render('start', {
-      layout: false,
-      ...buildHubViewModel({
-        scenarios: model.scenarios,
-        catalogAvailable: model.catalogAvailable,
-        discoveryError: model.discoveryError,
-        accountCount: model.accountCount,
-        currencyCount: model.currencyCount,
-      }),
-    });
+    return res.redirect(302, LOG_PATH);
   });
 
   router.get('/payments', (req, res) => {

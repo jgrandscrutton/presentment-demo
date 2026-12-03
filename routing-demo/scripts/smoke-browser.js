@@ -891,7 +891,14 @@ async function auditRunnerFirstScreen(client, sessionId) {
   process.stdout.write('✓ The runner’s first 1280x720 screen holds the test payment button, with technical detail hidden in Business view\n');
 }
 
-async function auditHubLayout(client, sessionId, screenshotDirectory) {
+async function auditActivityLayout(client, sessionId, screenshotDirectory, url) {
+  await navigate(client, sessionId, url);
+  await waitFor(
+    client,
+    sessionId,
+    'document.querySelector("h1")?.textContent.trim() === "Activity"',
+    'the Activity page for the layout audit'
+  );
   const viewports = [
     { width: 1440, height: 1000, label: 'desktop' },
     { width: 1024, height: 900, label: 'laptop' },
@@ -910,7 +917,7 @@ async function auditHubLayout(client, sessionId, screenshotDirectory) {
           const rect = element.getBoundingClientRect();
           return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
         };
-        const targets = [...document.querySelectorAll('.site-header a, .site-header button, .start-page a, .start-page button, .error-page a')]
+        const targets = [...document.querySelectorAll('.site-header a, .site-header button, .error-page a')]
           .filter(visible)
           .map((element) => {
             const rect = element.getBoundingClientRect();
@@ -948,20 +955,19 @@ async function auditHubLayout(client, sessionId, screenshotDirectory) {
         };
       })()`
     );
-    const label = `hub ${viewport.width}x${viewport.height}`;
+    const label = `activity ${viewport.width}x${viewport.height}`;
     assert.ok(report.documentOverflow <= 1, `${label} must not overflow horizontally (${report.documentOverflow}px): ${report.overflowing.join(', ')} wide: ${report.wide.join(', ')}`);
     const undersized = report.targets.filter((target) => target.width < 43.5 || target.height < 43.5);
     assert.deepEqual(undersized, [], `${label} has targets smaller than 44px: ${JSON.stringify(undersized)}`);
     assert.deepEqual(report.tinyText, [], `${label} has text smaller than 12px: ${JSON.stringify(report.tinyText)}`);
-    if (screenshotDirectory) await captureScreenshot(client, sessionId, screenshotDirectory, `start-${viewport.label}-${viewport.width}.png`);
+    if (screenshotDirectory) await captureScreenshot(client, sessionId, screenshotDirectory, `activity-${viewport.label}-${viewport.width}.png`);
   }
-  process.stdout.write('✓ Start here passes overflow, target-size and minimum-text checks at 1440, 1024 and 390px\n');
+  process.stdout.write('✓ Activity passes overflow, target-size and minimum-text checks at 1440, 1024 and 390px\n');
 }
 
 // Above-the-fold shots at the two projector-sized viewports. Each shot is the
 // visible viewport only, so the 720px fold is what the room sees.
 const DESIGN_SHOT_PAGES = [
-  ['hub', '/demo'],
   ['payments', '/demo/payments'],
   ['log', '/demo/log'],
   ['disputes', '/demo/disputes'],
@@ -1039,24 +1045,23 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'document.querySelector("h1")?.textContent.trim() === "Start here" && document.querySelector(".start-promise")?.textContent.trim() === "Every payment routed to the right merchant account, with proof." && document.querySelectorAll(".stop-card").length === 5 && !document.querySelector(".beat-card, .start-walkthrough, .start-questions")',
-    'the Start here hub with five stops'
+    'location.pathname === "/demo/log" && document.querySelector("h1")?.textContent.trim() === "Activity"',
+    'the retired /demo address opening Activity'
   );
-  const hub = await evaluate(
+  const nav = await evaluate(
     client,
     sessionId,
     `(() => ({
-      stops: document.querySelectorAll('.stop-card').length,
-      primaryButtons: document.querySelectorAll('.stop-list .primary-button').length,
-      chips: document.querySelectorAll('.start-shown .product-chips li').length,
-      alsoAvailable: document.querySelectorAll('.coverage-also').length,
+      labels: [...document.querySelectorAll('.console-nav-list a')].map((link) => link.textContent.trim()),
+      startHere: [...document.querySelectorAll('a')].some((link) => link.textContent.trim() === 'Start here'),
+      brandHref: document.querySelector('.site-header a.brand')?.getAttribute('href') || null,
     }))()`
   );
-  assert.equal(hub.stops, 5, 'the hub shows five numbered stops');
-  assert.equal(hub.primaryButtons, 1, 'only stop 1 has a primary button');
-  assert.ok(hub.chips >= 9 && hub.alsoAvailable === 0, 'the hub lists the shown products and no also-available map');
-  process.stdout.write('✓ Start here shows five stops and the shown-product chips\n');
-  await auditHubLayout(client, sessionId, screenshotDirectory);
+  assert.deepEqual(nav.labels, ['Activity', 'Disputes', 'Reports', 'Run a payment'], 'the console nav has four sections');
+  assert.equal(nav.startHere, false, 'the header has no Start here link');
+  assert.equal(nav.brandHref, '/demo/log', 'the logo opens Activity');
+  process.stdout.write('✓ /demo opens Activity; the header has four sections and no Start here\n');
+  await auditActivityLayout(client, sessionId, screenshotDirectory, `${baseUrl}/demo/log`);
   await captureDesignShots(client, sessionId, baseUrl, screenshotDirectory);
 
   await navigate(client, sessionId, `${baseUrl}/demo?preset=jpy-subscription`);
@@ -1072,7 +1077,7 @@ async function runSmoke(
     'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Billing")',
     'the deep-linked route preview'
   );
-  process.stdout.write('✓ A hub deep link redirects to the runner and preselects its preset\n');
+  process.stdout.write('✓ An old /demo?preset= link redirects to the runner and preselects its preset\n');
 
   await navigate(client, sessionId, `${baseUrl}/demo/payments?preset=not-a-real-preset`);
   await waitFor(
@@ -1114,8 +1119,8 @@ async function runSmoke(
     'document.querySelector("h1")?.textContent.includes("could not find that page")',
     'the branded 404 page'
   );
-  const backLink = await evaluate(client, sessionId, '[...document.querySelectorAll("a")].some((link) => link.textContent.includes("Back to Start here"))');
-  assert.equal(backLink, true, 'branded error pages link back to Start here');
+  const backLink = await evaluate(client, sessionId, '[...document.querySelectorAll("a")].some((link) => link.textContent.includes("Back to Activity"))');
+  assert.equal(backLink, true, 'branded error pages link back to Activity');
   process.stdout.write('✓ Unknown console pages render the branded error page\n');
 
   await navigate(client, sessionId, `${baseUrl}/demo/payments`);
