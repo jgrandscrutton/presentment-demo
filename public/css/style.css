@@ -686,17 +686,10 @@ html:not([data-audience="technical"]) [data-audience="technical"] { display: non
 .checkout-breadcrumb { font-size: 0.875rem; margin-bottom: 10px; }
 .btn:disabled, button:disabled { cursor: wait; opacity: 0.6; }
 [data-paypal-buttons] > div { margin-top: 10px; }
-/* Storefront showcase: test card scenarios, the Express checkout label and Pay by bank. Same pills, borders and navy as the device page. */
-.scenario-picker { margin: 0 0 18px; }
-.scenario-label, .express-checkout-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pp-muted); margin: 0 0 8px; }
-.express-checkout-label { margin-top: 0; }
-.scenario-options, .local-method-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.local-method-options { margin: 16px 0 0; }
+/* Express checkout label and Pay by bank buttons. Same pills, borders and navy as the device page. */
+.express-checkout-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pp-muted); margin: 0 0 8px; }
+.local-method-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
 .local-method-options .btn { flex: 1 1 180px; min-height: 44px; }
-.scenario-pill { padding: 6px 14px; border-radius: 50px; border: 2px solid #C8D8E8; background: #fff; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.15s ease; color: var(--pp-text); }
-.scenario-pill.active, .scenario-pill[aria-pressed="true"] { border-color: var(--pp-navy); background: var(--pp-navy); color: #fff; }
-.scenario-pill:hover:not(.active):not(:disabled) { border-color: var(--pp-blue); color: var(--pp-blue); }
-.scenario-outcome { font-size: 0.875rem; color: var(--pp-muted); margin: 10px 0 0; line-height: 1.5; }
 @media (max-width: 768px) {
   .nav-links.is-open {
     display: flex;

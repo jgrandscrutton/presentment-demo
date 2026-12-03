@@ -142,7 +142,7 @@ Start-up banner (`describeConsoleAccess`), by `HOST`:
 
 With `ROUTING_DEMO_ALLOW_REMOTE=true` the console is also listed at the network address, and the banner warns that devices on your network can use it when they open it by IP address or by this computer's name. Other names are refused.
 
-The presenter bar on the storefront shows the console links only to a viewer on this computer. Anyone else (a tunnel or LAN visitor) sees the note "The merchant console runs on the presenting computer." instead.
+The storefront's **Merchant console** header menu and its presenter bar show console links only to a viewer on this computer. Anyone else (a tunnel or LAN visitor) sees no console menu, and the presenter bar shows the note "The merchant console runs on the presenting computer." instead.
 
 Start-up validation: a non-Sandbox `BRAINTREE_ENVIRONMENT` leaves the console in its "gateway unavailable" state (it does not stop the process). Missing or bad Sandbox credentials are rejected by `server.js` before the app starts. Discovery failures leave the console unavailable, so presenters can still open diagnostics.
 
@@ -230,7 +230,7 @@ Disputes:
 
 Presentation and log:
 
-- **Storefront sales.** Each successful storefront sale is recorded once as a root transaction event (`source: storefront`, `scenarioId: storefront-purchase`) by `lib/storefront-events.js`. Activity shows it as **Storefront purchase** with a **Storefront** tag, and its actions follow the same rules as any other sale. A recording error is logged and does not fail the checkout. The storefront's API responses carry a `trace` of the Braintree calls only for local requests (`isLocalRequest`).
+- **Storefront sales are not recorded.** The storefront does not call this console, so its sales are not written to the event log. They do not appear in Activity or in the Disputes check for recent sales. They do appear in Reports, which reads Braintree's search.
 - **Local reset** clears `events.json` only. It makes no Braintree call and changes no gateway object.
 - **Restore starting routing** (`/demo/routes`, passcode, with the confirmation checkbox) reapplies the local baseline. It does not create or delete any Braintree object.
 - **Saved-card charges are read-only in Activity.** A one-off or later-cycle charge on a saved card is linked to its recurring payment, so Activity cannot void or refund it. Its row names the Sandbox Control Panel and links to it. Capture, settle, refund and void rows show 3D Secure as "Not run on this charge", because they run no bank check of their own.
@@ -410,7 +410,6 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 | `disputes/service.js`, `discovery.js`, `authority.js`, `summary.js` | Dispute actions, the Disputes API check (up to 10 recent sales), the stored dispute rows, and whether an action is allowed |
 | `webhooks/events.js` | Summarises signed notifications; marks samples and "actionable" disputes |
 | `events/store.js` | The local evidence log (`events.json`), written atomically with a cross-process lock |
-| `storefront-events.js` | `recordStorefrontTransaction`: appends a storefront sale as a root transaction event. Returns `{ eventId }`, or `null` when the catalogue is unavailable. Exported from `index.js` and called by the storefront after a successful sale |
 | `audit/route.js`, `audit/recurring.js` | Writes the route and vault evidence events |
 | `inspector/redact.js` | Removes credentials, tokens, nonces and similar values before anything is stored or shown |
 | `money/currency.js`, `demo-fx.js`, `sandbox-amounts.js`, `transaction-amounts.js` | Currency precision, demo FX (illustrative, never live), Sandbox trigger amounts and action amounts |

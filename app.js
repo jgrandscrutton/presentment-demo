@@ -8,6 +8,7 @@ const { store, billing } = require('./config/payment-runtime');
 const { environment: braintreeEnvironment, buyerCountryFor } = require('./config/braintree-environment');
 const { createRoutingDemoApp } = require('./routing-demo');
 const { formatMoney, formatEuro } = require('./services/format');
+const { personaSummary } = require('./services/personas');
 // The console's presenter bar partial is shared with the storefront layout.
 const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
 
@@ -56,6 +57,7 @@ app.use((req, res, next) => {
   req.session.billingOwner ||= randomUUID();
   res.locals.cartCount = (req.session.cart || []).reduce((sum, item) => sum + item.quantity, 0);
   res.locals.buyerCountry = buyerCountryFor(braintreeEnvironment);
+  res.locals.persona = personaSummary(req);
   next();
 });
 

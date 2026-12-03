@@ -13,23 +13,12 @@
 </section>
 <section class="section" style="padding:48px 0">
   <div class="container">
-    <div class="co-layout" data-storefront-payment data-kind="cart" data-stage="checkout">
+    <div class="co-layout" data-storefront-payment data-kind="cart">
       <div class="co-main">
         <div class="co-panel">
           <h2 class="co-section-title">Payment details</h2>
           <p class="payment-demo-note">Test payment details only. Use a test card or a test PayPal account.</p>
           <form data-card-form>
-          <div data-scenario-picker class="scenario-picker">
-            <p class="scenario-label">Test card scenario</p>
-            <div class="scenario-options" role="group" aria-label="Test card scenario">
-              <button type="button" class="scenario-pill" disabled data-scenario="frictionless-pass" aria-pressed="false">Frictionless pass</button>
-              <button type="button" class="scenario-pill" disabled data-scenario="challenge-pass" aria-pressed="false">Challenge pass</button>
-              <button type="button" class="scenario-pill" disabled data-scenario="challenge-fail" aria-pressed="false">Challenge fail</button>
-              <button type="button" class="scenario-pill" disabled data-scenario="frictionless-fail" aria-pressed="false">Frictionless fail</button>
-              <button type="button" class="scenario-pill" disabled data-scenario="own" aria-pressed="false">Your own test card</button>
-            </div>
-            <p class="scenario-outcome" data-scenario-outcome aria-live="polite">Choose a scenario to fill in a test card. Each one shows how the bank check ends.</p>
-          </div>
             <div class="form-group">
               <label class="form-label" for="card-number">Card number</label>
               <div class="hosted-card-field" id="card-number"></div>
@@ -45,7 +34,10 @@
               </div>
             </div>
             <p class="co-secure-note">🔒 Your card details are encrypted and securely processed by Braintree.</p>
+            {{!-- Guests cannot vault a card, so the option is offered only to signed-in customers (R3 view model). --}}
+            {{#if persona.canSaveCard}}
             <label class="billing-consent"><input type="checkbox" data-save-card> Save this card for future purchases.</label>
+            {{/if}}
             <p data-card-feedback class="payment-feedback" role="status" aria-live="polite"></p>
             <div class="co-btn-row">
               <a href="/checkout/shipping" class="btn btn-outline">Back</a>

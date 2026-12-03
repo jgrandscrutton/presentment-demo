@@ -5,97 +5,7 @@ function fail(message, status = 400) { throw Object.assign(new Error(message), {
 const pounds = pence => (pence / 100).toFixed(2);
 const notFound = error => error?.type === 'notFoundError' || error?.name === 'NotFoundError' || error?.statusCode === 404;
 
-// Console-facing names for the payment methods a storefront sale can use.
-const CONSOLE_METHOD_TYPES = Object.freeze({ CreditCard: 'card', PayPalAccount: 'paypal', ApplePayCard: 'apple_pay', AndroidPayCard: 'google_pay', LocalPayment: 'local_payment' });
-
-// Trace redaction: nonces keep their prefix and last four characters, emails keep one
-// letter and the domain, and no card number beyond BIN and last four ever leaves the server.
-function redactNonce(nonce) {
-  if (typeof nonce !== 'string' || nonce.length === 0) return undefined;
-  if (nonce.length <= 8) return '[nonce]';
-  const underscore = nonce.indexOf('_');
-  const prefix = underscore > 0 && underscore < 12 ? nonce.slice(0, underscore + 1) : '';
-  return `${prefix}…${nonce.slice(-4)}`;
-}
-
-function redactEmail(email) {
-  if (typeof email !== 'string' || !email.includes('@')) return undefined;
-  const at = email.indexOf('@');
-  return `${email.charAt(0)}***${email.slice(at)}`;
-}
-
-function summariseThreeDSecure(info) {
-  if (!info) return undefined;
-  return { status: info.status, liabilityShifted: info.liabilityShifted, liabilityShiftPossible: info.liabilityShiftPossible, enrolled: info.enrolled };
-}
-
-function summariseTransaction(transaction) {
-  if (!transaction) return undefined;
-  return {
-    id: transaction.id, status: transaction.status, type: transaction.type, amount: transaction.amount,
-    currencyIsoCode: transaction.currencyIsoCode, merchantAccountId: transaction.merchantAccountId,
-    paymentInstrumentType: transaction.paymentInstrumentType,
-    processorResponseCode: transaction.processorResponseCode, processorResponseText: transaction.processorResponseText,
-    threeDSecureInfo: summariseThreeDSecure(transaction.threeDSecureInfo),
-    creditCard: transaction.creditCard ? { bin: transaction.creditCard.bin, last4: transaction.creditCard.last4, cardType: transaction.creditCard.cardType } : undefined,
-    paypalAccount: transaction.paypalAccount ? { payerEmail: redactEmail(transaction.paypalAccount.payerEmail) } : undefined,
-  };
-}
-
-function summariseFailure(result) {
-  const codes = typeof result?.errors?.deepErrors === 'function' ? result.errors.deepErrors().map(error => error.code).filter(Boolean) : [];
-  return { success: false, message: result?.message, codes: codes.length ? codes : undefined, transaction: summariseTransaction(result?.transaction) };
-}
-
-function summariseSale(result) {
-  return result?.success ? { success: true, transaction: summariseTransaction(result.transaction) } : summariseFailure(result);
-}
-
-function summarisePaymentMethodCreate(result) {
-  if (!result?.success) return summariseFailure(result);
-  const method = result.paymentMethod || {};
-  const verification = result.verification || method.verifications?.[0];
-  return {
-    success: true,
-    paymentMethod: method.cardType || method.last4 ? { bin: method.bin, last4: method.last4, cardType: method.cardType } : { payerEmail: redactEmail(method.payerEmail || method.email) },
-    verification: verification ? { status: verification.status, processorResponseCode: verification.processorResponseCode, processorResponseText: verification.processorResponseText, threeDSecureInfo: summariseThreeDSecure(verification.threeDSecureInfo) } : undefined,
-  };
-}
-
-// The request as the trace shows it: the same parameters, with nonces, tokens, customer ids and emails masked.
-function saleRequestSummary(sale) {
-  return {
-    amount: sale.amount, merchantAccountId: sale.merchantAccountId,
-    ...(sale.paymentMethodNonce !== undefined ? { paymentMethodNonce: redactNonce(sale.paymentMethodNonce) } : { paymentMethodToken: '[saved payment method]' }),
-    ...(sale.customerId ? { customerId: '[saved customer]' } : {}),
-    ...(sale.customer?.email ? { customer: { email: redactEmail(sale.customer.email) } } : {}),
-    ...(sale.transactionSource ? { transactionSource: sale.transactionSource } : {}),
-    options: sale.options,
-  };
-}
-
-// Runs one Braintree call and, when a trace array is supplied, records its redacted request and response in order.
-async function tracedCall(trace, endpoint, request, call, summarise) {
-  if (!trace) return call();
-  const entry = { endpoint, request };
-  trace.push(entry);
-  try {
-    const result = await call();
-    entry.response = summarise(result);
-    return result;
-  } catch (error) {
-    entry.response = { success: false, message: error?.message, type: error?.type, statusCode: error?.statusCode };
-    throw error;
-  }
-}
-
-// The console module is loaded at call time so this service never needs it at start-up.
-function resolveConsoleRecorder() {
-  const routingDemo = require('../routing-demo');
-  return typeof routingDemo?.recordStorefrontTransaction === 'function' ? routingDemo.recordStorefrontTransaction : undefined;
-}
-
-function createBillingService({ gateway, store, now = () => new Date(), consoleRecorder = resolveConsoleRecorder }) {
+function createBillingService({ gateway, store, now = () => new Date() }) {
   const accounts = new Map();
   let running = false;
 
@@ -196,21 +106,8 @@ function createBillingService({ gateway, store, now = () => new Date(), consoleR
     } finally { store.unlock(`setup:${agreement.id}`, lock); }
   }
 
-  async function recordSale(input) {
-    try {
-      const record = consoleRecorder();
-      if (typeof record !== 'function') return undefined;
-      const recorded = await record(input);
-      return typeof recorded?.eventId === 'string' ? recorded.eventId : undefined;
-    } catch (error) {
-      console.warn(`Storefront sale ${input.transaction?.id} was not recorded in the merchant console: ${error?.message || 'unknown error'}`);
-      return undefined;
-    }
-  }
-
-  // trace: optional array that receives the redacted Braintree calls, in order (local viewers only).
   // localPayment: { paymentType } charges the quote's stored EUR amount for iDEAL or Bancontact; it never vaults or bills.
-  async function checkout({ prepared, owner, nonce, savedMethodId, savePaymentMethod = false, billingConsent = false, email, trace, localPayment }) {
+  async function checkout({ prepared, owner, nonce, savedMethodId, savePaymentMethod = false, billingConsent = false, email, localPayment }) {
     if (prepared.billing && billingConsent !== true) fail('Confirm the recurring billing terms before continuing.');
     if (localPayment) {
       if (prepared.billing || !prepared.localPayment) fail('Pay by bank is not available for this order.', 409);
@@ -265,32 +162,27 @@ function createBillingService({ gateway, store, now = () => new Date(), consoleR
       const usesNative = prepared.billing && ['subscription', 'installments', 'hybrid'].includes(prepared.billing.type) && prepared.billing.frequency !== 'weekly' && prepared.billing.cycles !== 1;
       const plan = usesNative ? await nativePlan(prepared.billing.frequency) : undefined;
       let transaction;
-      let consoleEventId;
       if (Number(prepared.amount) === 0) {
         if (!prepared.billing) fail('A zero-value order is not supported.');
         if (!method) {
           providerStarted = true;
-          const createRequest = { customerId: buyer.id, paymentMethodNonce: nonce, options: { ...(requires3DS ? { verifyCard: true, verificationMerchantAccountId: account.id } : {}) } };
-          const result = await tracedCall(trace, 'paymentMethod.create', { ...createRequest, customerId: '[saved customer]', paymentMethodNonce: redactNonce(nonce) }, () => gateway.paymentMethod.create(createRequest), summarisePaymentMethodCreate);
+          const result = await gateway.paymentMethod.create({ customerId: buyer.id, paymentMethodNonce: nonce, options: { ...(requires3DS ? { verifyCard: true, verificationMerchantAccountId: account.id } : {}) } });
           if (!result.success) { store.finish(operationId, 'declined'); fail(result.message || 'Could not save your payment method.'); }
           method = saveMethod(owner, result.paymentMethod, info.type, buyer.id);
         }
       } else {
         providerStarted = true;
-        const sale = {
+        const result = await gateway.transaction.sale({
           amount: localPayment ? prepared.localPayment.amount : prepared.amount, merchantAccountId: account.id, orderId: prepared.id,
           ...(savedMethodId ? { paymentMethodToken: method.token } : { paymentMethodNonce: nonce }),
           ...(buyer ? { customerId: buyer.id } : email ? { customer: { email } } : {}),
           ...(prepared.billing && prepared.billing.type !== 'unscheduled' ? { transactionSource: prepared.billing.type === 'installments' ? 'installment_first' : 'recurring_first' } : {}),
           options: { submitForSettlement: true, ...(shouldSave && !savedMethodId ? { storeInVaultOnSuccess: true } : {}), ...(requires3DS ? { threeDSecure: { required: true } } : {}) },
-        };
-        const result = await tracedCall(trace, 'transaction.sale', saleRequestSummary(sale), () => gateway.transaction.sale(sale), summariseSale);
+        });
         if (!result.success) { store.finish(operationId, 'declined'); fail(result.message || 'Payment was declined. Choose another payment method.'); }
         transaction = result.transaction;
         // Record a successful provider response before any follow-up vault/subscription work.
         store.put('payment', transaction.id, owner, { id: transaction.id, quoteId: prepared.id, owner, amount: prepared.amount, description: prepared.description, status: transaction.status || 'submitted_for_settlement', createdAt: now().toISOString() });
-        // The console records every storefront sale. A recording failure is logged and never fails the checkout.
-        consoleEventId = await recordSale({ transaction, paymentMethod: CONSOLE_METHOD_TYPES[localPayment ? 'LocalPayment' : info.type], kind: prepared.kind, orderId: prepared.id, now: now() });
         if (shouldSave && !method) method = saveMethod(owner, transaction.paypalAccount?.token || transaction.paypalAccount?.implicitlyVaultedPaymentMethodToken ? transaction.paypalAccount : transaction.creditCard, info.type, buyer.id);
       }
       let agreement;
@@ -311,7 +203,6 @@ function createBillingService({ gateway, store, now = () => new Date(), consoleR
       }
       const receipt = {
         quoteId: prepared.id, cart: prepared.items, total: prepared.amount, transactionId: transaction?.id, isSetupOnly: !transaction, agreementId: agreement?.id, billingStatus: agreement?.status, account: prepared.account, shipping: prepared.shipping, createdAt: now().toISOString(),
-        ...(consoleEventId ? { consoleEventId } : {}),
         ...(localPayment ? { localPayment: { paymentType: localPayment.paymentType, amount: prepared.localPayment.amount, currency: prepared.localPayment.currency, rate: prepared.localPayment.rate } } : {}),
       };
       store.put('receipt', prepared.id, owner, receipt);
@@ -526,7 +417,7 @@ function createBillingService({ gateway, store, now = () => new Date(), consoleR
     } finally { store.unlock(`agreement:${id}`, lock); }
   }
 
-  return { merchantAccount, checkout, chargeAgreement, recordUsage, cancel, webhook, tick, summary, hasSavedPayPal, savedNonce, removeMethod, changeMethod, retry };
+  return { merchantAccount, checkout, chargeAgreement, recordUsage, cancel, webhook, tick, summary, hasSavedPayPal, savedNonce, removeMethod, changeMethod, retry, saveMethod };
 }
 
-module.exports = { createBillingService, redactNonce, redactEmail, tracedCall, summariseTransaction };
+module.exports = { createBillingService };

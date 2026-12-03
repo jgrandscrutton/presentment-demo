@@ -1,6 +1,6 @@
 # Merchant & Co. Braintree sales demo
 
-A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. It has two parts. The shopper storefront takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages on its pages, and pay by bank (iDEAL and Bancontact) where the Sandbox allows it. It shows Braintree features along the shopper's path: express checkout, Hosted Fields, a 3D Secure scenario picker, saved cards and recurring plans, with a stage tracker and a developer panel that shows each request and response. The merchant console is the back office after the sale: Activity (capture, refund, void), Disputes and Reports. It also shows how a payment is routed to the right merchant account, with proof from Braintree.
+A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. The storefront carries the demo, and an account manager presents it to a merchant. A header switcher shows it as a guest, a first-time customer or a returning customer. The shopper storefront takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages on its pages, and pay by bank (iDEAL and Bancontact) where the Sandbox allows it. It shows Braintree features along the shopper's path: express checkout, Hosted Fields with 3D Secure, saved cards for a returning customer, and a developer panel that narrates each step. The merchant console is the back office. A **Merchant console** menu in the storefront header opens its pages in a new tab: routing examples, Activity (capture, refund, void), Disputes, Reports, the Readiness check and Routing rules. It also shows how a payment is routed to the right merchant account, with proof from Braintree.
 
 Everything here runs against the Braintree Sandbox. No real money moves, and the demo is not a production integration.
 
@@ -23,7 +23,7 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
    ```bash
    npm start
    ```
-6. Open the storefront at `http://localhost:3000/` on the same computer, with the default `HOST`. The start-up banner prints the merchant console link (`http://localhost:3000/demo/log`). The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only.
+6. Open the storefront at `http://localhost:3000/` on the same computer, with the default `HOST`. The start-up banner prints the merchant console link (`http://localhost:3000/demo/log`). The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only. The storefront's header has a **Merchant console** menu that opens the console pages in a new tab, on that computer only.
 
 ## URL map
 
@@ -32,7 +32,7 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
 | `http://localhost:3000/` | Shopper storefront (Merchant & Co.) |
 | `http://localhost:3000/demo` | Redirects to **Activity**. The old **Start here** hub is retired |
 | `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
-| `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every payment and action, including storefront sales (**Storefront purchase**) |
+| `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every payment and action made from the console |
 | `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send sample notification" |
 | `http://localhost:3000/demo/reports` | **Reports**: payments across every account (read-only) |
 | `http://localhost:3000/demo/preflight` | **Readiness check** (includes **Reset demo**) |
@@ -45,6 +45,7 @@ Port `3000` is the default (`PORT`). Storefront paths include `/devices`, `/cart
 
 - **Root (the storefront).** `app.js` and `server.js` start the shopper site, plus `routes/`, `views/`, `public/`, `services/`, `config/` and `test/`. The storefront's own payment and billing code lives here.
 - **`routing-demo/` (the merchant console).** An Express sub-app mounted at `/demo`, `/api/demo` and `/health` by `app.js`. It has its own views, scripts, routes, library code and tests. The module guide is in [routing-demo/README.md](routing-demo/README.md).
+- **Customer switcher.** `GET /api/storefront/persona` returns the current customer. `POST /api/storefront/persona` with `{ "mode": "guest" | "first-time" | "returning" }` switches to that customer. Both return `{ mode, name, email, signedIn, canSaveCard, savedMethods }`. An unknown mode gets `400`. The first switch to `returning` creates a Sandbox customer with a saved test card, once. Later switches reuse it. The personas are defined in `services/personas.js`.
 - **`docs/`.** Presenter and reference documents (see below).
 - **`data/runtime/`.** Local state (the payments database and the console's activity log). It is git-ignored.
 
@@ -65,9 +66,9 @@ The verify commands do not delete what they create. Check the Sandbox Control Pa
 
 ## Documentation
 
-- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the storefront journey (product, basket, checkout, confirmation, then the console), the 3D Secure scenarios, pay by bank, the "What's happening" developer panel, the returning PayPal customer set-up, recovery tips.
+- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the customer switcher (guest, first-time and returning customer), the storefront journey (product, basket, checkout, confirmation), the bank check cards, the merchant console menu, pay by bank, the "What's happening" developer panel, the returning PayPal customer set-up and recovery tips.
 - [docs/demo-scripts/10-minute-business-demo.md](docs/demo-scripts/10-minute-business-demo.md): timed script for a business audience, following the storefront journey and then the back office (times are estimates until a timed rehearsal).
-- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, with the requests and responses in the developer panel.
+- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, with the Braintree methods named in the developer panel, and the request and response in Routing examples.
 - [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
 - [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.
 - [docs/sandbox-test-data.md](docs/sandbox-test-data.md): test cards, trigger amounts and test values.
