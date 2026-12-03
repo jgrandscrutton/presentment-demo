@@ -191,7 +191,7 @@ test('no shopper page carries an unbacked delivery, returns or support offer', a
 // The confirmation page renders with a fixed order, so the Technical-only rule is tested without a payment.
 function renderConfirmation(order) {
   return new Promise((resolve, reject) => {
-    app.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order, consoleHref: undefined }, (error, html) => (error ? reject(error) : resolve(html)));
+    app.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order }, (error, html) => (error ? reject(error) : resolve(html)));
   });
 }
 

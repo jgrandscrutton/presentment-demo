@@ -44,7 +44,6 @@ const {
   PROJECT_ROOT,
 } = require('./paths');
 const { createViewEngine } = require('./view-engine');
-const { recordStorefrontTransaction } = require('./lib/storefront-events');
 
 const VIEWS_DIRECTORY = path.join(__dirname, 'views');
 const PUBLIC_DIRECTORY = path.join(__dirname, 'public');
@@ -724,7 +723,6 @@ module.exports = {
   isLoopbackHost,
   isLocalRequest,
   migrateLegacyState,
-  recordStorefrontTransaction,
   remoteConsoleAllowed,
   requireLocalConsole,
   requireSameOriginWrites,

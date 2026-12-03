@@ -968,10 +968,9 @@ test('a sample webhook shows a visible Sample tag in Business view, and an expla
 
 // The bank check colour follows the bank check's own status, the same tone
 // rule the console uses elsewhere. The account check never colours it.
-test('a storefront bank check that passed reads green even when the account check failed', async () => {
-  const storefrontSale = transaction({
-    id: 'storefront-sale-passed',
-    scenarioId: 'storefront-purchase',
+test('a bank check that passed reads green even when the account check failed', async () => {
+  const passedSale = transaction({
+    id: 'bank-check-passed',
     verified: false,
     threeDSecurePolicy: 'required',
     threeDSecureStatus: 'authenticate_successful',
@@ -985,10 +984,10 @@ test('a storefront bank check that passed reads green even when the account chec
   });
   const model = buildDemoLogViewModel({
     service: catalogService(),
-    store: storeWith([storefrontSale]),
+    store: storeWith([passedSale]),
     query: { view: VIEW_ALL },
   });
-  const row = rowsById(model).get('storefront-sale-passed');
+  const row = rowsById(model).get('bank-check-passed');
   assert.equal(row.threeDSecureToneClass, 'is-passed');
   assert.equal(row.threeDSecureShortLabel, 'Authenticated');
   assert.equal(row.verificationTone, 'failed', 'the account check still reports its own result');

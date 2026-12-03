@@ -8,13 +8,13 @@ Only disputes on sales made in this demo can be acted on. Everything else is rea
 
 | Route | Button or source | Where it comes from | How it shows | Can you act on it? |
 | --- | --- | --- | --- | --- |
-| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales in this demo | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
+| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales made from the console (**Routing examples**) | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
 | 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | Technical only: Source "Signed webhook" | Yes, on the same condition |
 | 3. Sample | **Send sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A **Sample** tag on the card. Technical only: Source "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
 
 ### 1. Check for disputes now
 
-- Asks Braintree about up to **ten** of the most recent sales in this demo, on the current gateway.
+- Asks Braintree about up to **ten** of the most recent sales made from the console (**Routing examples**), on the current gateway. Storefront sales are not recorded in the console, so they are not checked.
 - Read-only. It changes nothing in Braintree.
 - Only one check runs at a time. If one is already running, the page says so.
 - The result says what changed, for example "Found 2 disputes: 1 new, 1 with a status update." If there is nothing, it says "No disputes found."
@@ -107,4 +107,4 @@ Skip this section if you are using **Check for disputes now** and sample notific
 
 ## Disputes outside the demo
 
-Disputes on sales not made in this demo still appear in the inbox when Braintree sends them. They show as "Not linked to a sale" and are read-only. This keeps the presenter's actions limited to the sales the demo made.
+Disputes on sales the console did not record, such as storefront sales, still appear in the inbox when Braintree sends them. They show as "Not linked to a sale" and are read-only. This keeps the presenter's actions limited to the sales the console made.

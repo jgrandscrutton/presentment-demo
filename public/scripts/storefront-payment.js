@@ -10,79 +10,25 @@
   const consent = container?.querySelector('[data-billing-consent]');
   // One-time pages (device, basket) take the returning PayPal customer; Vault pages (plans, /basic) never do.
   const oneTime = !recurring && ['device', 'cart'].includes(container?.dataset.kind);
-  // The shopper's stage on this page: product, basket or checkout. A page without a stage counts as product.
-  const pageStage = container ? (container.dataset.stage || 'product') : undefined;
-  // Express payments skip only the stages the shopper has not reached. From the product page that is Basket and Checkout;
-  // from the basket the Basket stage was visited, so only Checkout is skipped. Plans have no basket, so they skip both too.
-  const EXPRESS_SKIPS = { product: ['basket', 'checkout'], basket: ['checkout'], checkout: [] };
-  const expressSkips = [...(EXPRESS_SKIPS[pageStage] || [])];
-  const loadSkipped = recurring ? [...expressSkips] : [];
-  // Presenter-only "What's happening" panel. Every call is a no-op without it, and a panel fault never breaks a payment.
-  const narrate = step => { try { window.MerchantNarration?.step(redactStep(step)); } catch { /* the drawer is optional */ } };
-  const setStage = (key, skipped = []) => { try { window.MerchantNarration?.setStage?.(key, { skipped }); } catch { /* the drawer is optional */ } };
-  // The stage tracker's journey. The payment method decides whether 3D Secure runs: only cards go through it.
-  const journey = { method: 'card', skipped: [] };
-  function startJourney(method) {
-    journey.method = method;
-    journey.skipped = [...expressSkips];
-    journeyStage('payment-details');
-  }
-  function journeyStage(key) {
-    const skipped = [...journey.skipped];
-    if (journey.method !== 'card') skipped.push('authentication');
-    setStage(key, skipped);
-  }
-  // Redaction for everything the panel shows. Nonces, client tokens, device data, emails, card numbers and CVVs never leave in full.
-  function maskNonce(text) { const prefix = /^([a-z]+)_/i.exec(text)?.[1] || 'nonce'; return `${prefix}_…${text.slice(-4)}`; }
-  function maskEmail(text) { const at = text.indexOf('@'); return at > 0 ? `${text[0]}***${text.slice(at)}` : '[email]'; }
-  function maskCard(digits) { return `${digits.slice(0, 6)}••••••${digits.slice(-4)}`; }
-  function redactValue(value, key = '') {
-    if (Array.isArray(value)) return value.map(item => redactValue(item, key));
-    if (value && typeof value === 'object') {
-      const out = {};
-      for (const [name, item] of Object.entries(value)) if (!/cvv|cvc|securitycode/i.test(name)) out[name] = redactValue(item, name);
-      return out;
-    }
-    if (typeof value !== 'string' || value.startsWith('[')) return value;
-    if (/^(nonce|paymentMethodNonce)$/i.test(key)) return maskNonce(value);
-    if (/^clientToken$/i.test(key)) return `[client token, ${value.length} characters]`;
-    if (/deviceData/i.test(key)) return '[device data collected]';
-    if (/payerId/i.test(key)) return '[payer id collected]';
-    if (/paymentId/i.test(key)) return '[payment id collected]';
-    if (/email/i.test(key)) return maskEmail(value);
-    if (/^(number|cardNumber)$/i.test(key)) return maskCard(value.replace(/\D/g, ''));
-    return value.replace(/\b\d{13,19}\b/g, digits => maskCard(digits));
-  }
-  function redactFor(value) {
-    let out = redactValue(value);
-    // The panel's own redact is applied on top when it exists. Its output is used only if it is an object.
-    try { const remote = window.MerchantNarration?.redact; if (typeof remote === 'function') { const again = remote(out); if (again && typeof again === 'object') out = again; } } catch { /* keep the local redaction */ }
-    return out;
-  }
-  function redactStep(step) {
-    const next = { ...step };
-    if (step.request !== undefined) next.request = redactFor(step.request);
-    if (step.response !== undefined) next.response = redactFor(step.response);
-    return next;
-  }
+  // Presenter-only "What's happening" log. A no-op when the drawer script is not loaded, and it never breaks a payment.
+  const narrate = step => { try { window.MerchantNarration?.step(step); } catch { /* the drawer is optional */ } };
+  // The site-wide Pay Later strip is reserved from load. It collapses only when nothing renders into it or the SDK fails.
+  const collapseStrip = element => { const strip = element?.closest?.('[data-paylater-strip]'); if (strip) strip.hidden = true; };
+  const collapseStrips = () => { for (const strip of document.querySelectorAll('[data-paylater-strip]')) strip.hidden = true; };
   const walletActions = [];
   let activeQuote, client, tokenData, quoteWork = Promise.resolve(), quoteVersion = 0;
   let busy = false, cardReady = false, quoteReady = false, threeDSecurePromise;
-  let scenarioId = null, hostedFields = null, hostedFieldsWork = Promise.resolve();
-  let localPaymentInstance = null, localPaymentNoted = false;
-  // Place order waits for a complete, valid card form. The scenario pills wait until the picker is wired and the first card fields are ready.
-  let cardFieldsValid = false, pickerReady = false;
+  let localPaymentInstance = null;
 
   async function request(url, body) {
     const response = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const result = await response.json();
-    if (!response.ok) { const error = new Error(result.error || 'This payment option is unavailable. Please try again.'); error.trace = result.trace; throw error; }
+    if (!response.ok) throw new Error(result.error || 'This payment option is unavailable. Please try again.');
     return result;
   }
   function updateControls() {
     const blocked = busy || !quoteReady || (recurring && !consent?.checked);
-    if (cardButton) cardButton.disabled = blocked || !cardReady || !cardFieldsValid;
-    syncScenarioPills();
+    if (cardButton) cardButton.disabled = blocked || !cardReady;
     container?.querySelectorAll('[data-wallet-action], [data-local-method]').forEach(button => {
       button.disabled = blocked;
       button.setAttribute('aria-disabled', String(blocked));
@@ -159,23 +105,22 @@
   async function complete(nonce, options = {}) {
     feedback.classList.add('is-busy');
     feedback.textContent = 'Processing securely…';
-    journeyStage('authorisation');
-    narrate({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree to take the payment.', technical: recurring ? 'paymentMethod.create, subscription.create' : 'transaction.sale', kind: 'info', stage: 'authorisation' });
-    const payRequest = { quoteId: activeQuote.id, nonce, savePaymentMethod: options.savePaymentMethod === true, ...(options.localPayment ? { localPayment: options.localPayment } : {}) };
+    narrate({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree to take the payment.', technical: recurring ? 'paymentMethod.create, subscription.create' : 'transaction.sale', kind: 'info' });
     let result;
     try {
       result = await request('/api/storefront/pay', {
-        ...payRequest, savedMethodId: options.savedMethodId,
+        quoteId: activeQuote.id, nonce, savedMethodId: options.savedMethodId,
         billingConsent: consent?.checked === true,
+        savePaymentMethod: options.savePaymentMethod === true,
+        ...(options.localPayment ? { localPayment: options.localPayment } : {}),
         email: container.querySelector('[data-billing-email]')?.value || undefined,
       });
     } catch (error) {
-      narrate({ title: 'Payment not completed', business: 'The payment did not go through. The payment record has the details.', technical: 'transaction.sale: not approved', kind: 'error', stage: 'authorisation', endpoint: 'POST /api/storefront/pay', request: payRequest, response: { success: false, error: error.message, trace: error.trace } });
+      narrate({ title: 'Payment not completed', business: 'The payment did not go through. The payment record has the details.', technical: 'transaction.sale: not approved', kind: 'error' });
       throw error;
     }
-    narrate({ ...braintreeAnswer(result.billingStatus), stage: 'authorisation', endpoint: 'POST /api/storefront/pay', request: payRequest, response: { success: true, billingStatus: result.billingStatus } });
-    journeyStage('confirmation');
-    narrate({ title: 'Order confirmed', business: 'Your order is confirmed.', technical: 'checkout confirmation page', kind: 'success', stage: 'confirmation', endpoint: 'GET /checkout/confirmation', response: { trace: result.trace } });
+    narrate(braintreeAnswer(result.billingStatus));
+    narrate({ title: 'Order confirmed', business: 'Your order is confirmed.', technical: 'checkout confirmation page', kind: 'success' });
     if (options.redirect !== false) window.location.assign(result.redirect);
     return result;
   }
@@ -183,56 +128,22 @@
     threeDSecurePromise ||= braintree.threeDSecure.create({ client, version: 2 });
     return threeDSecurePromise;
   }
-  // The 3D Secure step carries the scenario's expected result next to what Braintree returned. Mismatches are said plainly.
-  function threeDSecureStep(scenario, request, response, shifted, error) {
-    const expectedOutcome = scenario?.outcome;
-    const expected = scenario?.result;
-    // The comparison in the panel uses the plain words Pass or Fail; the sentence stays in the business text.
-    const expectedWord = expectedOutcome === undefined ? undefined : (expectedOutcome === 'pass' ? 'Pass' : 'Fail');
-    if (error) {
-      return { title: 'Bank check did not complete', business: 'The payment was not sent. Try again or use another payment method.', technical: 'threeDSecure.verifyCard: error', kind: 'error', stage: 'authentication', endpoint: 'threeDSecure.verifyCard()', request, response: { error: error.message }, expected: expectedWord };
-    }
-    const differs = expectedOutcome !== undefined && (expectedOutcome === 'pass') !== shifted;
-    const lead = shifted ? 'The shopper\'s bank confirmed their identity, so fraud liability moved to the bank.' : 'The payment was not sent. Try another card or payment method.';
-    const returned = `Braintree returned: ${shifted ? 'liability shifted to the bank' : 'liability did not shift to the bank'}.`;
-    // A scenario gets one plain sentence. The panel's comparison box shows the expected and returned results, and says when they differ.
-    // Your own card has no expected result, so the plain lead and what Braintree returned are shown.
-    const sentence = shifted
-      ? 'Bank check passes. Braintree authorises the payment.'
-      : 'Bank check fails, so the store stops before taking payment. Nothing is charged.';
-    const lines = expected ? [sentence] : [lead, returned];
-    return {
-      title: shifted ? 'Bank check passed' : 'Bank check did not pass', business: lines.filter(Boolean).join(' '),
-      technical: `threeDSecure.verifyCard: liabilityShifted ${shifted}`, kind: shifted ? 'success' : 'error', stage: 'authentication',
-      endpoint: 'threeDSecure.verifyCard()', request, response, expected: expectedWord, actual: shifted ? 'Pass' : 'Fail',
-    };
-  }
   async function authenticate(payload) {
-    journey.method = 'card';
-    journeyStage('authentication');
     const threeDSecure = await getThreeDSecure();
-    const scenario = activeScenario();
-    const bin = payload.details?.bin || payload.bin;
-    const email = container.querySelector('[data-billing-email]')?.value || activeQuote.email;
-    const verifyRequest = { amount: activeQuote.amount, bin, email, billingAddress: { countryCodeAlpha2: activeQuote.billingAddress?.countryCodeAlpha2 } };
     let verified;
     try {
       verified = await threeDSecure.verifyCard({
-        amount: activeQuote.amount, nonce: payload.nonce, bin, email,
+        amount: activeQuote.amount, nonce: payload.nonce, bin: payload.details?.bin || payload.bin,
+        email: container.querySelector('[data-billing-email]')?.value || activeQuote.email,
         billingAddress: activeQuote.billingAddress, onLookupComplete: (_data, next) => next(),
       });
     } catch (error) {
-      narrate(threeDSecureStep(scenario, verifyRequest, undefined, false, error));
-      // Braintree's wording stays in the panel's Technical view. The shopper gets the store's own line.
-      throw new Error('Card authentication was not completed. Please try again.');
+      narrate({ title: 'Bank check did not complete', business: 'The payment was not sent. Try again or use another payment method.', technical: 'threeDSecure.verifyCard: error', kind: 'error' });
+      throw error;
     }
-    const info = verified.threeDSecureInfo || {};
-    const shifted = Boolean(verified.liabilityShifted ?? info.liabilityShifted);
-    narrate(threeDSecureStep(scenario, verifyRequest, {
-      liabilityShifted: shifted,
-      liabilityShiftPossible: Boolean(verified.liabilityShiftPossible ?? info.liabilityShiftPossible),
-      threeDSecureInfo: { status: info.status, enrolled: info.enrolled },
-    }, shifted));
+    const shifted = Boolean(verified.liabilityShifted ?? verified.threeDSecureInfo?.liabilityShifted);
+    if (shifted) narrate({ title: 'Bank check passed', business: 'The shopper\'s bank confirmed their identity, so fraud liability moved to the bank.', technical: 'threeDSecure.verifyCard: liabilityShifted true', kind: 'success' });
+    else narrate({ title: 'Bank check did not pass', business: 'The payment was not sent. Try another card or payment method.', technical: 'threeDSecure.verifyCard: liabilityShifted false', kind: 'error' });
     if (!shifted) throw new Error('Card authentication was not completed. Please try again.');
     return verified.nonce;
   }
@@ -280,9 +191,6 @@
       else { element.replaceChildren(); element.hidden = true; collapseStrip(element); }
     } catch { if (current()) { element.replaceChildren(); element.hidden = true; collapseStrip(element); } else slot.remove(); }
   }
-  // The site-wide Pay Later strip is reserved from load. It collapses only when nothing renders into it or the SDK fails.
-  const collapseStrip = element => { const strip = element?.closest?.('[data-paylater-strip]'); if (strip) strip.hidden = true; };
-  const collapseStrips = () => { for (const strip of document.querySelectorAll('[data-paylater-strip]')) strip.hidden = true; };
   async function renderMessages() {
     if (typeof paypal.Messages !== 'function') { collapseStrips(); return; }
     // Watch for amount changes before the first renders finish. A first render can wait up to MESSAGE_WAIT_MS, and a
@@ -325,22 +233,14 @@
         [recurring ? 'createBillingAgreement' : 'createOrder']: async () => {
           if (!canStart()) throw new Error('Review the checkout details.');
           freeze(true);
-          startJourney('paypal');
-          try {
-            const orderOptions = await wallet.createPayment(activeQuote.paymentOptions);
-            narrate({ title: 'PayPal payment started', business: 'The shopper is taken to PayPal to approve the payment.', technical: 'paypalCheckout.createPayment', kind: 'info', stage: 'payment-details', endpoint: 'paypalCheckout.createPayment()', request: activeQuote.paymentOptions });
-            return orderOptions;
-          }
+          try { return await wallet.createPayment(activeQuote.paymentOptions); }
           catch (error) { freeze(false); feedback.textContent = error.message; throw error; }
         },
         onApprove: async data => {
-          try {
-            const payload = await wallet.tokenizePayment(data);
-            narrate(recurring
-              ? { title: 'Approved for future charges', business: 'The shopper agreed to PayPal billing for future charges.', technical: 'paypalCheckout.tokenizePayment, vault: true', kind: 'done', stage: 'payment-details', endpoint: 'paypalCheckout.tokenizePayment()', response: { nonce: payload.nonce, details: { email: payload.details?.email, payerId: payload.details?.payerId } } }
-              : { title: 'Approved in PayPal', business: 'The shopper approved the payment in PayPal.', technical: 'paypalCheckout.tokenizePayment', kind: 'done', stage: 'payment-details', endpoint: 'paypalCheckout.tokenizePayment()', response: { nonce: payload.nonce, details: { email: payload.details?.email, payerId: payload.details?.payerId } } });
-            await complete(payload.nonce);
-          }
+          narrate(recurring
+            ? { title: 'Approved for future charges', business: 'The shopper agreed to PayPal billing for future charges.', technical: 'paypalCheckout.tokenizePayment, vault: true', kind: 'done' }
+            : { title: 'Approved in PayPal', business: 'The shopper approved the payment in PayPal.', technical: 'paypalCheckout.tokenizePayment', kind: 'done' });
+          try { const payload = await wallet.tokenizePayment(data); await complete(payload.nonce); }
           catch (error) { feedback.textContent = error.message; freeze(false); }
         },
         onCancel: () => { feedback.textContent = 'Payment cancelled. You can continue when ready.'; freeze(false); },
@@ -356,131 +256,41 @@
     if (shown.includes(paypal.FUNDING.PAYLATER)) narrate({ title: 'Pay Later available', business: 'PayPal Pay Later is available for this order.', technical: 'Buttons fundingSource: paylater, isEligible', kind: 'done' });
     updateControls();
   }
-  // Test card scenarios. Each one prefills Hosted Fields with a Braintree 3D Secure test card, so the shopper sees the bank check that card triggers.
-  // result is the expected outcome in plain words. The bank check is the card's 3D Secure response, which the store reads from verifyCard.
-  const TEST_EXPIRY = '01/29';
-  const TEST_CVV = '123';
-  const SCENARIOS = [
-    { id: 'frictionless-pass', label: 'Frictionless pass', number: '4000000000002701', outcome: 'pass', note: 'No bank page. ', result: 'Bank check passes. Braintree authorises the payment.' },
-    { id: 'challenge-pass', label: 'Challenge pass', number: '4000000000002503', outcome: 'pass', note: 'The bank page asks for code 1234. ', result: 'Bank check passes. Braintree authorises the payment.' },
-    { id: 'challenge-fail', label: 'Challenge fail', number: '4000000000002370', outcome: 'fail', note: 'The bank page asks for code 1234, then the check fails. ', result: 'Bank check fails, so the store stops before taking payment. Nothing is charged.' },
-    { id: 'frictionless-fail', label: 'Frictionless fail', number: '4000000000002925', outcome: 'fail', note: 'No bank page. ', result: 'Bank check fails, so the store stops before taking payment. Nothing is charged.' },
-    { id: 'own', label: 'Your own test card', outcome: undefined, note: 'Nothing is filled in. Enter any test card.', result: undefined },
-  ];
-  function activeScenario() { return SCENARIOS.find(item => item.id === scenarioId); }
-  function prefillSummary(scenario) {
-    return scenario?.number ? { number: scenario.number, expirationDate: TEST_EXPIRY, cvv: '[prefilled]' } : { prefill: 'none' };
-  }
-  function hostedFieldOptions(scenario) {
-    const prefilled = Boolean(scenario?.number);
-    return {
-      client,
-      styles: { input: { 'font-size': '16px', 'font-family': 'system-ui, sans-serif', color: '#2C2E2F' }, ':focus': { color: '#2E2DA8' }, '.invalid': { color: '#b42318' } },
-      fields: {
-        number: { container: '#card-number', placeholder: 'Card number', ...(prefilled ? { prefill: scenario.number } : {}) },
-        expirationDate: { container: '#card-expiry', placeholder: 'MM / YY', ...(prefilled ? { prefill: TEST_EXPIRY } : {}) },
-        cvv: { container: '#card-cvv', placeholder: 'CVV', ...(prefilled ? { prefill: TEST_CVV } : {}) },
-      },
-    };
-  }
-  const CARD_FIELDS = ['number', 'expirationDate', 'cvv'];
-  // Hosted Fields' own validity for all three fields. No instance, or no state, counts as not valid.
-  function cardFormValid(instance) {
-    try { const fields = instance?.getState?.()?.fields || {}; return CARD_FIELDS.every(name => fields[name]?.isValid === true); }
-    catch { return false; }
-  }
-  function refreshCardValidity(instance) {
-    if (instance !== hostedFields) return;
-    cardFieldsValid = cardFormValid(instance);
-    updateControls();
-  }
-  // Scenario pills are disabled while the shopper is busy, and until the picker is wired and the first card fields are ready.
-  function syncScenarioPills() {
-    const pills = container?.querySelector('[data-scenario-picker]')?.querySelectorAll('[data-scenario]') || [];
-    const off = busy || !pickerReady;
-    for (const pill of pills) { pill.disabled = off; pill.setAttribute('aria-disabled', String(off)); }
-  }
-  // Hosted Fields cannot change a prefill in place, so the old fields are torn down and created again. Calls queue behind each other.
-  function createCardFields(scenario) {
-    const previous = hostedFields;
-    hostedFields = null;
-    cardReady = false;
-    cardFieldsValid = false;
-    updateControls();
-    const created = hostedFieldsWork.catch(() => {}).then(async () => {
-      try { await previous?.teardown(); } catch { /* the old fields may already be gone */ }
-      const instance = await braintree.hostedFields.create(hostedFieldOptions(scenario));
-      hostedFields = instance;
-      cardReady = true;
-      // Validity is read on creation (a prefill counts) and again on every change the shopper makes.
-      instance.on?.('validityChange', () => refreshCardValidity(instance));
-      refreshCardValidity(instance);
-      narrate({ title: 'Card fields ready', business: 'Card details go straight to Braintree, not our server.', technical: 'hostedFields.create', kind: 'done', stage: 'checkout', endpoint: 'hostedFields.create()', request: prefillSummary(scenario), response: { ready: true } });
-      updateControls();
-    });
-    hostedFieldsWork = created;
-    return created;
-  }
-  function renderScenarioPicker() {
-    const root = container?.querySelector('[data-scenario-picker]');
-    if (!root) return;
-    for (const button of root.querySelectorAll('[data-scenario]')) {
-      const active = button.dataset.scenario === scenarioId;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    }
-    const scenario = activeScenario();
-    const outcome = root.querySelector('[data-scenario-outcome]');
-    if (outcome) outcome.textContent = scenario
-      ? `${scenario.number ? `Test card ending ${scenario.number.slice(-4)}. ` : ''}${scenario.note}${scenario.result || ''}`
-      : 'Choose a scenario to fill in a test card. Each one shows how the bank check ends.';
-  }
-  function chooseScenario(id) {
-    if (busy || id === scenarioId || !SCENARIOS.some(item => item.id === id)) return;
-    scenarioId = id;
-    renderScenarioPicker();
-    createCardFields(activeScenario()).catch(() => { if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable. Choose another payment option.'; });
-  }
-  function tokenizeSummary(payload) {
-    const details = payload.details || {};
-    return { type: payload.type, nonce: payload.nonce, details: { bin: details.bin, last4: details.lastFour, cardType: details.cardType, expirationMonth: details.expirationMonth, expirationYear: details.expirationYear } };
-  }
-  // Braintree's wording stays in the panel's Technical view. The shopper sees one plain line for each kind of card error.
+  // Braintree's wording stays in the Technical view. The shopper sees one plain line for each kind of card error.
   const CARD_ERRORS = { HOSTED_FIELDS_FIELDS_EMPTY: 'Enter your card details to continue.', HOSTED_FIELDS_FIELDS_INVALID: 'Check your card details and try again.' };
   async function tokenizeCard(fields) {
     try { return await fields.tokenize(); }
-    catch (error) {
-      const plain = CARD_ERRORS[error?.code] || 'We could not check your card details. Try again or choose another payment option.';
-      narrate({ title: 'Card details not accepted', business: plain, technical: 'hostedFields.tokenize: not accepted', kind: 'error', stage: 'payment-details', endpoint: 'hostedFields.tokenize()', request: { fields: CARD_FIELDS, scenario: scenarioId || 'none' }, response: { error: error?.code || 'unknown' } });
-      throw new Error(plain);
-    }
+    catch (error) { throw new Error(CARD_ERRORS[error?.code] || 'We could not check your card details. Try again or choose another payment option.'); }
   }
   async function setupCards() {
     const form = container?.querySelector('[data-card-form]');
     if (!form) return;
     form.addEventListener('submit', event => event.preventDefault());
-    for (const button of container.querySelector('[data-scenario-picker]')?.querySelectorAll('[data-scenario]') || []) button.addEventListener('click', () => chooseScenario(button.dataset.scenario));
-    renderScenarioPicker();
-    await Promise.all([createCardFields(activeScenario()), getThreeDSecure()]);
-    pickerReady = true;
-    syncScenarioPills();
+    const [fields] = await Promise.all([
+      braintree.hostedFields.create({ client,
+        styles: { input: { 'font-size': '16px', 'font-family': 'system-ui, sans-serif', color: '#2C2E2F' }, ':focus': { color: '#2E2DA8' }, '.invalid': { color: '#b42318' } },
+        fields: { number: { container: '#card-number', placeholder: 'Card number' }, expirationDate: { container: '#card-expiry', placeholder: 'MM / YY' }, cvv: { container: '#card-cvv', placeholder: 'CVV' } },
+      }), getThreeDSecure(),
+    ]);
+    cardReady = true;
+    narrate({ title: 'Card fields ready', business: 'Card details go straight to Braintree, not our server.', technical: 'hostedFields.create', kind: 'done' });
+    updateControls();
     form.addEventListener('submit', async () => {
       if (!canStart()) return;
-      if (!hostedFields) { cardFeedback.textContent = 'Card fields are still loading. Try again in a moment.'; return; }
-      const fields = hostedFields;
-      // Enter with an empty or partial form never reaches tokenize.
-      if (!cardFormValid(fields)) { cardFeedback.textContent = 'Enter your card details to continue.'; return; }
       freeze(true);
-      startJourney('card');
       try {
         cardFeedback.classList.add('is-busy'); cardFeedback.textContent = 'Authenticating your card…';
         const payload = await tokenizeCard(fields);
-        narrate({ title: 'Card details secured', business: 'Card details were turned into a one-time token. Our server never sees the card number.', technical: 'hostedFields.tokenize', kind: 'done', stage: 'payment-details', endpoint: 'hostedFields.tokenize()', request: { fields: ['number', 'expirationDate', 'cvv'], scenario: scenarioId || 'none' }, response: tokenizeSummary(payload) });
+        narrate({ title: 'Card details secured', business: 'Card details were turned into a one-time token. Our server never sees the card number.', technical: 'hostedFields.tokenize', kind: 'done' });
         const nonce = await authenticate(payload);
         await complete(nonce, { savePaymentMethod: container.querySelector('[data-save-card]')?.checked });
       }
       catch (error) { cardFeedback.textContent = error.message; feedback.textContent = ''; freeze(false); }
     });
+  }
+  // A saved card reads as "Use saved card Visa ··2701". Other saved methods keep the plain wording.
+  function savedButtonLabel(method) {
+    return method?.type === 'CreditCard' ? `Use saved card ${method.label}` : 'Use saved payment method';
   }
   async function setupSavedMethods() {
     const root = container?.querySelector('[data-saved-methods]');
@@ -491,14 +301,17 @@
     if (!methods.length) return;
     const select = document.createElement('select'); select.className = 'form-input'; select.setAttribute('aria-label', 'Saved payment method');
     for (const method of methods) { const option = document.createElement('option'); option.value = method.id; option.textContent = method.label; select.appendChild(option); }
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-outline'; button.dataset.walletAction = ''; button.textContent = 'Use saved payment method';
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-outline'; button.dataset.walletAction = ''; button.textContent = savedButtonLabel(methods[0]);
+    // One saved card needs no picker: the button names the card. The select stays in the page, so its value still sends.
+    select.hidden = methods.length === 1 && methods[0].type === 'CreditCard';
+    select.addEventListener('change', () => { button.textContent = savedButtonLabel(methods.find(method => method.id === select.value)); });
     button.onclick = async () => {
       if (!canStart()) return;
       freeze(true);
       try {
         const saved = await request(`/api/billing/payment-methods/${encodeURIComponent(select.value)}/nonce`, {});
-        if (saved.savedMethodId) { startJourney('vault'); await complete(undefined, { savedMethodId: saved.savedMethodId }); }
-        else { startJourney('card'); await complete(await authenticate(saved)); }
+        if (saved.savedMethodId) await complete(undefined, { savedMethodId: saved.savedMethodId });
+        else await complete(await authenticate(saved));
       } catch (error) { feedback.textContent = error.message; freeze(false); }
     };
     root.append(select, button); updateControls();
@@ -511,7 +324,6 @@
     button.onclick = () => {
       if (!canStart()) return;
       freeze(true);
-      startJourney('wallet');
       let session;
       try { session = new ApplePaySession(3, apple.createPaymentRequest({ countryCode: 'GB', currencyCode: 'GBP', total: { label: 'Merchant & Co.', amount: activeQuote.amount } })); }
       catch { feedback.textContent = 'Apple Pay could not start. Choose another payment option.'; freeze(false); return; }
@@ -522,7 +334,6 @@
       session.onpaymentauthorized = async event => {
         try {
           const payload = await apple.tokenize({ token: event.payment.token });
-          narrate({ title: 'Apple Pay approved', business: 'The shopper approved the payment in Apple Pay.', technical: 'applePay.tokenize', kind: 'done', stage: 'payment-details', endpoint: 'applePay.tokenize()', response: { nonce: payload.nonce, type: payload.type, details: payload.details } });
           const result = await complete(payload.nonce, { redirect: false }); session.completePayment(ApplePaySession.STATUS_SUCCESS); window.location.assign(result.redirect);
         }
         catch (error) { session.completePayment(ApplePaySession.STATUS_FAILURE); feedback.textContent = error.message; freeze(false); }
@@ -540,8 +351,8 @@
     let googlePayment;
     try { googlePayment = await braintree.googlePayment.create({ client, googlePayVersion: 2, ...(tokenData.googleMerchantId ? { googleMerchantId: tokenData.googleMerchantId } : {}) }); }
     catch (error) {
-      // Technical view only: the shopper sees the wallet line from the page's availability note instead.
-      narrate({ title: 'Google Pay unavailable', business: '', technicalOnly: true, technical: `googlePayment.create: ${error?.code || 'error'}`, kind: 'info', endpoint: 'googlePayment.create()', response: { code: error?.code || 'unknown', message: error?.message } });
+      // Braintree's code stays in the Technical view. The shopper sees the wallet line from the page's availability note.
+      narrate({ title: 'Google Pay unavailable', business: 'Google Pay is not offered on this checkout.', technical: `googlePayment.create: ${error?.code || 'error'}`, kind: 'info' });
       throw error;
     }
     if (!window.google?.payments?.api) await new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = 'https://pay.google.com/gp/p/js/pay.js'; script.onload = resolve; script.onerror = reject; document.head.appendChild(script); });
@@ -557,10 +368,7 @@
     const button = payments.createButton({ buttonColor: 'black', buttonType: 'pay', buttonSizeMode: 'fill', onClick: () => {
       if (!canStart()) return;
       freeze(true);
-      startJourney('wallet');
       payments.loadPaymentData(paymentRequest()).then(data => googlePayment.parseResponse(data)).then(async payload => {
-        narrate({ title: 'Google Pay approved', business: 'The shopper approved the payment in Google Pay.', technical: 'googlePayment.parseResponse', kind: 'done', stage: 'payment-details', endpoint: 'googlePayment.parseResponse()', response: { nonce: payload.nonce, type: payload.type, details: payload.details } });
-        // A card that is not network-tokenized still needs the 3D Secure check, so the stage tracker shows it.
         const nonce = payload.details?.isNetworkTokenized === true ? payload.nonce : await authenticate(payload);
         await complete(nonce);
       }).catch(error => { feedback.textContent = error.statusCode === 'CANCELED' ? 'Google Pay cancelled.' : error.message || 'Google Pay could not complete checkout.'; freeze(false); });
@@ -585,10 +393,6 @@
       instance = await localPaymentInstance;
     } catch {
       localPaymentInstance = null;
-      if (!localPaymentNoted) {
-        localPaymentNoted = true;
-        narrate({ title: 'Pay by bank unavailable', business: 'Bank payments are not offered on this checkout.', technical: 'Local payment methods are not enabled in this Sandbox', kind: 'info', stage: 'checkout', endpoint: 'localPayment.create()' });
-      }
       return;
     }
     if (version !== quoteVersion || !instance) return;
@@ -620,7 +424,6 @@
     const amount = Number(local.amount).toFixed(2);
     const bankFeedback = container.querySelector('[data-local-feedback]');
     freeze(true);
-    startJourney('bank');
     // paymentTypeCountryCode is the country the local method belongs to (iDEAL is NL, Bancontact is BE). The bank list depends on it.
     const startOptions = {
       paymentType, paymentTypeCountryCode: countryCode, amount, currencyCode: 'EUR', email,
@@ -635,23 +438,20 @@
         onPaymentStart: async (data, start) => {
           started = true;
           await request('/api/storefront/local-payment/start', { quoteId: quote.id, paymentId: data.paymentId });
-          narrate({ title: 'Bank window opened', business: 'The shopper is taken to their bank to approve the payment.', technical: 'localPayment.startPayment, onPaymentStart', kind: 'info', stage: 'payment-details', endpoint: 'localPayment.startPayment()', request: { paymentType, amount, currencyCode: 'EUR' }, response: { paymentId: data.paymentId } });
           start();
         },
       });
     } catch (error) {
-      // Braintree's code, message and details go to the panel's Technical view. The shopper gets a plain line.
+      // Braintree's code stays in the Technical view. The shopper gets a plain line.
       narrate({
-        title: started ? 'Bank payment not completed' : 'Bank payment did not start', kind: 'error', stage: 'payment-details',
+        title: started ? 'Bank payment not completed' : 'Bank payment did not start', kind: 'error',
         business: started ? bankMessage(error) : 'The bank payment could not start. This Sandbox may not have iDEAL or Bancontact switched on for the euro account.',
-        technical: `localPayment.startPayment: ${error?.code || 'error'}`, endpoint: 'localPayment.startPayment()', request: startOptions,
-        response: { code: error?.code, message: error?.message, details: error?.details },
+        technical: `localPayment.startPayment: ${error?.code || 'error'}`,
       });
       if (bankFeedback) bankFeedback.textContent = started ? bankMessage(error) : 'The bank payment could not start. Try again or use another payment method.';
       freeze(false);
       return;
     }
-    narrate({ title: 'Bank payment approved', business: 'The shopper approved the payment at their bank.', technical: 'localPayment.startPayment: nonce received', kind: 'done', stage: 'payment-details', endpoint: 'localPayment.startPayment()', response: { type: payload.type, nonce: payload.nonce } });
     try { await complete(payload.nonce, { localPayment: { paymentType }, savePaymentMethod: false }); }
     catch (error) { feedback.textContent = error.message; freeze(false); }
   }
@@ -663,13 +463,11 @@
       document.querySelectorAll('.storage-pill, .colour-pill, .contract-pill, .topup-pill, .threshold-pill').forEach(button => button.addEventListener('click', () => refreshQuote()));
       document.querySelector('[data-monthly-limit]')?.addEventListener('input', () => refreshQuote());
       consent?.addEventListener('change', () => { feedback.textContent = ''; updateControls(); });
-      // The page's own stage. Plans skip Basket and Checkout from the start, since there is no basket for a plan.
-      setStage(pageStage, loadSkipped);
       refreshQuote();
     }
     tokenData = await request('/api/storefront/client-token');
     // Only payment pages narrate. Other pages load the token for Pay Later messages alone, and order confirmation must end on "Order confirmed".
-    if (container) narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done', stage: pageStage, endpoint: 'GET /api/storefront/client-token', request: tokenData.trace?.[0]?.request, response: tokenData.trace?.[0]?.response });
+    if (container) narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done' });
     client = await braintree.client.create({ authorization: tokenData.clientToken });
     renderLocalPayments().catch(() => {});
     const results = await Promise.allSettled([setupWallet(), setupCards(), setupSavedMethods(), setupApplePay(), setupGooglePay()]);

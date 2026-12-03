@@ -1,6 +1,6 @@
 # 15-minute technical demo
 
-For solution engineers, architects and developers. It follows the shopper's path on the storefront (product page, basket, checkout, confirmation), with the developer panel open for the requests and responses. Then it moves to the merchant console, the back office, for capture, refund, routing and reports. It covers the trust boundary, the 3D Secure scenarios, the local payment flow, the vault and recurring boundaries, and the dispute boundary.
+For solution engineers, architects and developers. It follows the shopper's path on the storefront (product page, basket, checkout, confirmation), with the developer panel open for each step. Then it moves to the merchant console, opened from the header menu, for the request and response of a routed payment, the bank check, the back office and reports. It covers the trust boundary, the bank check cards, the customer types, the local payment flow, the vault boundary and the dispute boundary.
 
 **Timings are estimates** until you have timed a full rehearsal. The [10-minute business script](10-minute-business-demo.md) covers the same path for a business audience.
 
@@ -8,20 +8,21 @@ Before the session, run through the rehearsal checklist in [presenter-guide.md](
 
 ## Before the audience joins
 
-- Start the app yourself, then open the storefront on `localhost`. Open the console (`/demo/log`) in a second tab on `localhost`.
-- Check **Readiness check** (`/demo/preflight`, from the **Presenter** menu): the merchant accounts, plans, notifications, and whether a EUR account exists for pay by bank.
+- Start the app yourself, then open the storefront on `localhost`. Open the console from the header's **Merchant console** menu in a second tab on `localhost`.
+- Check **Readiness check** (`/demo/preflight`, from the **Merchant console** menu): the merchant accounts, plans, notifications, and whether a EUR account exists for pay by bank.
 - If you will edit routes, sign in on **Routing rules** (`/demo/routes`) in a separate tab before the session, so the passcode is not typed on screen.
-- Turn on **Technical** in the panel only when you reach the requests and responses. Turn it back to **Business** for the business questions. The console header has the same switch.
+- Set the customer button to **Guest**. Make sure the first switch to **Returning customer** has already been done in rehearsal.
+- Turn on **Technical** in the panel only when you reach the method names. Turn it back to **Business** for the business questions. The console's **Detail level** uses the same choice.
 - Have the Braintree Sandbox Control Panel open in another window, not on the shared screen.
-- Use test cards only from the scenario picker or the table in [sandbox-test-data.md](../sandbox-test-data.md#test-cards).
+- Use test cards only from the table in [sandbox-test-data.md](../sandbox-test-data.md#test-cards). Type them into the card fields yourself.
 
 ## 0:00 to 1:00: Architecture and trust boundary
 
-Open the storefront. Name the path: product, basket, checkout, confirmation, then the console. Point to the **What's happening** button in the presenter bar.
+Open the storefront. Name the path: product, basket, checkout, confirmation, then the console. Point to the customer button in the header, and to the **Merchant console** menu.
 
 Say:
 
-> The browser sends intent only: the product, the payment method and, in this demo, the test scenario. The server does the Braintree calls. The card details never reach our server, because Hosted Fields send them to Braintree directly. In the console, the server resolves the merchant account from the discovered catalogue and the routing rules. The browser never sends an account ID.
+> The browser sends intent only: the product, the payment method and the customer. The server does the Braintree calls. The card details never reach our server, because Hosted Fields send them to Braintree directly. In the console, the server resolves the merchant account from the discovered catalogue and the routing rules. The browser never sends an account ID.
 
 ## 1:00 to 2:00: Product and basket (express checkout)
 
@@ -29,49 +30,53 @@ Open a phone. Point to the **Express checkout** label and the wallet buttons. At
 
 Say:
 
-> Express checkout is a second route into the same server calls. The panel shows the stage tracker jump from Product or Basket to Payment details, with Basket and Checkout marked as skipped.
+> Express checkout is a second route into the same server calls. It skips the checkout steps and goes straight to the sale.
 
 ## 2:00 to 4:00: Checkout, Hosted Fields and the 3D Secure step
 
 Go to checkout. Continue as a guest, enter a shipping address and select **Continue to payment**. Open the panel and set **Technical** view.
 
-Point to the Hosted Fields steps, **Card fields ready** and **Card details secured**. Open the **Request** and **Response** blocks for the tokenisation step. The response carries the card's type, BIN, last four and expiry, and a masked nonce. Point out that the card number is not shown, and no CVV is logged.
+Point to the Hosted Fields steps, **Card fields ready** and **Card details secured**. Each step names its method, for example `hostedFields.create`, and the one-time token step. The panel shows no request or response bodies on the storefront: say that deliberately, because the card data never reaches our server.
 
-Select **Frictionless pass**. The card number, expiry `01/29` and CVV `123` fill in. Select **Place order**. Open the **3D Secure** step: the `threeDSecure.verifyCard()` request carries the amount, BIN and a masked email, and the response carries `liabilityShifted`, `liabilityShiftPossible` and the 3D Secure status. The step reads **Expected**, then **Braintree returned**.
+Type `4000 0000 0000 2701`, expiry `01/29` and any three digits. Select **Place order**. The 3D Secure step names `threeDSecure.verifyCard()`, and reads **Bank check passed** when liability shifts to the bank.
 
-Then go back to checkout and select **Challenge fail**. The outcome line reads "Bank check fails, so the store stops before taking payment. Nothing is charged." Do not place the order. Point to the stage tracker: the 3D Secure stage is marked, and no authorisation call is made.
-
-Say:
-
-> The scenario sets the expectation, not the outcome. The store follows what Braintree returns. A mismatch is shown as a mismatch, and the store does not take payment on a failed liability check.
-
-## 4:00 to 5:00: Pay by bank (if the Sandbox has it)
-
-On checkout, point to **Pay by bank**. If it shows, select iDEAL. Explain the flow: the local payment client starts a payment with the EUR amount from the server's quote, the server stores the payment ID first, then the bank window opens and the store takes the payment with the approval. Read the euro line, "Charged in euros: €X at a demo exchange rate of Y. No real money moves."
+Then go back to checkout and type `4000 0000 0000 2370`. The step reads **Bank check did not pass**, the payment is not sent, and nothing is charged. Do not place the order.
 
 Say:
 
-> The EUR amount is set by the server at quote time, and the browser cannot change it. The server rejects a client-sent amount for bank payments, and it never vaults or bills a bank payment.
+> The store follows what Braintree returns. A failed liability check stops the store before it takes payment.
 
-If the section is hidden, say that local payment methods are not enabled in this Sandbox, and show the Technical note in the panel.
+## 4:00 to 5:00: Customer types and the vault
 
-## 5:00 to 6:00: Confirmation and the hand-off
+Select the customer button, then **Returning customer**. Say that the switch creates the Sandbox customer the first time, and that later switches reuse it. The customer carries a saved test card.
 
-Select **Order confirmed** in the panel, and read the server's trace in the step. It lists the Braintree calls in order, with the redacted request and response for each: `transaction.sale`, and `paymentMethod.create` when a card was saved.
+Open **Checkout**. Point to **Use saved card Visa ··2701**, and to the saved address and account, which are set by the server. Say:
 
-Select **View in the merchant console**.
+> The saved card belongs to a customer the server owns. The browser does not choose the customer. The saved card still goes through 3D Secure. A first-time customer's card is saved only when the box is ticked, and a guest cannot save a card at all.
+
+Do not place a second live order on a live site.
+
+## 5:00 to 6:00: Pay by bank (if the Sandbox has it)
+
+On checkout, point to **Pay by bank**. If it shows, select iDEAL. Explain the flow: the local payment client starts a payment with the EUR amount from the server's quote, the server stores the payment ID first, then the bank window opens and the store takes the payment once the bank approves. Read the euro line, "Charged in euros: €X at a demo exchange rate of Y. No real money moves."
 
 Say:
 
-> The server records the sale in the console's event log, and the confirmation links to it by event ID. The recording never fails the checkout. If it fails, the server logs it and the order still completes.
+> The EUR amount is set by the server at quote time, and the browser cannot change it. Bank payments never vault or bill a card.
 
-## 6:00 to 8:00: The console: the proof and the back office
+If the section is hidden, say that local payment methods are not enabled in this Sandbox. If the bank payment fails to start, open the panel's technical line: it names the Braintree error, for example `localPayment.startPayment: CODE`.
 
-In **Activity**, the sale reads **Storefront purchase**, with a **Storefront** tag. Open the row. Show the redacted record, and the actions Braintree allows for its current status: **Capture full amount**, **Partial capture**, **Void transaction**, **Refund remaining amount** or **Partial refund**. **Settle now · Sandbox only** is a Sandbox shortcut.
+## 6:00 to 7:00: Confirmation and the hand-off
 
-Explain that the actions depend on Braintree's current status, and that each action is its own row in the log.
+Select **Order confirmed** in the panel, and read the step.
 
-Then open **Run a payment** (the extra), select the home-currency one-time purchase, select **Check where it goes**, and run it with `4111 1111 1111 1111`. Switch to **Technical** view and open:
+Say:
+
+> The storefront does not record the sale in the console's activity log, so the back office works from its own payments. The console is the place to act on a payment the console made.
+
+## 7:00 to 9:00: The console: the request, the response and the back office
+
+Open **Merchant console**, then **Routing examples**. It opens in a new tab. Select the home-currency one-time purchase, select **Check where it goes**, and run it with `4111 1111 1111 1111`. Switch to **Technical** view and open:
 
 - **Decision trace**: the checks the server made, in order.
 - **Request the browser sent (sensitive data removed)**: the intent, not the account.
@@ -83,27 +88,29 @@ Say:
 
 > The expected value is what the server chose. The returned value is what Braintree says it did. A mismatch is a failure, not a success.
 
-## 8:00 to 9:30: Vault and recurring boundaries (plan pages)
+Show the **3D Secure 2 bank check** panel under the card fields. Explain that the card you type decides the bank check, and that the result choices set the expectation only.
 
-Open a plan page and save a card for future charges. Then, in the console, open the saved payment panel and select **Run next billing cycle**. Point to **Sent to Braintree as** and its technical value. The first payment shows as a customer-present recurring payment, and repeat cycles as merchant-initiated. The technical values are `recurring_first` and `recurring`.
+## 9:00 to 10:00: Vault and recurring boundaries
+
+Open a plan page and save a card for future charges. Then, in the console, open **Routing examples**, select the recurring preset and select **Run next billing cycle**. Point to **Sent to Braintree as** and its technical value. The first payment shows as a customer-present recurring payment, and repeat cycles as merchant-initiated. The technical values are `recurring_first` and `recurring`.
 
 Say:
 
 > A vaulted card can serve several accounts, but the server decides which account each charge goes to. The store, not the shopper, starts a repeat charge. Local payment methods never vault or recur, so a bank payment never saves a card.
 
-## 9:30 to 11:00: Operations and disputes
+## 10:00 to 11:30: Operations and disputes
 
-Return to Activity. For a payment authorised and not yet captured, show **Capture full amount** or **Partial capture**, and **Void transaction**. On a settled row, show **Refund remaining amount**.
+Open **Activity** from the **Merchant console** menu. For a payment authorised and not yet captured, show **Capture full amount** or **Partial capture**, and **Void transaction**. On a settled row, show **Refund remaining amount**.
 
-Open **Disputes** and select **Check for disputes now**. Explain the three sources: the Disputes API check, a signed webhook (if a tunnel is configured), and a sample notification.
+Open **Disputes** and select **Check for disputes now**. Explain the three sources: the Disputes API check, a signed webhook (if a tunnel is configured), and a sample notification. The check looks only at sales made from the console, so run the chargeback dispute preset first.
 
 Say:
 
 > Accept and evidence actions are only offered for a dispute linked to a sale this demo made. Samples are signed locally by the SDK and cannot be acted on.
 
-## 11:00 to 12:30: Routing and the expected failures (Run a payment)
+## 11:30 to 12:30: Routing and the expected failures
 
-On **Run a payment**, select the bank decline preset (a lead preset). Run it. The result is a bank decline, and nothing is approved. Then, under **More payment types**, select the no merchant account preset. Its run button is disabled, and nothing is sent to Braintree.
+On **Routing examples**, select the bank decline preset (a lead preset). Run it. The result is a bank decline, and nothing is approved. Then, under **More payment types**, select the no merchant account preset. Its run button is disabled, and nothing is sent to Braintree.
 
 Say:
 
@@ -111,9 +118,9 @@ Say:
 
 ## 12:30 to 13:30: Reports close
 
-Open **Reports** (`/demo/reports?window=7d`). Point to **By merchant account**: **Completed value**, **Refunded** and **Net after refunds**. Explain that payments from this console appear after a short search delay, and that the report counts all traffic on the shared merchant accounts.
+Open **Reports** from the menu (`/demo/reports?window=7d`). Point to **By merchant account**: **Completed value**, **Refunded** and **Net after refunds**. Explain that payments from this console appear after a short search delay, and that the report counts all traffic on the shared merchant accounts.
 
-Open **Presenter**, then **Reset demo**. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
+Open **Readiness check**, then **Presenter**, then **Reset demo**. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
 
 Close:
 
@@ -121,7 +128,7 @@ Close:
 
 ## Questions you may get
 
-- **Which Braintree calls does the storefront make?** A client token for the session, Hosted Fields tokenisation, 3D Secure verification, PayPal and wallet tokenisation, and the server's `transaction.sale`. A saved card adds `paymentMethod.create`. Bank payments add a local payment start in the browser, then the same sale on the EUR account. The panel's request and response blocks show each call.
+- **Which Braintree calls does the storefront make?** A client token for the session, Hosted Fields tokenisation, 3D Secure verification, PayPal and wallet tokenisation, and the server's `transaction.sale`. A saved card adds `paymentMethod.create`, and the returning customer's first switch adds `customer.create`. Bank payments add a local payment start in the browser, then the same sale on the EUR account. The panel's step names show each call.
 - **Which Braintree calls does the console make?** Discovery of merchant accounts and plans (read-only), client tokens for the resolved account, sales, vault and customer calls for recurring billing, subscription calls, transaction lookup and post-payment actions, the Disputes API search, and reporting searches. The Readiness check says which are read-only.
 - **Can the demo reach a live merchant account?** No. It is Sandbox-only. If `BRAINTREE_ENVIRONMENT` is set to anything other than `sandbox`, the console refuses to run against it.
 - **Is the console reachable from the internet?** Not by default. It answers on the presenting computer (`localhost`). It refuses requests that come through a tunnel which sends forwarding headers (ngrok and cloudflared do). A relay that sends no such headers can still reach it, so expose only the storefront port through a tunnel, never the console's port.

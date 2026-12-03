@@ -1,0 +1,125 @@
+/* Storefront header tools: the customer switcher and the Merchant console menu.
+   Same outlined pills, navy text and white menus as the rest of the nav. Loaded after style.css,
+   so the narrow-screen rules here take over from its 600px breakpoint. */
+
+/* Desktop: the links and tools sit centred between the logo and the Checkout pill. */
+.nav-links { flex: 1; justify-content: center; }
+.nav-tool-item,
+.nav-tool-group { position: relative; }
+
+.nav-links .nav-tool-toggle.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 22px;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+.nav-tool-toggle[aria-expanded="true"] { background: var(--pp-navy); color: var(--pp-white); }
+.nav-tool-toggle:focus-visible { outline: 3px solid var(--pp-blue); outline-offset: 2px; }
+.nav-tool-icon { font-size: 0.95rem; line-height: 1; }
+.nav-tool-caret { font-size: 0.7rem; line-height: 1; }
+
+.nav-tool-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 200;
+  width: 300px;
+  padding: 14px;
+  background: var(--pp-white);
+  border: 1px solid #E0E8F0;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+.nav-tool-menu[hidden] { display: none; }
+
+.nav-tool-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.nav-tool-legend {
+  padding: 0 12px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pp-muted);
+}
+.nav-tool-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  color: var(--pp-text);
+}
+.nav-tool-option:hover { background: var(--pp-gray); }
+.nav-tool-option:has(input:checked) { background: var(--pp-light); }
+.nav-tool-option:focus-within { outline: 2px solid var(--pp-blue); outline-offset: 1px; }
+.nav-tool-option input { margin: 3px 0 0; accent-color: var(--pp-navy); }
+.nav-tool-option input:disabled + .nav-tool-option-text { opacity: 0.6; }
+.nav-tool-option-text { display: flex; flex-direction: column; gap: 2px; }
+.nav-tool-option-text strong { font-size: 0.92rem; color: var(--pp-navy); }
+.nav-tool-option-text small { font-size: 0.8rem; line-height: 1.4; color: var(--pp-muted); }
+.nav-tool-status { min-height: 1.2em; margin: 6px 0 0; padding: 0 12px; font-size: 0.8rem; color: var(--pp-muted); }
+.nav-tool-status.is-error { color: #B3261E; }
+
+.nav-tool-list { list-style: none; margin: 0; padding: 6px; }
+.nav-links .nav-tool-link,
+.nav-links .nav-tool-link:hover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--pp-navy);
+  text-decoration: none;
+}
+.nav-links .nav-tool-link:hover { background: var(--pp-light); }
+.nav-links .nav-tool-link:focus-visible { outline: 2px solid var(--pp-blue); outline-offset: 1px; }
+.nav-tool-arrow { font-size: 0.9rem; color: var(--pp-blue); }
+
+/* Visually hidden text for screen readers only. */
+.nav-tool-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Narrow screens: from 1100px the hamburger takes over, and the links and tools fold into its menu.
+   Above it the desktop bar has room for both tools. Checkout still hides at 768px (style.css). */
+@media (max-width: 1100px) {
+  .nav-hamburger { display: flex; }
+  .nav-links { display: none; }
+  .nav-links.is-open {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 18px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    max-height: calc(100vh - 68px);
+    overflow-y: auto;
+    padding: 24px;
+    background: var(--pp-white);
+    box-shadow: var(--shadow);
+  }
+  .nav-links .nav-tool-item,
+  .nav-links .nav-tool-group { position: static; }
+  .nav-links .nav-tool-toggle.btn { align-self: flex-start; }
+  .nav-tool-menu {
+    position: static;
+    width: auto;
+    margin-top: 10px;
+    box-shadow: none;
+  }
+}

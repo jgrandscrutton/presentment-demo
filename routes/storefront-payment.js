@@ -2,19 +2,16 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { quote, demoQuote, localPaymentTerms, publicLocalPayment, LOCAL_PAYMENT_METHODS } = require('../services/storefront-quote');
 const { createPaymentStore } = require('../services/payment-store');
-const { createBillingService, tracedCall } = require('../services/billing-service');
-const { isLocalRequest } = require('../routing-demo');
+const { createBillingService } = require('../services/billing-service');
+const { applyPersona, personaSummary, personaView } = require('../services/personas');
+const { requireLocalConsole } = require('../routing-demo');
 
 const QUOTE_LIFETIME_MS = 30 * 60 * 1000;
 const CHANGED_CHECKOUT = 'Your checkout has changed or expired. Refresh the page and try again.';
+const GUEST_PLAN_MESSAGE = 'Plans save a payment method, so guests cannot buy one. Switch to first-time or returning customer to continue.';
 
 function httpError(message, status) {
   return Object.assign(new Error(message), { status });
-}
-
-// The trace is for local viewers only; remote viewers get no trace key at all.
-function withTrace(trace) {
-  return trace ? { trace } : {};
 }
 
 // Local payment methods are offered for one-off basket and device orders, when an active EUR account exists.
@@ -72,19 +69,15 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
     } catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not prepare your payment.' }); }
   });
   router.get('/client-token', async (req, res) => {
-    const trace = isLocalRequest(req) ? [] : undefined;
     try {
       const account = await billing.merchantAccount();
       const customer = store.get('customer', req.session.billingOwner, req.session.billingOwner);
-      const request = { merchantAccountId: account.id, customerId: customer?.ready ? '[saved customer]' : undefined };
-      const result = await tracedCall(trace, 'clientToken.generate', request,
-        () => gateway.clientToken.generate({ merchantAccountId: account.id, ...(customer?.ready ? { customerId: customer.id } : {}) }),
-        generated => ({ clientToken: `[${String(generated?.clientToken || '').length} characters]` }));
+      const result = await gateway.clientToken.generate({ merchantAccountId: account.id, ...(customer?.ready ? { customerId: customer.id } : {}) });
       // The flag says only that a saved PayPal account exists for this shopper; it carries no id.
       const returningCustomer = customer?.ready === true;
       const returningPayPal = returningCustomer && billing.hasSavedPayPal(req.session.billingOwner) === true;
-      res.json({ clientToken: result.clientToken, googleMerchantId: process.env.GOOGLE_PAY_MERCHANT_ID || undefined, environment: 'TEST', returningCustomer, returningPayPal, ...withTrace(trace) });
-    } catch (error) { res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not connect to Braintree. Wait a moment, then try again.', ...withTrace(trace) }); }
+      res.json({ clientToken: result.clientToken, googleMerchantId: process.env.GOOGLE_PAY_MERCHANT_ID || undefined, environment: 'TEST', returningCustomer, returningPayPal });
+    } catch (error) { res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not connect to Braintree. Wait a moment, then try again.' }); }
   });
   // Stores the payment id that Braintree issues when a bank payment starts, so the approval that follows belongs to this quote.
   router.post('/local-payment/start', (req, res) => {
@@ -103,7 +96,6 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
     }
   });
   router.post('/pay', async (req, res) => {
-    const trace = isLocalRequest(req) ? [] : undefined;
     try {
       const owner = req.session.billingOwner;
       const { quoteId } = req.body;
@@ -114,8 +106,11 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
         if (Date.now() - prepared.createdAt > QUOTE_LIFETIME_MS || (prepared.kind === 'cart' && (prepared.cartVersion !== req.session.cartVersion || prepared.cartFingerprint !== JSON.stringify(req.session.cart || [])))) return res.status(409).json({ error: CHANGED_CHECKOUT });
         const email = req.body.email || req.session.checkoutAccount?.email;
         if (email && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ error: 'Enter a valid email address.' });
+        // Guests never vault: a plan always saves a method, so a guest cannot start one, and only signed-in shoppers can ask to save a card.
+        const signedIn = personaSummary(req).signedIn;
+        if (prepared.billing && !signedIn) return res.status(409).json({ error: GUEST_PLAN_MESSAGE });
         const localPayment = localPaymentChoice(req.body, prepared);
-        receipt = await billing.checkout({ prepared, owner, nonce: req.body.nonce, savedMethodId: req.body.savedMethodId, billingConsent: req.body.billingConsent === true, savePaymentMethod: req.body.savePaymentMethod === true, email, trace, localPayment });
+        receipt = await billing.checkout({ prepared, owner, nonce: req.body.nonce, savedMethodId: req.body.savedMethodId, billingConsent: req.body.billingConsent === true, savePaymentMethod: signedIn && req.body.savePaymentMethod === true, email, localPayment });
       }
       await new Promise((resolve, reject) => req.session.reload(error => error ? reject(error) : resolve()));
       req.session.lastOrder = receipt;
@@ -127,9 +122,24 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
       }
       delete req.session.storefrontQuote;
       await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
-      res.json({ success: true, redirect: '/checkout/confirmation', billingStatus: receipt.billingStatus, ...withTrace(trace) });
+      res.json({ success: true, redirect: '/checkout/confirmation', billingStatus: receipt.billingStatus });
     } catch (error) {
-      res.status(error.status || 502).json({ error: error.status ? error.message : 'Braintree could not complete checkout. Wait a moment, then try again.', ...withTrace(trace) });
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Braintree could not complete checkout. Wait a moment, then try again.' });
+    }
+  });
+  // The current shopper: name, signed-in state and saved methods. Guests always have none.
+  router.get('/persona', (req, res) => {
+    res.json(personaView(req, billing));
+  });
+  // Switches the shopper. The first switch to returning creates the Sandbox customer; a failure leaves the session unchanged.
+  // Only the presenting computer may switch the shared session, as for the merchant console. Anyone may read it.
+  router.post('/persona', requireLocalConsole(), async (req, res) => {
+    try {
+      await applyPersona(req, req.body?.mode, { gateway, store, billing });
+      await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
+      res.json(personaView(req, billing));
+    } catch (error) {
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Could not switch customer. Try again.' });
     }
   });
   return router;

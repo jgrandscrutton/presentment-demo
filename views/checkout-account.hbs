@@ -21,6 +21,14 @@
 
       {{!-- Left: Account options --}}
       <div class="co-main">
+        {{#if persona.signedIn}}
+        <div class="co-panel" data-signed-in-account>
+          <p style="color:var(--pp-muted);margin-bottom:24px;font-size:0.9rem">Signed in as <strong style="color:var(--pp-navy)">{{persona.name}}</strong> ({{persona.email}}). Your saved details are filled in, and you can change them on the next step.</p>
+          <form action="/checkout/account" method="POST">
+            <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px">Continue as {{persona.name}}</button>
+          </form>
+        </div>
+        {{else}}
         <div class="co-panel">
           <p style="color:var(--pp-muted);margin-bottom:24px;font-size:0.9rem">Enter your email to continue as a guest. No account required.</p>
           <form action="/checkout/account" method="POST">
@@ -31,6 +39,7 @@
             <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px">Continue as guest</button>
           </form>
         </div>
+        {{/if}}
       </div>
 
       {{!-- Right: Order summary --}}

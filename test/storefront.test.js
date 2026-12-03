@@ -119,6 +119,16 @@ test('basket selections, quantity updates and checkout steps persist in the sess
   assert.equal((await request('/checkout/confirmation')).status, 302);
 });
 
+test('the save option on checkout follows the customer type: guests have none, signed-in customers have it', async () => {
+  const request = browser();
+  await request('/cart/add', { deviceId: device.id, storageIndex: 0 });
+  await request('/checkout/account', { email: 'buyer@example.test' });
+  await request('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
+  assert.doesNotMatch((await request('/checkout/payment')).text, /data-save-card/, 'a guest cannot save a card');
+  assert.equal((await request('/api/storefront/persona', { mode: 'first-time' })).status, 200);
+  assert.match((await request('/checkout/payment')).text, /data-save-card/, 'a first-time customer can save a card');
+});
+
 test('Braintree client tokens use a GBP merchant account', async () => {
   const result = await browser()('/api/storefront/client-token');
   assert.equal(result.status, 200);
@@ -184,6 +194,7 @@ test('a USD merchant account is rejected before issuing a storefront token', asy
 
 test('billing API owns saved methods and cancellation; another session cannot access them', async () => {
   const owner = browser(); const stranger = browser();
+  await owner('/api/storefront/persona', { mode: 'first-time' });
   const prepared = (await owner('/api/storefront/quote', { kind: 'plan', planId: 'basic' })).json();
   assert.equal((await owner('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-plan' })).status, 400);
   assert.equal((await owner('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-plan', billingConsent: true })).status, 200);

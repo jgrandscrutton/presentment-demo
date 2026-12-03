@@ -34,9 +34,9 @@ Use this when you need Apple Pay on a device.
 2. Start your tunnel from an HTTPS address to the main app port (`PORT`, default `3000`). Do not use the webhook port.
 3. Register the exact domain in the Sandbox Control Panel (see below).
 4. On the device, open the storefront at the tunnel address in Safari, and go to checkout.
-5. Keep the console on the presenting Mac. Open `http://localhost:3000/demo/log` (Activity) in a second tab.
+5. Keep the console on the presenting Mac. Open it from the **Merchant console** menu in the header, on `http://localhost:3000`, in a second tab. Its links open in new tabs.
    - Do not open the console through the tunnel address. A tunnel that sends forwarding headers (ngrok and cloudflared do) gets a 403 page: "The merchant console runs on the presenting computer."
-   - On the tunnel address the presenter bar shows **Storefront** and the note "The merchant console runs on the presenting computer." It has no console links.
+   - On the tunnel address the presenter bar shows **Storefront** and the note "The merchant console runs on the presenting computer." The header has no **Merchant console** menu.
 
 Use a tunnel that sends forwarding headers, and never tunnel the console's port. A relay that adds no forwarding headers and keeps a `localhost` Host can look like the presenting computer, so the console would not refuse it.
 
@@ -56,5 +56,5 @@ These steps summarise Braintree's documentation for this build. Check the live B
 ## Google Pay
 
 - Enable Google Pay in the Sandbox Control Panel: gear icon, then **Account Settings**, then **Payment Methods**, and turn on Google Pay.
-- The storefront's Google Pay flow uses GBP. Google Pay sales are recorded in Activity as **Storefront purchase**, like the other storefront sales.
+- The storefront's Google Pay flow uses GBP. Storefront sales are not recorded in the console's Activity page.
 - In production, Google Pay also needs a Google merchant ID (`GOOGLE_PAY_MERCHANT_ID`). The Sandbox does not need it.

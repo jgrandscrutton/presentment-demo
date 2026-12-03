@@ -6,7 +6,8 @@ Labels below are as shown on screen. "Technical only" means the detail shows onl
 
 ## Before a live session
 
-- **Bank check cards.** Check that the 3D Secure settings on the merchant accounts used by the storefront and the console work. The cards `4000 0000 0000 2701` and `4000 0000 0000 2503` must succeed, and the Sandbox "Purchase Authentication" page must load. Run all four storefront scenario cards once (see [Storefront scenario picker](#storefront-scenario-picker)).
+- **Bank check cards.** Check that the 3D Secure settings on the merchant accounts used by the storefront and the console work. The cards `4000 0000 0000 2701` and `4000 0000 0000 2503` must succeed, and the Sandbox "Purchase Authentication" page must load. Type each of the four storefront bank check cards into checkout once (see [Bank check cards on the storefront](#bank-check-cards-on-the-storefront)).
+- **Returning customer.** The first switch to **Returning customer** in the storefront header creates a Sandbox customer, with the test card `4000 0000 0000 2701` saved to it. Do the first switch in rehearsal, not in front of the audience. Later switches reuse the same customer. The saved card stays in the Sandbox until you remove it in the Control Panel.
 - **Fraud presets are optional.** They need Fraud Protection Advanced enabled in the Sandbox Control Panel. Enable it, or skip the two fraud presets. Without it, the console says that no review decision came back.
 - **PayPal.** Have a PayPal Sandbox buyer account ready for the approval window. In rehearsal, run the PayPal decline and rejection once each, and check the Pay Later label.
 - **Local payment methods (iDEAL and Bancontact).** Check that the Sandbox has local payment methods enabled, and that the storefront's merchant accounts include an active EUR account. Without both, the **Pay by bank** section stays hidden on checkout. Braintree's notes say local payment methods cannot be vaulted or used for recurring charges. Check in rehearsal, because this Sandbox's setting is not confirmed in this repository.
@@ -28,7 +29,7 @@ Labels below are as shown on screen. "Technical only" means the detail shows onl
 | Bank check: fails without a challenge | 4000 0000 0000 2925 | 01/29 | Any 3 digits | 3D Secure 2 bank check panel and presenter notes |
 | Bank check: fails after a challenge | 4000 0000 0000 2370 | 01/29 | Any 3 digits | Presenter notes |
 
-The four bank check cards (2701, 2503, 2370 and 2925) are the storefront scenario picker's cards too. The picker fills in the number, expiry `01/29` and CVV `123`, and never shows the CVV.
+The four bank check cards (2701, 2503, 2370 and 2925) are also the storefront's bank check cards. Type them into the card fields on checkout. The storefront does not fill them in for you. See [Bank check cards on the storefront](#bank-check-cards-on-the-storefront).
 
 Notes:
 
@@ -59,21 +60,21 @@ The Authentication Insight line appears in the **3D Secure 2 bank check** panel,
 - `unregulated`: "Braintree does not expect this payment to fall under any strong customer authentication rules."
 - `unavailable`: "Braintree could not tell whether strong customer authentication rules apply to this payment."
 
-## Storefront scenario picker
+## Bank check cards on the storefront
 
-The storefront's **Test card scenario** choice (checkout payment, and the card payment panel on plan and billing-model pages) fills in one of these cards. Expiry is `01/29` and the CVV is `123`. The CVV is never shown in the panel.
+On checkout, the presenter types one of these cards into the card fields. The expiry is `01/29`, and any three digits work as the security code (`123` is used below). The storefront does not fill the fields in.
 
-| Choice on screen | Card number | Bank page | Expected result in the store |
+| Card number | Name | Bank page | What the store does |
 | --- | --- | --- | --- |
-| Frictionless pass | 4000 0000 0000 2701 | No bank page | Bank check passes. Braintree authorises the payment. |
-| Challenge pass | 4000 0000 0000 2503 | Asks for code `1234` | Bank check passes. Braintree authorises the payment. |
-| Challenge fail | 4000 0000 0000 2370 | Asks for code `1234`, then fails | Bank check fails, so the store stops before taking payment. Nothing is charged. |
-| Frictionless fail | 4000 0000 0000 2925 | No bank page | Bank check fails, so the store stops before taking payment. Nothing is charged. |
-| Your own test card | Typed by the presenter | Depends on the card | No expected result |
+| 4000 0000 0000 2701 | Frictionless pass | No bank page | The bank check passes. The payment goes ahead. |
+| 4000 0000 0000 2503 | Challenge pass | Asks for code `1234` | The bank check passes. The payment goes ahead. |
+| 4000 0000 0000 2370 | Challenge fail | Asks for code `1234`, then fails | The bank check does not pass. The payment is not sent, and nothing is charged. |
+| 4000 0000 0000 2925 | Frictionless fail | No bank page | The bank check does not pass. The payment is not sent, and nothing is charged. |
 
-- **Prefill is not yet confirmed live.** Check in rehearsal that Hosted Fields accepts the prefilled number, expiry and CVV in your Sandbox.
-- **Expected is not a promise.** The panel's 3D Secure step shows **Expected** next to **Braintree returned**. If they differ, it says **They differ**, and the store follows what Braintree returned.
-- **Pay by bank has no trigger amounts.** The euro amount comes from the store's quote, converted at a fixed demo rate. It is not a Sandbox trigger.
+- **What the panel shows.** The 3D Secure step reads **Bank check passed** (fraud liability moved to the bank) or **Bank check did not pass**. It does not show an expected result beside Braintree's result.
+- **The store's rule.** If liability does not shift to the bank, the store stops with "Card authentication was not completed. Please try again." A failing card stops before any payment is sent.
+- **Saved card.** The returning customer's saved card is `4000 0000 0000 2701`, so the saved-card payment passes the bank check. It is shown as **Use saved card Visa ··2701**.
+- **Check in rehearsal:** that each card gives the result in the table, including the Sandbox challenge page for 2503 and 2370.
 
 ## Trigger amounts
 
@@ -161,7 +162,7 @@ The option is not offered on a required route, because a granted exemption leave
 
 ## Dispute outcome
 
-1. Run the **chargeback dispute** preset. Braintree settles the sale and opens a Sandbox dispute.
+1. On **Routing examples** (`/demo/payments`), run the **chargeback dispute** preset. Braintree settles the sale and opens a Sandbox dispute. Storefront sales are not recorded in the console, so the dispute check does not look at them.
 2. Open **Disputes** (`/demo/disputes`). The inbox refreshes every five seconds. If nothing appears, select **Check for disputes now**.
 3. Either select **Accept dispute**, or open **Add text evidence**, type `compelling_evidence` or `losing_evidence`, select **Submit evidence**, then select **Finalise evidence**. **Finalise evidence** unlocks once you have added text evidence.
 
@@ -183,7 +184,7 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | How this payment ran (the steps after a run) | Run a payment, below Routing and proof. Hidden until a payment runs |
 | What's happening (storefront checkout steps) | Storefront, presenter bar, **What's happening**. Closed by default |
 | Redacted route, amount and result evidence | Activity (`/demo/log`), Technical only |
-| Storefront scenario picker and expected result | Storefront checkout payment (and the card payment panel on plan pages); the 3D Secure step in **What's happening** |
-| Storefront request and response blocks (redacted) | Storefront, **What's happening**, Technical view only |
 | Pay by bank (iDEAL, Bancontact) | Storefront checkout payment, under **Pay by bank**. Hidden when local payment methods are not available |
-| Storefront sale in Activity | Activity (`/demo/log`), as **Storefront purchase**. Reached from **View in the merchant console** on the confirmation page |
+| Bank check cards on the storefront | Storefront checkout payment, typed into the card fields. See [Bank check cards on the storefront](#bank-check-cards-on-the-storefront) |
+| Customer button (the customer menu) | Storefront header. Reads **Guest**, or the signed-in name |
+| Merchant console menu (new tab) | Storefront header, on the presenting computer only |

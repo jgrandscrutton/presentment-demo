@@ -148,9 +148,8 @@ test('the storefront script runs without the drawer, and the drawer is only ever
   const withoutDrawer = await runStorefrontPayment({ kind: 'device', returningPayPal: true });
   assert.ok(withoutDrawer.buttons.length > 0);
   const script = read('public/scripts/storefront-payment.js');
-  // The wrapper passes each step on, after redactStep (P2's redaction of request and response).
-  assert.match(script, /const narrate = step => \{ try \{ window\.MerchantNarration\?\.step\((?:redactStep\(step\)|step)\); \} catch/);
-  assert.doesNotMatch(script, /MerchantNarration\.step\((?!step\)|redactStep\(step\)\))/, 'every step is passed through narrate()');
+  assert.match(script, /const narrate = step => \{ try \{ window\.MerchantNarration\?\.step\(step\); \} catch/);
+  assert.doesNotMatch(script, /MerchantNarration\.step\((?!step\))/, 'every step is passed through narrate()');
 });
 
 test('the client token says a returning customer only when the customer exists, and a returning PayPal only with a saved PayPal account', async () => {
@@ -238,7 +237,6 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
   byId['narration-steps'] = fakeElement();
   byId['narration-empty'] = fakeElement();
   byId['narration-clear'] = fakeElement();
-  byId['narration-stage-list'] = fakeElement();
   const document = {
     readyState: 'complete',
     documentElement: fakeElement(),
@@ -294,17 +292,12 @@ test('the drawer starts closed, and an open choice is remembered across pages in
   assert.equal(drawerPage({ storage: nextPage.sessionStorage.data }).drawer.hidden, true);
 });
 
-test('a payment page starts a fresh journey only when none is stored, and other pages show the stored one read-only', () => {
-  const none = drawerPage({ payment: true });
-  assert.equal(none.api.readLog().length, 0);
-  assert.equal(none.drawer.getAttribute('data-writable'), 'true');
-  assert.equal(none.byId['narration-clear'].hidden, true, 'nothing to clear yet');
-
-  // A stored journey that has not finished carries on across a payment page load.
-  const stored = { [LOG]: seedLog([{ title: 'Old run', business: 'Old', kind: 'done', at: new Date().toISOString() }]) };
-  const carried = drawerPage({ storage: stored, payment: true });
-  assert.equal(carried.api.readLog().length, 1, 'the journey is kept across a payment page load');
-  assert.equal(carried.byId['narration-clear'].hidden, false, 'Clear is offered on a payment page');
+test('a payment page starts a fresh log, and other pages show the last log read-only', () => {
+  const previous = { storage: { [LOG]: seedLog([{ title: 'Old run', business: 'Old', kind: 'done', at: new Date().toISOString() }]) } };
+  const payment = drawerPage({ ...previous, payment: true });
+  assert.equal(payment.api.readLog().length, 0);
+  assert.equal(payment.drawer.getAttribute('data-writable'), 'true');
+  assert.equal(payment.byId['narration-clear'].hidden, true, 'nothing to clear yet');
 
   const confirmed = drawerPage({ storage: { [LOG]: seedLog([{ title: 'Order confirmed', business: 'Your order is confirmed.', kind: 'success', at: new Date().toISOString() }]) }, pathname: '/checkout/confirmation' });
   assert.equal(confirmed.api.readLog().length, 1, 'the redirect continues the log');
@@ -429,10 +422,6 @@ test('the presenter bar partial shows the What\'s happening toggle only when the
   assert.match(withFlag, /class="presenter-narration-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">What's happening</);
   assert.doesNotMatch(withoutFlag, /data-narration-toggle/);
   assert.match(withoutFlag, /class="presenter-toggle"/);
-  // Start here is gone; the console link opens the Activity log.
-  assert.doesNotMatch(withFlag, /Start here/);
-  assert.match(withFlag, /href="\/demo\/log">Merchant console</);
-  assert.match(withFlag, /href="\/">Storefront</);
 });
 
 test('the storefront layout loads the drawer before the payment script, and renders the closed drawer', () => {
@@ -483,218 +472,6 @@ test('the Storefront link is current only when no other presenter bar link match
   assert.equal(currentMarks('/')['/'], 'page');
 });
 
-// ---- Developer panel: redaction, stage tracker, endpoints, requests and responses ----
-
-const STAGE = 'merchantCo.narrationStage';
-// Objects built inside the vm context have another realm's prototypes, so compare through JSON.
-const plain = value => JSON.parse(JSON.stringify(value));
-const STAGE_KEYS = ['product', 'basket', 'checkout', 'payment-details', 'authentication', 'authorisation', 'confirmation'];
-
-test('redact masks nonces, client tokens, device data, emails and card numbers, and never keeps a CVV', () => {
-  const { api } = drawerPage({ payment: true });
-  assert.equal(api.redact('tokencc_bh_abcdef_ghijkl_mnopqr_stuvwx_4f2a'), 'tokencc_…4f2a');
-  const token = `eyJ${'a'.repeat(2181)}`;
-  assert.equal(token.length, 2184);
-  assert.equal(api.redact({ clientToken: token }).clientToken, '[client token, 2,184 characters]');
-  assert.equal(api.redact(token), '[client token, 2,184 characters]');
-  assert.equal(api.redact({ clientToken: '[2184 characters]' }).clientToken, '[2184 characters]', 'placeholders stay as they are');
-  assert.equal(api.redact({ deviceData: '{"correlation_id":"abc"}' }).deviceData, '[device data collected]');
-  assert.equal(api.redact({ email: 'tom.smith@example.com' }).email, 't***@example.com');
-  assert.equal(api.redact('Receipt to tom.smith@example.com'), 'Receipt to t***@example.com');
-  assert.equal(api.redact({ number: '4000000000002701' }).number, '400000******2701');
-  assert.equal(api.redact('card 4000 0000 0000 2701 used'), 'card 400000******2701 used');
-  assert.equal(api.redact({ cvv: '123' }).cvv, '[not shown]');
-  assert.equal(JSON.stringify(api.redact({ cvv: '123', securityCode: '456' })).includes('123'), false);
-  const nested = api.redact({
-    transaction: { paymentMethodNonce: 'tokencc_bh_x_y_z_1111_2222', creditCard: { number: '4000000000002503', bin: '400000', last4: '2503' } },
-    items: [{ email: 'a@b.co' }],
-  });
-  assert.equal(nested.transaction.paymentMethodNonce, 'tokencc_…2222');
-  assert.equal(nested.transaction.creditCard.number, '400000******2503');
-  assert.equal(nested.transaction.creditCard.last4, '2503', 'the last four digits stay');
-  assert.equal(nested.items[0].email, 'a***@b.co');
-});
-
-test('redact is safe to run twice, so a value redacted by a caller and again by the panel reads the same', () => {
-  const { api } = drawerPage({ payment: true });
-  const sample = { nonce: 'tokencc_bh_a_b_c_d_4f2a', email: 'tom@example.com', number: '4000000000002701', cvv: '123', clientToken: `eyJ${'b'.repeat(300)}` };
-  const once = api.redact(sample);
-  assert.deepEqual(api.redact(once), once);
-});
-
-test('step keeps the endpoint and a redacted request and response, even when a caller forgets to redact', () => {
-  const page = drawerPage({ payment: true });
-  const entry = page.api.step({
-    title: 'Card details secured',
-    business: 'Card details were turned into a one-time token.',
-    technical: 'hostedFields.tokenize',
-    kind: 'done',
-    endpoint: 'hostedFields.tokenize()',
-    request: { fields: { number: { prefill: '4000000000002701' } } },
-    response: { type: 'CreditCard', nonce: 'tokencc_bh_a_b_c_d_9999', details: { bin: '400000', last4: '2701' }, email: 'tom@example.com' },
-  });
-  assert.equal(entry.endpoint, 'hostedFields.tokenize()');
-  assert.equal(entry.request.fields.number.prefill, '400000******2701');
-  assert.equal(entry.response.nonce, 'tokencc_…9999');
-  assert.equal(entry.response.email, 't***@example.com');
-  assert.equal(entry.response.details.last4, '2701');
-  const stored = page.sessionStorage.data[LOG];
-  assert.doesNotMatch(stored, /bh_a_b_c_d|4000000000002701|tom@example/, 'nothing raw reaches storage');
-});
-
-test('setStage marks earlier stages done, skipped ones as skipped, and the current stage; it survives a redirect', () => {
-  const page = drawerPage({ payment: true });
-  assert.deepEqual(plain(page.api.readStage()), { current: null, skipped: [] });
-  for (const key of STAGE_KEYS) assert.ok(page.api.setStage(key), key);
-  assert.equal(page.api.setStage('nope'), null, 'unknown stages are ignored');
-  page.api.setStage('product');
-  page.api.setStage('payment-details', { skipped: ['basket', 'checkout', 'not-a-stage'] });
-  assert.deepEqual(plain(page.api.readStage()), { current: 'payment-details', skipped: ['basket', 'checkout'] });
-
-  const list = page.byId['narration-stage-list'];
-  const classes = list.children.map(item => item.className);
-  assert.equal(list.children.length, 7);
-  assert.match(classes[0], /is-done/);
-  assert.match(classes[1], /is-skipped/);
-  assert.match(classes[2], /is-skipped/);
-  assert.match(classes[3], /is-current/);
-  assert.match(classes[4], /is-pending/);
-  assert.equal(list.children[3].getAttribute('aria-current'), 'step');
-  assert.equal(list.children[1].children[0].textContent, 'Basket');
-  assert.equal(list.children[1].children[1].textContent, 'skipped');
-
-  page.api.setStage('authentication');
-  assert.deepEqual(plain(page.api.readStage().skipped), ['basket', 'checkout'], 'skipped stages are kept until a new list is given');
-
-  const confirmation = drawerPage({ storage: page.sessionStorage.data, pathname: '/checkout/confirmation' });
-  assert.deepEqual(plain(confirmation.api.readStage()), { current: 'authentication', skipped: ['basket', 'checkout'] });
-  const carriedPayment = drawerPage({ storage: page.sessionStorage.data, payment: true });
-  assert.deepEqual(plain(carriedPayment.api.readStage()), { current: 'authentication', skipped: ['basket', 'checkout'] }, 'an unfinished journey keeps its tracker on a payment page');
-});
-
-test('a step can move the tracker, for example straight to 3D Secure on an express payment', () => {
-  const page = drawerPage({ payment: true });
-  page.api.setStage('product');
-  page.api.step({ title: 'Bank check passed', business: 'The bank confirmed the shopper.', kind: 'success', stage: 'authentication' });
-  assert.equal(page.api.readStage().current, 'authentication');
-  assert.equal(page.api.readLog().length, 1);
-});
-
-test('the 3D Secure step shows Expected beside Braintree returned, and says plainly when they differ', () => {
-  const page = drawerPage({ payment: true });
-  page.api.step({ title: 'Bank check passed', business: 'The bank confirmed the shopper.', kind: 'success', expected: 'Pass', returned: 'Pass' });
-  page.api.step({ title: 'Bank check did not pass', business: 'The store stopped.', kind: 'error', expected: 'Pass', returned: 'Fail' });
-  const list = page.byId['narration-steps'];
-  const compareOf = index => list.children[index].children[1].children.find(child => child.className === 'narration-compare');
-  const same = compareOf(0);
-  assert.deepEqual(same.children[0].children.map(child => child.textContent), ['Expected', 'Pass', 'Braintree returned', 'Pass']);
-  assert.equal(same.children.length, 1, 'no difference line when they match');
-  const differ = compareOf(1);
-  assert.equal(differ.children[1].className, 'narration-differ');
-  assert.match(differ.children[1].textContent, /^They differ\./);
-});
-
-test('P2 sends the bank result as actual, and it is compared as Braintree returned', () => {
-  const page = drawerPage({ payment: true });
-  page.api.step({ title: 'Bank check passed', business: 'The bank confirmed the shopper.', kind: 'success', expected: 'Pass', actual: 'Pass' });
-  page.api.step({ title: 'Bank check did not pass', business: 'The store stopped.', kind: 'error', expected: 'Pass', actual: 'Fail' });
-  const list = page.byId['narration-steps'];
-  const compareOf = index => list.children[index].children[1].children.find(child => child.className === 'narration-compare');
-  assert.deepEqual(compareOf(0).children[0].children.map(child => child.textContent), ['Expected', 'Pass', 'Braintree returned', 'Pass']);
-  assert.equal(compareOf(0).children.length, 1, 'no difference line when the words match');
-  assert.match(compareOf(1).children[1].textContent, /^They differ\./);
-  assert.equal(page.api.readLog()[1].returned, 'Fail');
-});
-
-test('endpoint, request and response appear only in a collapsible block, with copy buttons, and only for steps that have them', () => {
-  const page = drawerPage({ payment: true });
-  page.api.step({ title: 'Plain step', business: 'Nothing to show.', kind: 'done' });
-  page.api.step({
-    title: 'Payment sent', business: 'Our server asked Braintree.', kind: 'info', endpoint: 'POST /api/storefront/pay',
-    request: { quoteId: 'quote-1', nonce: 'tokencc_bh_1_2_3_4_5678' }, response: { trace: [{ endpoint: 'transaction.sale' }] },
-  });
-  const list = page.byId['narration-steps'];
-  const plainBody = list.children[0].children[1];
-  assert.equal(plainBody.children.some(child => child.className === 'narration-raw'), false);
-  const raw = list.children[1].children[1].children.find(child => child.className === 'narration-raw');
-  assert.ok(raw, 'the raw block exists');
-  assert.equal(raw.children.find(child => child.className === 'narration-endpoint').textContent, 'POST /api/storefront/pay');
-  const blocks = raw.children.filter(child => child.className === 'narration-json');
-  assert.equal(blocks.length, 2, 'a request block and a response block');
-  const requestPre = blocks[0].children[1];
-  assert.equal(requestPre.className, 'narration-pre');
-  assert.match(requestPre.textContent, /"nonce": "tokencc_…5678"/);
-  assert.doesNotMatch(requestPre.textContent, /bh_1_2_3_4/);
-  const copy = blocks[0].children[0].children[1];
-  assert.equal(copy.className, 'narration-copy');
-  assert.equal(copy.textContent, 'Copy');
-  assert.match(blocks[1].children[1].textContent, /"endpoint": "transaction\.sale"/);
-});
-
-test('Technical detail is the only place requests and responses show, and the stage tracker is sticky', () => {
-  const css = read('public/css/narration.css');
-  assert.match(css, /\.narration-stages \{[^}]*position: sticky;[^}]*top: 0;/);
-  assert.match(css, /\.narration-raw \{\s*display: none;/);
-  assert.match(css, /\.narration-drawer\[data-detail="technical"\] \.narration-raw \{\s*display: block;/);
-  assert.match(css, /\.narration-stage\.is-current \{/);
-  assert.doesNotMatch(css, /body \{|\.nav \{|\.container \{/, 'no page-wide rule moves');
-});
-
-test('the storefront layout loads the local payment script only on payment pages, and has a home for the stage tracker', () => {
-  const layout = read('views/layouts/main.hbs');
-  const paymentBlock = layout.match(/\{\{#if storefrontPayment\}\}([\s\S]*?)\{\{\/if\}\}/);
-  assert.ok(paymentBlock, 'the payment scripts sit in one block');
-  assert.match(paymentBlock[1], /https:\/\/js\.braintreegateway\.com\/web\/3\.148\.0\/js\/local-payment\.min\.js" defer/);
-  assert.doesNotMatch(layout.replace(paymentBlock[0], ''), /local-payment\.min\.js/, 'not loaded on other pages');
-  assert.match(layout, /<ol class="narration-stage-list" id="narration-stage-list"><\/ol>/);
-});
-
-// ---- Journey continuity, scrolling to new steps, Close focus and Technical layout (F1) ----
-
-test('the journey carries on from device to basket to checkout, and a page load does not reset it', () => {
-  const device = drawerPage({ payment: true, pathname: '/devices/phone' });
-  device.api.setStage('product');
-  device.api.step({ title: 'Payment connection ready', business: 'Connected to Braintree.', kind: 'done', stage: 'product' });
-
-  const basket = drawerPage({ storage: device.sessionStorage.data, payment: true, pathname: '/cart' });
-  assert.deepEqual(basket.api.readLog().map(step => step.title), ['Payment connection ready'], 'the device step is still there on the basket');
-  assert.equal(basket.api.readStage().current, 'product');
-  basket.api.setStage('basket');
-  basket.api.step({ title: 'Basket checked', business: 'The basket is ready.', kind: 'done', stage: 'basket' });
-
-  const checkout = drawerPage({ storage: basket.sessionStorage.data, payment: true, pathname: '/checkout/payment' });
-  assert.deepEqual(checkout.api.readLog().map(step => step.title), ['Payment connection ready', 'Basket checked'], 'and on checkout');
-  assert.equal(checkout.api.readStage().current, 'basket');
-  assert.equal(checkout.byId['narration-steps'].children.length, 2, 'the panel shows the whole journey on checkout');
-});
-
-test('a payment page after a finished journey (stage confirmation) starts a fresh one, and other pages keep the finished one', () => {
-  const finished = drawerPage({ payment: true, pathname: '/checkout/payment' });
-  finished.api.setStage('confirmation');
-  finished.api.step({ title: 'Order confirmed', business: 'Your order is confirmed.', kind: 'success', stage: 'confirmation' });
-
-  const confirmation = drawerPage({ storage: finished.sessionStorage.data, pathname: '/checkout/confirmation' });
-  assert.equal(confirmation.api.readLog().length, 1, 'the confirmation page shows the finished journey');
-  const shop = drawerPage({ storage: confirmation.sessionStorage.data, pathname: '/' });
-  assert.equal(shop.api.readLog().length, 1, 'a page without a payment container does not reset it');
-
-  const nextPurchase = drawerPage({ storage: shop.sessionStorage.data, payment: true, pathname: '/devices/tablet' });
-  assert.equal(nextPurchase.api.readLog().length, 0, 'the next payment page starts afresh');
-  assert.deepEqual(plain(nextPurchase.api.readStage()), { current: null, skipped: [] });
-  assert.equal(nextPurchase.byId['narration-steps'].children.length, 0);
-});
-
-test('Clear resets the journey by hand, tracker included', () => {
-  const page = drawerPage({ payment: true });
-  page.api.setStage('checkout');
-  page.api.step({ title: 'Card fields ready', business: 'Card details go straight to Braintree.', kind: 'done', stage: 'checkout' });
-  page.byId['narration-clear'].listeners.click[0]();
-  assert.equal(page.api.readLog().length, 0);
-  assert.deepEqual(plain(page.api.readStage()), { current: null, skipped: [] });
-  const next = drawerPage({ storage: page.sessionStorage.data, payment: true, pathname: '/cart' });
-  assert.equal(next.api.readLog().length, 0, 'the cleared journey stays cleared on the next page');
-});
-
 test('a new step scrolls the open panel to the newest step, and a closed panel does not scroll', () => {
   const page = drawerPage({ payment: true });
   const scrolls = [];
@@ -703,7 +480,7 @@ test('a new step scrolls the open panel to the newest step, and a closed panel d
   assert.equal(scrolls.length, 0, 'a closed panel does not scroll');
 
   page.api.open();
-  page.api.step({ title: 'Bank check passed', business: 'Expected: Pass Braintree returned: liability shifted.', kind: 'success', expected: 'Pass', returned: 'Pass' });
+  page.api.step({ title: 'Bank check passed', business: 'The bank confirmed the shopper.', kind: 'success' });
   assert.equal(scrolls.length, 1);
   assert.equal(scrolls[0].behavior, 'smooth');
   assert.equal(typeof scrolls[0].top, 'number');
@@ -740,16 +517,11 @@ test('the presenter bar toggle shows its ring for keyboard focus only', () => {
   assert.doesNotMatch(css, /presenter-narration-toggle:focus(?!-visible)/, 'no plain :focus ring');
 });
 
-test('Technical view widens the panel to 440px only, keeps max-width 90vw, and code blocks never wrap mid-token', () => {
+test('the drawer has no stage tracker, request and response blocks, or Technical width change', () => {
+  const script = read('public/scripts/narration-drawer.js');
   const css = read('public/css/narration.css');
-  assert.match(css, /\.narration-drawer\[data-detail="technical"\] \{\s*width: 440px;\s*\}/);
-  const base = css.match(/\.narration-drawer \{([^}]*)\}/);
-  assert.match(base[1], /width: 340px;/, 'Business keeps the narrow panel');
-  assert.match(base[1], /max-width: 90vw;/);
-  const pre = css.match(/\.narration-pre \{([^}]*)\}/);
-  assert.ok(pre, 'the code block rule exists');
-  assert.match(pre[1], /white-space: pre;/);
-  assert.match(pre[1], /overflow-x: auto;/);
-  assert.match(pre[1], /font-size: 11px;/);
-  assert.doesNotMatch(pre[1], /pre-wrap|anywhere/);
+  assert.doesNotMatch(script, /setStage|redact|technicalOnly|narration-stage|narration-raw|narration-compare/);
+  assert.doesNotMatch(css, /narration-stages|narration-stage|narration-raw|narration-pre|narration-compare/);
+  assert.doesNotMatch(css, /data-detail="technical"\] \{/, 'Technical view keeps the same width');
+  assert.match(css, /\.narration-drawer \{[^}]*width: 340px;/);
 });
