@@ -61,7 +61,8 @@
         <button id="add-to-basket" data-device-id="{{device.id}}" class="btn btn-primary" style="flex:1">Add to basket</button>
       </div>
       <div class="detail-paypal-actions">
-        <div data-storefront-payment data-kind="device" data-device-id="{{device.id}}">
+        <div data-storefront-payment data-kind="device" data-device-id="{{device.id}}" data-stage="product">
+          <p class="express-checkout-label" data-express-label hidden>Express checkout</p>
           <div data-saved-methods></div>
           <div data-express-wallets class="express-wallets"></div>
           <div data-paypal-buttons></div>

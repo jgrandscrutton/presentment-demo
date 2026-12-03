@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { basketItems, total: basketTotal } = require('../services/storefront-quote');
 const { store } = require('../config/payment-runtime');
+const { isLocalRequest } = require('../routing-demo');
 
 function getCartSummary(req) {
   const cart = basketItems(req.session.cart);
@@ -60,7 +61,11 @@ router.get('/confirmation', (req, res) => {
   const order = req.session.lastOrder;
   if (!order) return res.redirect('/');
   const agreement = order.agreementId ? store.get('agreement', order.agreementId, req.session.billingOwner) : undefined;
-  res.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order: { ...order, ...(agreement ? { billingStatus: agreement.status } : {}) } });
+  // The merchant console link is for local viewers only, and only when the console is reachable from here.
+  const consoleHref = order.consoleEventId && isLocalRequest(req) && res.locals.consoleAvailable === true
+    ? `/demo/log#event-${encodeURIComponent(order.consoleEventId)}`
+    : undefined;
+  res.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order: { ...order, ...(agreement ? { billingStatus: agreement.status } : {}) }, consoleHref });
 });
 
 module.exports = router;

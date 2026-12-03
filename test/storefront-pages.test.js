@@ -187,3 +187,24 @@ test('no shopper page carries an unbacked delivery, returns or support offer', a
     for (const pattern of UNBACKED_OFFERS) assert.ok(!pattern.test(text), `${pagePath} still shows ${pattern}`);
   }
 });
+
+// The confirmation page renders with a fixed order, so the Technical-only rule is tested without a payment.
+function renderConfirmation(order) {
+  return new Promise((resolve, reject) => {
+    app.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order, consoleHref: undefined }, (error, html) => (error ? reject(error) : resolve(html)));
+  });
+}
+
+test('the confirmation page hides the transaction ID in Business view and shows it only in Technical view', async () => {
+  const html = await renderConfirmation({ transactionId: 'preview-txn-0001', total: 1199, cart: [] });
+  const line = '<p class="payment-receipt" data-audience="technical">Transaction: <strong>preview-txn-0001</strong></p>';
+  assert.ok(html.includes(line), 'the transaction line is still in the markup for the Technical view');
+  // The rule the storefront relies on lives once, in the storefront-wide style.css: the line is display:none unless
+  // common.js has set data-audience="technical" on <html>. The confirmation page no longer repeats it.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const rule = 'html:not([data-audience="technical"]) [data-audience="technical"] { display: none !important; }';
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.ok(css.includes(rule), 'the storefront-wide rule in style.css hides the Technical-only line in Business view');
+  assert.equal(html.includes(rule), false, 'the confirmation page does not repeat the rule');
+});

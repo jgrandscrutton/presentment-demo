@@ -1,6 +1,6 @@
 # Merchant & Co. Braintree sales demo
 
-A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. It has two parts: a shopper storefront that takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages on its pages, and a merchant console that shows how each payment is routed to the right merchant account, with proof from Braintree.
+A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. It has two parts. The shopper storefront takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages on its pages, and pay by bank (iDEAL and Bancontact) where the Sandbox allows it. It shows Braintree features along the shopper's path: express checkout, Hosted Fields, a 3D Secure scenario picker, saved cards and recurring plans, with a stage tracker and a developer panel that shows each request and response. The merchant console is the back office after the sale: Activity (capture, refund, void), Disputes and Reports. It also shows how a payment is routed to the right merchant account, with proof from Braintree.
 
 Everything here runs against the Braintree Sandbox. No real money moves, and the demo is not a production integration.
 
@@ -23,16 +23,16 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
    ```bash
    npm start
    ```
-6. Open the hub link the start-up banner prints, `Start here (demo hub): http://localhost:3000/demo` with the default `HOST`, on the same computer. The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only.
+6. Open the storefront at `http://localhost:3000/` on the same computer, with the default `HOST`. The start-up banner prints the merchant console link (`http://localhost:3000/demo/log`). The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only.
 
 ## URL map
 
 | URL | What it is |
 | --- | --- |
 | `http://localhost:3000/` | Shopper storefront (Merchant & Co.) |
-| `http://localhost:3000/demo` | **Start here**: a promise line and five stops in pitch order (about ten minutes), then a collapsed **Full walkthrough (eight steps)**, and the Questions block |
+| `http://localhost:3000/demo` | Redirects to **Activity**. The old **Start here** hub is retired |
 | `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
-| `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every step |
+| `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every payment and action, including storefront sales (**Storefront purchase**) |
 | `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send sample notification" |
 | `http://localhost:3000/demo/reports` | **Reports**: payments across every account (read-only) |
 | `http://localhost:3000/demo/preflight` | **Readiness check** (includes **Reset demo**) |
@@ -65,9 +65,9 @@ The verify commands do not delete what they create. Check the Sandbox Control Pa
 
 ## Documentation
 
-- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the five stops, the "What's happening" storefront panel, the returning PayPal customer set-up, recovery tips.
-- [docs/demo-scripts/10-minute-business-demo.md](docs/demo-scripts/10-minute-business-demo.md): timed script for a business audience, following the five stops (times are estimates until a timed rehearsal).
-- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience.
+- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the storefront journey (product, basket, checkout, confirmation, then the console), the 3D Secure scenarios, pay by bank, the "What's happening" developer panel, the returning PayPal customer set-up, recovery tips.
+- [docs/demo-scripts/10-minute-business-demo.md](docs/demo-scripts/10-minute-business-demo.md): timed script for a business audience, following the storefront journey and then the back office (times are estimates until a timed rehearsal).
+- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, with the requests and responses in the developer panel.
 - [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
 - [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.
 - [docs/sandbox-test-data.md](docs/sandbox-test-data.md): test cards, trigger amounts and test values.

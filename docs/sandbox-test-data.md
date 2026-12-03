@@ -6,9 +6,11 @@ Labels below are as shown on screen. "Technical only" means the detail shows onl
 
 ## Before a live session
 
-- **Bank check cards.** Check that the 3D Secure settings on the merchant accounts used by the console work. The cards `4000 0000 0000 2701` and `4000 0000 0000 2503` must succeed, and the Sandbox "Purchase Authentication" page must load.
+- **Bank check cards.** Check that the 3D Secure settings on the merchant accounts used by the storefront and the console work. The cards `4000 0000 0000 2701` and `4000 0000 0000 2503` must succeed, and the Sandbox "Purchase Authentication" page must load. Run all four storefront scenario cards once (see [Storefront scenario picker](#storefront-scenario-picker)).
 - **Fraud presets are optional.** They need Fraud Protection Advanced enabled in the Sandbox Control Panel. Enable it, or skip the two fraud presets. Without it, the console says that no review decision came back.
 - **PayPal.** Have a PayPal Sandbox buyer account ready for the approval window. In rehearsal, run the PayPal decline and rejection once each, and check the Pay Later label.
+- **Local payment methods (iDEAL and Bancontact).** Check that the Sandbox has local payment methods enabled, and that the storefront's merchant accounts include an active EUR account. Without both, the **Pay by bank** section stays hidden on checkout. Braintree's notes say local payment methods cannot be vaulted or used for recurring charges. Check in rehearsal, because this Sandbox's setting is not confirmed in this repository.
+- **Apple Pay and Google Pay.** Apple Pay needs Safari on an Apple device over HTTPS. Google Pay needs enabling in the Sandbox. See [presenting-over-https.md](presenting-over-https.md).
 - **Returning PayPal customer (check in rehearsal).** Use the same Sandbox buyer. Buy a plan with PayPal on the storefront first, which saves the PayPal account, then open a device page in the same browser session. The PayPal button should show the saved account. Automated checks cannot sign in as a Sandbox buyer, so this button has not been seen live from this repository. See [Returning PayPal customer](presenter-guide.md#returning-paypal-customer).
 - **Disputes.** Run the chargeback dispute preset early, so the dispute is in the inbox before you need it.
 - **Reports.** Other people's traffic on the same merchant accounts is included in the numbers. Settled sales appear in the batch for the next settlement date, not straight away.
@@ -25,6 +27,8 @@ Labels below are as shown on screen. "Technical only" means the detail shows onl
 | Bank check: challenge | 4000 0000 0000 2503 | 01/29 | Any 3 digits | 3D Secure 2 bank check panel |
 | Bank check: fails without a challenge | 4000 0000 0000 2925 | 01/29 | Any 3 digits | 3D Secure 2 bank check panel and presenter notes |
 | Bank check: fails after a challenge | 4000 0000 0000 2370 | 01/29 | Any 3 digits | Presenter notes |
+
+The four bank check cards (2701, 2503, 2370 and 2925) are the storefront scenario picker's cards too. The picker fills in the number, expiry `01/29` and CVV `123`, and never shows the CVV.
 
 Notes:
 
@@ -54,6 +58,22 @@ The Authentication Insight line appears in the **3D Secure 2 bank check** panel,
 - `psd2`: "Braintree expects this payment to fall under PSD2 strong customer authentication, so the bank check is needed."
 - `unregulated`: "Braintree does not expect this payment to fall under any strong customer authentication rules."
 - `unavailable`: "Braintree could not tell whether strong customer authentication rules apply to this payment."
+
+## Storefront scenario picker
+
+The storefront's **Test card scenario** choice (checkout payment, and the card payment panel on plan and billing-model pages) fills in one of these cards. Expiry is `01/29` and the CVV is `123`. The CVV is never shown in the panel.
+
+| Choice on screen | Card number | Bank page | Expected result in the store |
+| --- | --- | --- | --- |
+| Frictionless pass | 4000 0000 0000 2701 | No bank page | Bank check passes. Braintree authorises the payment. |
+| Challenge pass | 4000 0000 0000 2503 | Asks for code `1234` | Bank check passes. Braintree authorises the payment. |
+| Challenge fail | 4000 0000 0000 2370 | Asks for code `1234`, then fails | Bank check fails, so the store stops before taking payment. Nothing is charged. |
+| Frictionless fail | 4000 0000 0000 2925 | No bank page | Bank check fails, so the store stops before taking payment. Nothing is charged. |
+| Your own test card | Typed by the presenter | Depends on the card | No expected result |
+
+- **Prefill is not yet confirmed live.** Check in rehearsal that Hosted Fields accepts the prefilled number, expiry and CVV in your Sandbox.
+- **Expected is not a promise.** The panel's 3D Secure step shows **Expected** next to **Braintree returned**. If they differ, it says **They differ**, and the store follows what Braintree returned.
+- **Pay by bank has no trigger amounts.** The euro amount comes from the store's quote, converted at a fixed demo rate. It is not a Sandbox trigger.
 
 ## Trigger amounts
 
@@ -89,7 +109,7 @@ The console reads the routes from the connected Sandbox at start-up, and again w
 | USD | One-time | US Store – One-time | Optional |
 | USD | Recurring | US Store – Subscriptions | Optional |
 
-- **Hub step 3 uses the euro route in this Sandbox.** EUR is the currency whose route requires a bank check here, so step 3 is a euro payment. Say so. **Routing rules** chooses which account takes each route. It does not change the bank check setting, which comes from the routing policy file (EUR defaults to required, other currencies to optional). Change it there before the session, not on stage.
+- **The bank check preset uses the euro route in this Sandbox.** EUR is the currency whose route requires a bank check here, so the bank check preset is a euro payment. Say so. **Routing rules** chooses which account takes each route. It does not change the bank check setting, which comes from the routing policy file (EUR defaults to required, other currencies to optional). Change it there before the session, not on stage.
 - **Required** means the panel says "Required for this payment" and "The payment only goes ahead if the bank confirms the customer." **Optional** lets you untick **Run the bank check** to pay without it.
 - An unsupported currency (the first of JPY, CHF, SEK, NOK, PLN and CZK that your Sandbox does not include) gets a "no merchant account" preset, for example "JPY no merchant account". Its subtitle says "No merchant account takes this currency, so nothing is sent to Braintree." It stops before Braintree is called. In the Sandbox used for the rehearsal, which has GBP, EUR and USD accounts, that is JPY.
 - The USD split (one account for one-time payments, another for subscriptions) is the merchant's routing policy, not a Braintree limit.
@@ -163,3 +183,7 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | How this payment ran (the steps after a run) | Run a payment, below Routing and proof. Hidden until a payment runs |
 | What's happening (storefront checkout steps) | Storefront, presenter bar, **What's happening**. Closed by default |
 | Redacted route, amount and result evidence | Activity (`/demo/log`), Technical only |
+| Storefront scenario picker and expected result | Storefront checkout payment (and the card payment panel on plan pages); the 3D Secure step in **What's happening** |
+| Storefront request and response blocks (redacted) | Storefront, **What's happening**, Technical view only |
+| Pay by bank (iDEAL, Bancontact) | Storefront checkout payment, under **Pay by bank**. Hidden when local payment methods are not available |
+| Storefront sale in Activity | Activity (`/demo/log`), as **Storefront purchase**. Reached from **View in the merchant console** on the confirmation page |

@@ -51,6 +51,9 @@
       <h2 class="narration-heading" id="narration-heading" tabindex="-1">What's happening</h2>
       <button type="button" class="narration-close" data-narration-close>Close</button>
     </div>
+    <section class="narration-stages" aria-label="Where the shopper is">
+      <ol class="narration-stage-list" id="narration-stage-list"></ol>
+    </section>
     <div class="narration-controls">
       <div class="narration-detail" role="group" aria-label="Detail level">
         <button type="button" data-narration-detail="business" aria-pressed="true">Business</button>
@@ -97,6 +100,7 @@
   <script src="https://js.braintreegateway.com/web/3.148.0/js/three-d-secure.min.js" defer></script>
   <script src="https://js.braintreegateway.com/web/3.148.0/js/apple-pay.min.js" defer></script>
   <script src="https://js.braintreegateway.com/web/3.148.0/js/google-payment.min.js" defer></script>
+  <script src="https://js.braintreegateway.com/web/3.148.0/js/local-payment.min.js" defer></script>
   {{/if}}
   <script src="/scripts/narration-drawer.js" defer></script>
   <script src="/scripts/storefront-payment.js" defer></script>

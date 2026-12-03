@@ -175,3 +175,8 @@
     display: none;
   }
 }
+
+/* The separator between Storefront and Merchant console. */
+.presenter-bar-sep {
+  color: rgba(255, 255, 255, 0.5);
+}

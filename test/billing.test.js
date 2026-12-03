@@ -260,3 +260,74 @@ test('yearly billing uses a yearly plan even when a monthly plan override is con
   assert.equal(f.creates[0].planId, 'presentment_gbp_12m');
   assert.equal(f.creates[0].price, '24.00'); assert.equal(f.creates[0].firstBillingDate, '2027-01-31');
 });
+
+// Storefront sales reach the merchant console through an injected recorder, and a failing recorder never fails the sale.
+function consoleFixture(t, { recorder, accounts } = {}) {
+  const f = fixture(t);
+  const recorded = [];
+  if (accounts) f.gateway.merchantAccount.all = callback => callback(null, accounts);
+  const billing = createBillingService({ gateway: f.gateway, store: f.store, consoleRecorder: () => recorder ?? (input => { recorded.push(input); return { eventId: `evt-${recorded.length}` }; }) });
+  return { ...f, billing, recorded };
+}
+
+test('a successful sale is recorded once, and its console event id is kept on the receipt', async t => {
+  const f = consoleFixture(t);
+  const receipt = await f.billing.checkout({ prepared: f.prepared({ kind: 'device', deviceId: 'iphone-16-pro' }), owner: 'owner-a', nonce: 'card-verified' });
+  assert.equal(f.sales.length, 1);
+  assert.equal(f.recorded.length, 1);
+  assert.deepEqual({ paymentMethod: f.recorded[0].paymentMethod, kind: f.recorded[0].kind }, { paymentMethod: 'card', kind: 'device' });
+  assert.equal(f.recorded[0].transaction.id, receipt.transactionId);
+  assert.equal(receipt.consoleEventId, 'evt-1');
+});
+
+test('a recording failure is logged and the checkout still succeeds without an event id', async t => {
+  const f = consoleFixture(t, { recorder: () => { throw new Error('console store unavailable'); } });
+  const receipt = await f.billing.checkout({ prepared: f.prepared({ kind: 'device', deviceId: 'iphone-16-pro' }), owner: 'owner-a', nonce: 'paypal-new' });
+  assert.equal(receipt.consoleEventId, undefined);
+  assert.equal(receipt.transactionId, 'tx-1');
+});
+
+test('a missing recorder function is skipped without failing the sale', async t => {
+  const f = consoleFixture(t);
+  const billing = createBillingService({ gateway: f.gateway, store: f.store, consoleRecorder: () => undefined });
+  const receipt = await billing.checkout({ prepared: f.prepared({ kind: 'device', deviceId: 'iphone-16-pro' }), owner: 'owner-a', nonce: 'paypal-new' });
+  assert.equal(receipt.consoleEventId, undefined);
+});
+
+test('a EUR account is found only when it is active; GBP lookups are unchanged', async t => {
+  const eur = consoleFixture(t, { accounts: [{ id: 'gbp', default: true, currencyIsoCode: 'GBP' }, { id: 'eur-off', currencyIsoCode: 'EUR', status: 'suspended' }] });
+  await assert.rejects(eur.billing.merchantAccount('EUR'), /No active EUR/);
+  const active = consoleFixture(t, { accounts: [{ id: 'gbp', default: true, currencyIsoCode: 'GBP' }, { id: 'eur', currencyIsoCode: 'EUR', status: 'active' }] });
+  assert.equal((await active.billing.merchantAccount('EUR')).id, 'eur');
+  assert.equal((await active.billing.merchantAccount()).id, 'gbp');
+});
+
+test('pay by bank charges the stored EUR amount on the EUR account, never vaults, and needs a started payment', async t => {
+  const f = consoleFixture(t, { accounts: [{ id: 'gbp', default: true, currencyIsoCode: 'GBP' }, { id: 'eur', currencyIsoCode: 'EUR', status: 'active' }] });
+  const prepared = f.prepared({ kind: 'device', deviceId: 'iphone-16-pro' });
+  prepared.localPayment = { amount: '1414.82', currency: 'EUR', rate: '1.18', methods: ['ideal', 'bancontact'], merchantAccountId: 'eur' };
+  await assert.rejects(f.billing.checkout({ prepared, owner: 'owner-a', nonce: 'local-approved', localPayment: { paymentType: 'ideal' } }), /Start the bank payment/);
+  assert.equal(f.sales.length, 0);
+  prepared.localPayment.paymentId = 'bank-payment-1234';
+  const receipt = await f.billing.checkout({ prepared, owner: 'owner-a', nonce: 'local-approved', localPayment: { paymentType: 'ideal' }, savePaymentMethod: true, email: 'buyer@example.test' });
+  assert.equal(f.sales.length, 1);
+  assert.equal(f.sales[0].amount, '1414.82');
+  assert.equal(f.sales[0].merchantAccountId, 'eur');
+  assert.equal(f.sales[0].options.storeInVaultOnSuccess, undefined);
+  assert.equal(f.sales[0].options.submitForSettlement, true);
+  assert.equal(f.recorded.at(-1).paymentMethod, 'local_payment');
+  assert.deepEqual(receipt.localPayment, { paymentType: 'ideal', amount: '1414.82', currency: 'EUR', rate: '1.18' });
+  assert.equal(f.store.list('method', 'owner-a').length, 0);
+});
+
+test('local payments are refused for plans, and trace entries record redacted requests only', async t => {
+  const f = consoleFixture(t);
+  const plan = f.prepared({ kind: 'plan', planId: 'basic', contractLengthId: '12month' });
+  await assert.rejects(f.billing.checkout({ prepared: plan, owner: 'owner-a', nonce: 'paypal-new', billingConsent: true, localPayment: { paymentType: 'ideal' } }), /not available/);
+  const prepared = f.prepared({ kind: 'device', deviceId: 'iphone-16-pro' });
+  const trace = [];
+  await f.billing.checkout({ prepared, owner: 'owner-a', nonce: 'card-verified', email: 'buyer@example.test', trace });
+  assert.deepEqual(trace.map(entry => entry.endpoint), ['transaction.sale']);
+  assert.equal(trace[0].request.customer.email, 'b***@example.test');
+  assert.doesNotMatch(JSON.stringify(trace), /card-verified|buyer@example\.test/);
+});

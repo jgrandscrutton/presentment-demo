@@ -2,7 +2,7 @@
  * Shared console base: reset, type scale, the console shell (header, footer,
  * skip link), the page-head pattern, labels, status, surfaces and buttons.
  * Page rules live in the page sheets (demo.css, log.css, disputes.css,
- * reports.css, preflight.css, routes.css, start.css).
+ * reports.css, preflight.css, routes.css).
  */
 
 *,

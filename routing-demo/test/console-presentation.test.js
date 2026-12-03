@@ -58,7 +58,7 @@ test('browser 404 and 503 responses render the branded console page with a way b
   assert.match(notFound.headers.get('content-type'), /text\/html/);
   const notFoundBody = await notFound.text();
   assert.match(notFoundBody, /could not find that page/);
-  assert.match(notFoundBody, /Back to Start here/);
+  assert.match(notFoundBody, /Back to Activity/);
   assert.match(notFoundBody, /class="routing-demo"/);
   assert.match(notFoundBody, /Open the storefront<span class="visually-hidden"> \(leaves the console\)<\/span>/);
 
@@ -66,7 +66,7 @@ test('browser 404 and 503 responses render the branded console page with a way b
   assert.equal(unavailable.status, 503);
   const unavailableBody = await unavailable.text();
   assert.match(unavailableBody, /gateway is unavailable/);
-  assert.match(unavailableBody, /Back to Start here/);
+  assert.match(unavailableBody, /Back to Activity/);
 
   const crashed = await fetch(`${base}/demo/crash`, { headers: html });
   assert.equal(crashed.status, 500);
@@ -215,12 +215,14 @@ test('the phone header keeps the brand and Presenter names for assistive tech wh
 
 test('the navigation has the agreed sections and no in-console link to the old runner path', () => {
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
-  for (const label of ['Start here', 'Run a payment', 'Activity', 'Disputes', 'Readiness check', 'Routing rules']) {
+  for (const label of ['Activity', 'Disputes', 'Reports', 'Run a payment', 'Readiness check', 'Routing rules']) {
     assert.match(header, new RegExp(`>${label}<`), label);
   }
   assert.match(header, /href="\/demo\/payments"/);
   assert.doesNotMatch(header, /href="\/demo#runner"/);
   assert.doesNotMatch(header, /href="\/demo"[^>]*>Run a payment/);
+  assert.doesNotMatch(header, />Start here</, 'the Start here hub is retired');
+  assert.match(header, /<a class="brand" href="\/demo\/log">/, 'the logo opens Activity');
 });
 
 test('the runner preview markup marks technical detail for the Technical view', () => {
@@ -257,9 +259,9 @@ test('the storefront engine renders the presenter bar partial with its links and
   const bar = template({ consoleAvailable: true }).replace(/<script>[\s\S]*?<\/script>/, '');
   assert.match(bar, /class="presenter-bar" id="presenter-bar"/);
   assert.match(bar, /Merchant &amp; Co\. demo/);
-  assert.match(bar, /href="\/demo">Start here/);
+  assert.doesNotMatch(bar, /Start here/);
   assert.match(bar, /href="\/">Storefront/);
-  assert.match(bar, /href="\/demo\/payments">Merchant console/);
+  assert.match(bar, /href="\/demo\/log">Merchant console/);
   assert.match(bar, /Braintree Sandbox/);
   assert.match(bar, /aria-expanded="true">Hide bar/);
   assert.doesNotMatch(bar, /class="routing-demo"|site-header/);
@@ -489,4 +491,41 @@ test('the console head loads the labels script after common.js, with the indigo 
   const common = head.indexOf('/scripts/console/common.js');
   const labels = head.indexOf('/scripts/console/labels.js');
   assert.ok(common > 0 && labels > common, 'labels.js follows common.js');
+});
+
+test('the retired Start here hub is gone, and /demo opens Activity or the runner', async (t) => {
+  const routingDemoRouter = require('../routes/demo');
+  const { ALSO_AVAILABLE } = require('../presentation/story');
+  const app = express().use(createRoutingDemoApp({
+    routers: {
+      demo: routingDemoRouter,
+      demoLog: sentinel('log'),
+      demoDisputes: sentinel('disputes'),
+      demoPreflight: sentinel('preflight'),
+      demoRoutes: sentinel('routes'),
+      demoOperations: sentinel('ops'),
+      demoRecurringApi: sentinel('recurring'),
+      demoApi: sentinel('api'),
+    },
+    store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
+  }));
+  const server = await new Promise((resolve) => {
+    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const plain = await fetch(`${base}/demo`, { redirect: 'manual' });
+  assert.equal(plain.status, 302);
+  assert.equal(plain.headers.get('location'), '/demo/log');
+
+  const legacy = await fetch(`${base}/demo?preset=eur-one-time`, { redirect: 'manual' });
+  assert.equal(legacy.status, 302);
+  assert.equal(legacy.headers.get('location'), '/demo/payments?preset=eur-one-time');
+
+  assert.equal(fs.existsSync(path.join(ROOT, 'views', 'start.hbs')), false, 'the Start here view is deleted');
+  assert.equal(fs.existsSync(path.join(ROOT, 'public', 'css', 'console', 'start.css')), false, 'the Start here stylesheet is deleted');
+  assert.equal(fs.existsSync(path.join(ROOT, 'presentation', 'hub.js')), false, 'the hub view model is deleted');
+
+  assert.ok(ALSO_AVAILABLE.length > 0 && ALSO_AVAILABLE.every((entry) => entry.reason.length > 40));
 });

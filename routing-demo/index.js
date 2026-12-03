@@ -44,6 +44,7 @@ const {
   PROJECT_ROOT,
 } = require('./paths');
 const { createViewEngine } = require('./view-engine');
+const { recordStorefrontTransaction } = require('./lib/storefront-events');
 
 const VIEWS_DIRECTORY = path.join(__dirname, 'views');
 const PUBLIC_DIRECTORY = path.join(__dirname, 'public');
@@ -79,7 +80,7 @@ function isApiRequest(req) {
 const CONSOLE_ERROR_COPY = Object.freeze({
   404: Object.freeze({
     heading: 'We could not find that page.',
-    message: 'The link may be out of date or the page may have moved. Start again from Start here.',
+    message: 'The link may be out of date or the page may have moved. Go to Activity to carry on.',
   }),
   503: Object.freeze({
     heading: 'The gateway is unavailable right now.',
@@ -87,11 +88,11 @@ const CONSOLE_ERROR_COPY = Object.freeze({
   }),
   500: Object.freeze({
     heading: 'The demo could not complete that request.',
-    message: 'Something went wrong on the demo server. Go back to Start here and try again.',
+    message: 'Something went wrong on the demo server. Go to Activity and try again.',
   }),
   generic: Object.freeze({
     heading: 'That request could not be completed.',
-    message: 'Go back to Start here and try again from the beginning of the demo.',
+    message: 'Go to Activity and carry on from there.',
   }),
 });
 
@@ -485,7 +486,7 @@ function describeConsoleAccess({
   const warnings = [];
 
   if (isLoopbackHost(host)) {
-    lines.push(`Start here (demo hub): ${local}/demo`);
+    lines.push(`Merchant console:       ${local}/demo/log`);
     lines.push(`Shopper storefront:    ${local}/`);
   } else if (isWildcardHost(host)) {
     const storefront = addresses.length > 0
@@ -723,6 +724,7 @@ module.exports = {
   isLoopbackHost,
   isLocalRequest,
   migrateLegacyState,
+  recordStorefrontTransaction,
   remoteConsoleAllowed,
   requireLocalConsole,
   requireSameOriginWrites,

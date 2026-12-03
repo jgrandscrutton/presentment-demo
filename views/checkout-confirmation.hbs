@@ -10,6 +10,7 @@
     <h2 style="font-size:1.8rem;font-weight:800;color:var(--pp-navy);margin-bottom:12px">Thank you for your order!</h2>
     <p style="color:var(--pp-muted);margin-bottom:32px">{{#if order.isSetupOnly}}Your payment method has been saved. Future charges follow the billing terms you approved.{{else}}Your payment has been processed successfully.{{/if}}</p>
     {{#if order.agreementId}}<p>Your plan status: <strong>{{order.billingStatus}}</strong>.</p>{{/if}}
+    {{#if order.localPayment}}<p style="color:var(--pp-muted);margin-bottom:24px">Charged in euros: {{euro order.localPayment.amount}} at a demo exchange rate of {{order.localPayment.rate}}. No real money moves.</p>{{/if}}
 
     <div style="background:#fff;border:1px solid #E0E8F0;border-radius:var(--radius);padding:28px;text-align:left;margin-bottom:32px">
       {{#if order.transactionId}}<p class="payment-receipt" data-audience="technical">Transaction: <strong>{{order.transactionId}}</strong></p>{{/if}}
@@ -29,6 +30,7 @@
       </div>
     </div>
 
+    {{#if consoleHref}}<p style="margin-bottom:16px"><a href="{{consoleHref}}" class="btn btn-outline">View in the merchant console</a></p>{{/if}}
     <a href="/devices" class="btn btn-primary">Continue shopping</a>
   </div>
 </section>

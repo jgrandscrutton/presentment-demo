@@ -312,7 +312,7 @@ test('the start-up banner only promises links the guard will accept', () => {
   const lan = ['192.168.1.20'];
   const loopback = describeConsoleAccess({ host: '127.0.0.1', port: 3000, environment: {}, addresses: lan });
   assert.deepEqual(loopback.lines, [
-    'Start here (demo hub): http://localhost:3000/demo',
+    'Merchant console:       http://localhost:3000/demo/log',
     'Shopper storefront:    http://localhost:3000/',
   ]);
   assert.deepEqual(loopback.warnings, []);

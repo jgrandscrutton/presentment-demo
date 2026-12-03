@@ -2,6 +2,7 @@ const devices = require('../data/devices');
 const { allPlans } = require('../data/plans');
 const { money } = require('./billing-schedule');
 const { formatMoney } = require('./format');
+const { convertGbpAmount, getDemoRate } = require('../routing-demo/lib/money/demo-fx');
 
 function invalid(message) {
   const error = new Error(message);
@@ -125,4 +126,17 @@ function demoQuote(input) {
   };
 }
 
-module.exports = { deviceItem, basketItems, total, quote, demoQuote, consentText };
+// Pay by bank: one-off basket and device orders only. The EUR amount is converted on the server at the fixed demo rate.
+const LOCAL_PAYMENT_METHODS = Object.freeze(['ideal', 'bancontact']);
+function localPaymentTerms(prepared, merchantAccountId) {
+  if (prepared.billing || !(Number(prepared.amount) > 0)) return undefined;
+  return { amount: convertGbpAmount(prepared.amount, 'EUR'), currency: 'EUR', rate: getDemoRate('EUR').rate, methods: [...LOCAL_PAYMENT_METHODS], merchantAccountId };
+}
+
+// What the browser may see of local payment terms: never the merchant account id or a payment id.
+function publicLocalPayment(local) {
+  if (!local) return undefined;
+  return { amount: local.amount, currency: local.currency, rate: local.rate, methods: [...local.methods] };
+}
+
+module.exports = { deviceItem, basketItems, total, quote, demoQuote, consentText, localPaymentTerms, publicLocalPayment, LOCAL_PAYMENT_METHODS };

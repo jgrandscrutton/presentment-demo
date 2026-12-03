@@ -2,12 +2,10 @@
   <span class="presenter-bar-title">Merchant &amp; Co. demo</span>
   <nav class="presenter-bar-nav" aria-label="Demo sections">
     <ul>
-      {{#if consoleAvailable}}
-      <li><a href="/demo">Start here</a></li>
-      {{/if}}
       <li><a href="/">Storefront</a></li>
       {{#if consoleAvailable}}
-      <li><a href="/demo/payments">Merchant console</a></li>
+      <li class="presenter-bar-sep" aria-hidden="true">·</li>
+      <li><a href="/demo/log">Merchant console</a></li>
       {{else}}
       <li><span class="presenter-bar-note">The merchant console runs on the presenting computer.</span></li>
       {{/if}}
