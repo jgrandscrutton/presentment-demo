@@ -14,7 +14,6 @@ const {
   resolveBodyRoute,
   scenarioIdsFor,
 } = require('../intent');
-const { cardTriggeredScenarioIds } = require('../demo/scenarios');
 const { verifyThreeDSecure } = require('../three-d-secure');
 const { normalizeDeviceData } = require('./device-data');
 const { inspectNonceMethod } = require('./nonce');
@@ -38,18 +37,13 @@ async function runOneTimePayment({
 }, body) {
   const decision = resolveBodyRoute(body, accounts);
   const expectedOutcome = normalizeExpectedOutcome(body?.expectedOutcome);
-  // Fraud presets are triggered by their test card, not by a fixed amount, so
-  // their amount is validated like an approved payment.
-  const cardTriggered = cardTriggeredScenarioIds(accounts).has(
-    String(body?.scenarioId ?? '').trim().toLowerCase()
-  );
   let amount;
   let amountValidation;
   if (/^[A-Z]{3}$/.test(decision.intent.currency || '') && expectedOutcome) {
     amountValidation = validateDemoPaymentAmount(
       body?.amount,
       decision.intent.currency,
-      cardTriggered ? 'approved' : expectedOutcome
+      expectedOutcome
     );
     amount = amountValidation.valid ? amountValidation.amount : null;
   }

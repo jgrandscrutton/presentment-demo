@@ -37,7 +37,11 @@ html:not([data-audience="technical"]) [data-audience="technical"] {
   color: var(--color-text);
 }
 
-.audience-option[aria-pressed="true"] {
+/* The selected chip follows the view on <html>, not aria-pressed, so the
+   chip never shows the wrong choice while the page scripts are still loading.
+   common.js sets both, and the attribute is set before first paint. */
+html[data-audience="business"] [data-audience-option="business"],
+html[data-audience="technical"] [data-audience-option="technical"] {
   background: var(--color-surface);
   border-color: var(--color-border-strong);
   color: var(--color-text);

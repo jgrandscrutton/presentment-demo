@@ -6,7 +6,6 @@ const assert = require('node:assert/strict');
 const { runOneTimePayment } = require('../lib/payments/one-time-payment');
 const { normalizeDeviceData, DEVICE_DATA_MAX_LENGTH } = require('../lib/payments/device-data');
 const { summarizeGatewayResult } = require('../lib/braintree/summaries');
-const { buildDemoScenarios, cardTriggeredScenarioIds } = require('../lib/demo/scenarios');
 const { publicDecision } = require('../lib/intent');
 const { resolveRoute } = require('../lib/routing/resolve-route');
 const { redact, REDACTED } = require('../lib/inspector/redact');
@@ -203,50 +202,7 @@ test('a transaction without riskData carries no riskData key rather than an inve
   assert.equal(Object.hasOwn(summary.transaction, 'processedWithNetworkToken'), false);
 });
 
-// ---- Fraud presets ---------------------------------------------------------
-
-test('fraud presets are labelled as needing Fraud Protection Advanced and carry their documented test cards', () => {
-  const scenarios = buildDemoScenarios(ACCOUNTS);
-  const review = scenarios.find((scenario) => scenario.id === 'gbp-fraud-review');
-  const rejected = scenarios.find((scenario) => scenario.id === 'gbp-fraud-rejected');
-
-  assert.equal(review.fraudCardNumber, '4111140000000002');
-  assert.equal(review.expectedOutcome, 'approved');
-  assert.match(review.subtitle, /Optional\. Needs Fraud Protection Advanced in the Sandbox\./);
-  assert.equal(rejected.fraudCardNumber, '4000111111111511');
-  assert.equal(rejected.expectedOutcome, 'gateway_rejected');
-  assert.equal(rejected.cardTriggeredOutcome, true);
-  assert.match(rejected.subtitle, /Optional\. Needs Fraud Protection Advanced in the Sandbox\./);
-  assert.deepEqual([...cardTriggeredScenarioIds(ACCOUNTS)], ['gbp-fraud-rejected']);
-});
-
-test('a fraud rejection preset is validated by its card, not a trigger amount', async () => {
-  const rejection = {
-    success: false,
-    transaction: {
-      id: 'txn-fraud',
-      status: 'gateway_rejected',
-      gatewayRejectionReason: 'fraud',
-      amount: '10.00',
-      currencyIsoCode: 'GBP',
-      merchantAccountId: 'account-gbp',
-      paymentInstrumentType: 'credit_card',
-    },
-  };
-  const gateway = createGateway({ saleResult: rejection });
-
-  const result = await pay({
-    ...baseBody,
-    scenarioId: 'gbp-fraud-rejected',
-    expectedOutcome: 'gateway_rejected',
-    amount: '10.00',
-  }, gateway);
-
-  assert.equal(result.status, 200);
-  assert.equal(result.body.success, true);
-  assert.equal(result.body.demoOutcome.actual, 'gateway_rejected');
-  assert.equal(gateway.calls.sale.length, 1);
-});
+// ---- Simulated outcomes and risk decisions --------------------------------
 
 test('the amount-triggered gateway rejection still requires its exact Sandbox amount', async () => {
   const gateway = createGateway({ saleResult: approvedSale() });
@@ -258,7 +214,7 @@ test('the amount-triggered gateway rejection still requires its exact Sandbox am
   assert.equal(gateway.calls.sale.length, 0);
 });
 
-test('a fraud review preset is approved and its riskData decision is returned to the browser', async () => {
+test('an approved payment returns Braintree riskData decision to the browser', async () => {
   const gateway = createGateway({
     saleResult: approvedSale({
       riskData: { decision: 'Review', deviceDataCaptured: true },
@@ -267,7 +223,6 @@ test('a fraud review preset is approved and its riskData decision is returned to
 
   const result = await pay({
     ...baseBody,
-    scenarioId: 'gbp-fraud-review',
     deviceData: 'device-data-review-fixture',
   }, gateway);
 
@@ -305,15 +260,15 @@ test('a Braintree result that differs from the plan names the outcome with the r
   const { unexpectedOutcomeMessage } = require('../lib/payments/one-time-observation');
   assert.equal(
     unexpectedOutcomeMessage({ actual: 'gateway_rejected', expected: 'approved', paymentMethod: 'card', paymentApproved: false }),
-    'Braintree rejected this payment (Rejected by Braintree), but the plan was Approved.'
+    'Rejected by Braintree, but the plan was Approved.'
   );
   assert.equal(
     unexpectedOutcomeMessage({ actual: 'processor_declined', expected: 'approved', paymentMethod: 'paypal', paymentApproved: false }),
-    'Braintree declined this payment (Declined by PayPal), but the plan was Approved.'
+    'Declined by PayPal, but the plan was Approved.'
   );
   assert.equal(
     unexpectedOutcomeMessage({ actual: 'processor_declined', expected: 'approved', paymentMethod: 'card', paymentApproved: false }),
-    'Braintree declined this payment (Declined by the bank), but the plan was Approved.'
+    'Declined by the bank, but the plan was Approved.'
   );
   assert.equal(
     unexpectedOutcomeMessage({ actual: 'approved', expected: 'gateway_rejected', paymentMethod: 'paypal', paymentApproved: true }),

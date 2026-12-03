@@ -14,7 +14,7 @@
       </section>
 
       {{#if problem}}
-        <div class="route-message is-error" role="alert">
+        <div class="notice notice--failed route-message" role="alert">
           <span class="status-icon" aria-hidden="true">✕</span>
           <div>
             <strong>{{problem.headline}}</strong>
@@ -33,7 +33,7 @@
         </form>
         <p class="route-technical-note" data-audience="technical">The passcode is never shown in the browser or stored with the routing rules. The tool can assign active Sandbox merchant accounts to one-time and recurring routes. It cannot accept credentials, create merchant accounts or change account capabilities.</p>
       {{else}}
-        <div class="route-message is-warning" role="status">
+        <div class="notice notice--warning route-message" role="status">
           <span class="status-icon" aria-hidden="true">!</span>
           <div>
             <strong>Routing rules are switched off</strong>
@@ -73,7 +73,7 @@
       </p>
 
       {{#if notice}}
-        <div class="route-message is-success" role="status" aria-live="polite">
+        <div class="notice notice--success route-message" role="status" aria-live="polite">
           <span class="status-icon" aria-hidden="true">✓</span>
           <div>
             <strong>{{notice.title}}</strong>
@@ -82,7 +82,7 @@
         </div>
       {{/if}}
       {{#if problem}}
-        <div class="route-message is-error" role="alert">
+        <div class="notice notice--failed route-message" role="alert">
           <span class="status-icon" aria-hidden="true">✕</span>
           <div>
             <strong>{{problem.headline}}</strong>
@@ -137,7 +137,7 @@
             </div>
           </form>
         {{else}}
-          <div class="route-message is-warning" role="status">
+          <div class="notice notice--warning route-message" role="status">
             <span class="status-icon" aria-hidden="true">!</span>
             <div>
               <strong>No active currencies yet</strong>
@@ -146,7 +146,7 @@
           </div>
         {{/if}}
       {{else}}
-        <div class="route-message is-warning" role="status">
+        <div class="notice notice--warning route-message" role="status">
           <span class="status-icon" aria-hidden="true">!</span>
           <div>
             <strong>Editing is unavailable</strong>

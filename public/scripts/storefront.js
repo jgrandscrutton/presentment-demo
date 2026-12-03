@@ -1,3 +1,12 @@
+// The same rule as services/format.js: whole pounds drop the pence, and thousands take a comma.
+function formatMoney(value) {
+  const pence = Math.round(Number(value) * 100);
+  if (!Number.isFinite(pence)) return '';
+  const pounds = Math.floor(pence / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const rest = pence % 100;
+  return `£${pounds}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
+}
+
 document.querySelector('.nav-hamburger')?.addEventListener('click', event => {
   const expanded = event.currentTarget.getAttribute('aria-expanded') === 'true';
   event.currentTarget.setAttribute('aria-expanded', String(!expanded));
@@ -12,21 +21,21 @@ for (const selector of ['.colour-options', '.storage-options', '.contract-option
         button.classList.add('active');
         const price = document.getElementById('price-upfront');
         if (price && button.dataset.upfront) {
-          price.textContent = button.dataset.upfront;
+          price.textContent = formatMoney(button.dataset.upfront);
           document.querySelector('[data-paylater-message]')?.setAttribute('data-paylater-amount', button.dataset.upfront);
         }
         if (button.dataset.price) {
-          document.getElementById('plan-price').textContent = button.dataset.price;
+          document.getElementById('plan-price').textContent = formatMoney(button.dataset.price);
           document.getElementById('contract-summary').textContent = button.dataset.label;
           const badge = document.getElementById('discount-badge');
           badge.style.display = Number(button.dataset.discount) ? '' : 'none';
           badge.querySelector('.saving-badge').textContent = `Save ${button.dataset.discount}% vs monthly`;
         }
         if (button.dataset.amount) {
-          document.getElementById('topup-display').textContent = button.dataset.amount;
-          document.getElementById('summary-amount').textContent = button.dataset.amount;
+          document.getElementById('topup-display').textContent = formatMoney(button.dataset.amount);
+          document.getElementById('summary-amount').textContent = formatMoney(button.dataset.amount);
         }
-        if (button.dataset.threshold) document.getElementById('summary-threshold').textContent = button.dataset.threshold;
+        if (button.dataset.threshold) document.getElementById('summary-threshold').textContent = formatMoney(button.dataset.threshold);
       });
     });
   });

@@ -1,13 +1,13 @@
 const express = require('express');
 const exphbs = require('express-handlebars');
 const path = require('path');
-const cookieParser = require('cookie-parser');
 const logger = require('morgan');
 const session = require('express-session');
 const { randomUUID } = require('node:crypto');
 const { store, billing } = require('./config/payment-runtime');
 const { environment: braintreeEnvironment, buyerCountryFor } = require('./config/braintree-environment');
 const { createRoutingDemoApp } = require('./routing-demo');
+const { formatMoney } = require('./services/format');
 // The console's presenter bar partial is shared with the storefront layout.
 const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
 
@@ -30,7 +30,8 @@ app.engine('hbs', exphbs.engine({
     gt: (a, b) => a > b,
     incremented: n => n + 1,
     decremented: n => Math.max(0, n - 1),
-    itemTotal: (price, quantity) => (price * quantity).toFixed(2),
+    money: formatMoney,
+    itemTotal: (price, quantity) => formatMoney(Math.round(price * 100) * quantity / 100),
   }
 }));
 app.set('view engine', 'hbs');
@@ -42,7 +43,6 @@ app.use(logger('dev'));
 app.use(createRoutingDemoApp());
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
-app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(session({
   secret: process.env.SESSION_SECRET || store.secret(),

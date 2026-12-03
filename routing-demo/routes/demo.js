@@ -19,6 +19,11 @@ const {
   PAYMENT_METHOD_CARD,
   PAYMENT_METHOD_LABELS,
 } = require('../lib/payment-methods');
+const {
+  PAYMENT_TYPE_LABELS,
+  RECURRING_MODEL_LABELS,
+  OUTCOME_LABELS,
+} = require('../public/scripts/console/labels');
 const { resolveRoute } = require('../lib/routing/resolve-route');
 const { lowValueExemptionLimitFor } = require('../lib/three-d-secure');
 const { assertSandboxConfiguration } = require('../lib/braintree/config');
@@ -26,33 +31,12 @@ const {
   RUNNER_PATH,
   buildHubViewModel,
 } = require('../presentation/hub');
-
-const PAYMENT_TYPE_LABELS = Object.freeze({
-  one_time: 'One-time',
-  recurring: 'Recurring',
-});
+const { ALSO_AVAILABLE } = require('../presentation/story');
 
 // A link to one runner preset. Every preset id resolves through ?preset=.
 function presetHref(presetId) {
   return `${RUNNER_PATH}?preset=${encodeURIComponent(presetId)}`;
 }
-
-const ASSIGNMENT_LABELS = Object.freeze({
-  assigned: 'Assigned',
-  available_not_assigned: 'Available · not assigned',
-  inactive: 'Inactive · not eligible',
-});
-
-const ROLE_SOURCE_LABELS = Object.freeze({
-  policy: 'Your routing rules',
-  auto: 'Automatic',
-  mixed: 'Your rules and automatic',
-});
-
-const RECURRING_MODEL_LABELS = Object.freeze({
-  merchant_managed: 'You run the billing schedule',
-  braintree_subscription: 'Braintree runs the billing schedule',
-});
 
 const CATALOG_STATUS_LABELS = Object.freeze({
   ok: 'Connected',
@@ -66,13 +50,6 @@ const POLICY_STATUS_LABELS = Object.freeze({
   not_loaded: 'Automatic routing only',
   ignored: 'Routing rules need review',
   rejected: 'Routing rules need review',
-});
-
-// Short badges for each preset. Card routes say what the bank check is; the
-// Wallet and subscription presets say what the customer or Braintree does.
-const THREE_D_SECURE_BADGES = Object.freeze({
-  required: '3D Secure required',
-  optional: '3D Secure optional',
 });
 
 function discoveredDateLabel(value) {
@@ -90,31 +67,33 @@ function discoveredDateLabel(value) {
   }
 }
 
-function presetBadges(scenario) {
-  if (scenario.unsupported) return [];
-
-  const badges = [];
+// The chip beside the selected preset: the payment method for a wallet, the bank
+// check when this route requires it, and the plan when Braintree runs the schedule.
+function presetChipLabel(scenario) {
+  if (scenario.unsupported) return '';
+  const chips = [];
   if (scenario.paymentMethod && scenario.paymentMethod !== PAYMENT_METHOD_CARD) {
-    badges.push({
-      label: PAYMENT_METHOD_LABELS[scenario.paymentMethod] || scenario.paymentMethod,
-      tone: 'wallet',
-    });
-  } else if (THREE_D_SECURE_BADGES[scenario.threeDSecurePolicy]) {
-    badges.push({
-      label: THREE_D_SECURE_BADGES[scenario.threeDSecurePolicy],
-      tone: scenario.threeDSecurePolicy,
-    });
+    chips.push(PAYMENT_METHOD_LABELS[scenario.paymentMethod] || scenario.paymentMethod);
+  } else if (scenario.threeDSecurePolicy === 'required') {
+    chips.push('3D Secure required');
   }
   if (scenario.recurringModel === 'braintree_subscription') {
-    badges.push({ label: 'Plan available', tone: 'plan' });
+    chips.push('Plan available');
   }
-  return badges;
+  return chips.join(' · ');
 }
 
-const THREE_D_SECURE_POLICY_LABELS = Object.freeze({
-  required: 'Required',
-  optional: 'Optional',
-});
+// Business-readable account names, keyed by merchant account ID. The form
+// carries them as JSON so the console can name a returned account.
+function accountLabelsFor(catalog) {
+  const labels = {};
+  for (const account of catalog) {
+    if (account?.merchantAccountId && account.label) {
+      labels[account.merchantAccountId] = account.label;
+    }
+  }
+  return labels;
+}
 
 function currencyDisplayName(currency) {
   try {
@@ -151,47 +130,6 @@ function buildCurrencyOption(currency, unsupported = false) {
       'gateway_rejected'
     ),
     unsupported,
-  };
-}
-
-// Shown beside the account status as an aria-hidden glyph, so screen readers
-// hear only the status words.
-const ACCOUNT_STATUS_GLYPHS = Object.freeze({ active: '✓', pending: '!', suspended: '!' });
-
-function toAccountView(account) {
-  const paymentTypes = Array.isArray(account.paymentTypes)
-    ? account.paymentTypes
-    : [];
-  const paymentMethods = Array.isArray(account.paymentMethods)
-    ? account.paymentMethods
-    : [];
-
-  return {
-    ...account,
-    statusClass: `status-${String(account.status || 'unknown').replace(/[^a-z0-9_-]/gi, '-')}`,
-    statusLabel: account.status === 'active' ? 'Active' : String(account.status || 'Unknown').replace(/_/g, ' '),
-    statusGlyph: ACCOUNT_STATUS_GLYPHS[account.status] || '',
-    paymentTypes: paymentTypes.map((paymentType) => {
-      const source = account.paymentTypeSources?.[paymentType] || account.roleSource;
-      return {
-        key: paymentType,
-        label: PAYMENT_TYPE_LABELS[paymentType] || paymentType,
-        source,
-        sourceLabel: ROLE_SOURCE_LABELS[source] || 'Unspecified',
-      };
-    }),
-    paymentMethods: paymentMethods.map((paymentMethod) => ({
-      key: paymentMethod,
-      label: PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod,
-    })),
-    hasPaymentTypes: paymentTypes.length > 0,
-    roleSourceLabel: ROLE_SOURCE_LABELS[account.roleSource] || 'None',
-    assignmentStateLabel:
-      ASSIGNMENT_LABELS[account.assignmentState] || account.assignmentState || 'Unknown',
-    threeDSecurePolicyLabel:
-      THREE_D_SECURE_POLICY_LABELS[account.threeDSecurePolicy] || 'Not configured',
-    threeDSecurePolicyClass:
-      account.threeDSecurePolicy === 'required' ? 'is-required' : 'is-optional',
   };
 }
 
@@ -292,26 +230,21 @@ function baseViewModel(state) {
     policyStatusLabel: POLICY_STATUS_LABELS[state?.policyStatus] || 'Automatic routing only',
     discoveryError:
       state?.error?.message || 'Merchant account discovery has not completed.',
-    warnings: [],
-    hasWarnings: false,
-    accounts: [],
     accountCount: 0,
-    activeAccountCount: 0,
     currencyCount: 0,
-    currenciesLabel: 'Unavailable',
+    accountLabelsJson: '{}',
     currencyOptions: [],
     scenarios: [],
     leadScenarios: [],
     morePresets: [],
     morePaymentTypesOpen: false,
-    firstScenario: null,
+    alsoAvailable: ALSO_AVAILABLE.map((entry) => ({ ...entry })),
     recurringModels: Object.entries(RECURRING_MODEL_LABELS).map(([value, label]) => ({
       value,
       label,
     })),
     initialRecurringModel: 'merchant_managed',
     planOptions: [],
-    planAvailability: [],
     hasPlans: false,
     initialPlanId: '',
     planDiscoveryStatus: 'not_run',
@@ -329,6 +262,7 @@ function baseViewModel(state) {
     initialMaximum: '1999.99',
     initialStep: '0.01',
     demoFxLabel: DEMO_FX_METADATA.label,
+    demoFxBaseCurrency: DEMO_FX_METADATA.baseCurrency,
   };
 }
 
@@ -368,7 +302,6 @@ function buildDemoViewModel(
 
   try {
     const catalog = catalogService.getPublicMerchantAccounts();
-    const accounts = catalog.map(toAccountView);
     const scenarios = [...buildDemoScenarios(catalog, { plans: state.plans })].map((scenario) => {
       let outcomeLabel = 'Approved';
       let outcomeClass = 'approved';
@@ -379,29 +312,19 @@ function buildDemoViewModel(
       } else if (scenario.disputeScenario) {
         outcomeLabel = 'Opens a dispute';
         outcomeClass = 'dispute';
-      } else if (scenario.fraudScenario === 'review') {
-        outcomeLabel = 'Approved, flagged for review';
-        outcomeClass = 'approved';
       } else if (scenario.expectedOutcome === 'processor_declined') {
-        outcomeLabel = 'Declined by the bank';
+        outcomeLabel = OUTCOME_LABELS.processor_declined;
         outcomeClass = 'processor_declined';
       } else if (scenario.expectedOutcome === 'gateway_rejected') {
-        outcomeLabel = 'Rejected by Braintree';
+        outcomeLabel = OUTCOME_LABELS.gateway_rejected;
         outcomeClass = 'gateway_rejected';
       }
 
       const threeDSecurePolicy = routeThreeDSecurePolicy(scenario, catalog);
-      const badges = presetBadges({ ...scenario, threeDSecurePolicy });
       return {
         ...scenario,
         threeDSecurePolicy,
-        badges,
-        // The one exception shown next to the selected preset. The 3D Secure
-        // "optional" badge is policy, not a prerequisite, so it stays out.
-        chipLabel: badges
-          .filter((badge) => badge.tone !== 'optional')
-          .map((badge) => badge.label)
-          .join(' · '),
+        chipLabel: presetChipLabel({ ...scenario, threeDSecurePolicy }),
         paymentMethod: scenario.paymentMethod || 'card',
         planId: scenario.planId || '',
         outcomeLabel,
@@ -421,17 +344,6 @@ function buildDemoViewModel(
         left.name.localeCompare(right.name) ||
         left.id.localeCompare(right.id)
       );
-    const planAvailability = supportedCurrencies.map((currency) => {
-      const planCount = planOptions.filter((plan) => plan.currency === currency).length;
-      return {
-        currency,
-        available: planCount > 0,
-        planCount,
-        message: planCount > 0
-          ? `${planCount} ${planCount === 1 ? 'plan' : 'plans'} available`
-          : 'No plan available',
-      };
-    });
     const planDiscovery = toPlanDiscoveryView(state.planDiscovery);
     const unsupportedScenario = scenarios.find((scenario) => scenario.unsupported);
     const currencyOptions = supportedCurrencies.map((currency) =>
@@ -450,13 +362,6 @@ function buildDemoViewModel(
     const initialCurrencyOption = currencyOptions.find(
       (currency) => currency.code === initialCurrency
     );
-    const warnings = Array.isArray(state.warnings)
-      ? state.warnings.map((item) => ({
-          code: item?.code || 'CATALOG_WARNING',
-          message: item?.message || 'The discovered catalog has a warning.',
-          technicalDetail: item?.technicalDetail || '',
-        }))
-      : [];
 
     const presets = scenarios.map((scenario) => ({
       ...scenario,
@@ -468,13 +373,9 @@ function buildDemoViewModel(
       ...model,
       catalogAvailable: true,
       discoveryError: null,
-      warnings,
-      hasWarnings: warnings.length > 0,
-      accounts,
-      accountCount: accounts.length,
-      activeAccountCount: accounts.filter((account) => account.status === 'active').length,
+      accountCount: catalog.length,
       currencyCount: supportedCurrencies.length,
-      currenciesLabel: supportedCurrencies.join(' · '),
+      accountLabelsJson: JSON.stringify(accountLabelsFor(catalog)),
       currencyOptions,
       scenarios: presets,
       // The four lead presets show first; the rest sit under "More payment
@@ -482,13 +383,11 @@ function buildDemoViewModel(
       leadScenarios: presets.filter((scenario) => scenario.lead),
       morePresets: presets.filter((scenario) => !scenario.lead),
       morePaymentTypesOpen: presets.some((scenario) => !scenario.lead && scenario.isActive),
-      firstScenario,
       activeScenarioId: focusScenario?.id || 'manual',
       preselectedScenarioId: requestedScenario?.id || null,
       homePresetId: homeScenario?.id || null,
       homePresetHref: homeScenario ? presetHref(homeScenario.id) : null,
       planOptions,
-      planAvailability,
       hasPlans: planOptions.length > 0,
       initialPlanId:
         planOptions.find((plan) => plan.currency === initialCurrency)?.id || '',

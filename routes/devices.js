@@ -1,13 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const devices = require('../data/devices');
+const { allPlans } = require('../data/plans');
 
 router.get('/', (req, res) => {
   const { category } = req.query;
   const filtered = category ? devices.filter(d => d.category === category) : devices;
 
   res.render('devices', {
-    storefrontPayment: true,
     title: 'Devices',
     devices: filtered.map(d => ({ ...d, monthlyPrice: d.storage[0].monthlyPrice, upfrontPrice: d.storage[0].upfrontPrice })),
     activeCategory: category || 'all',
@@ -27,7 +27,7 @@ router.get('/:id', (req, res) => {
 
   res.render('device-detail', {
     storefrontPayment: true,
-    title: `${device.brand} ${device.name}`,
+    title: device.displayName,
     device: {
       ...device,
       monthlyPrice: device.storage[0].monthlyPrice,
@@ -35,6 +35,8 @@ router.get('/:id', (req, res) => {
     },
     fullSpecsArray,
     related,
+    // The chips name real plans and link to their pages.
+    availablePlans: device.plans.map(id => allPlans.find(plan => plan.id === id)).filter(Boolean),
   });
 });
 

@@ -82,7 +82,7 @@ test('exactly four presets are lead, in the order a presenter shows them', () =>
   assert.deepEqual(scenarios.slice(0, 4).map((scenario) => scenario.lead), [true, true, true, true]);
 });
 
-test('the bank check, authorise and capture, disputes, rejections, no-merchant, subscriptions, other currencies and fraud tests are not lead', () => {
+test('the bank check, authorise and capture, disputes, no-merchant, subscriptions and other currencies are not lead', () => {
   const scenarios = buildDemoScenarios(fullCatalog, { plans: [plan] });
   const notLead = scenarios.filter((scenario) => !scenario.lead).map((scenario) => scenario.id);
 
@@ -90,17 +90,9 @@ test('the bank check, authorise and capture, disputes, rejections, no-merchant, 
     'eur-sca',
     'gbp-authorize-capture',
     'gbp-dispute',
-    'gbp-gateway-rejected',
     'jpy-no-route',
     'gbp-subscription',
-    'usd-one-time',
-    'gbp-fraud-review',
-    'gbp-fraud-rejected',
   ]);
-  for (const scenario of scenarios.filter((item) => item.fraudScenario)) {
-    assert.equal(scenario.lead, false, scenario.id);
-    assert.match(scenario.subtitle, /Needs Fraud Protection Advanced in the Sandbox/, scenario.id);
-  }
 });
 
 test('without PayPal on any route there are three lead presets, and nothing is invented to fill the gap', () => {

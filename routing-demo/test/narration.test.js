@@ -524,3 +524,50 @@ test('a missing body still returns a valid, plain narration with no routing clai
   assert.equal(stepNamed(narration, 'answer').business, UNKNOWN_STATUS);
   assert.equal(stepNamed(narration, 'next').business, 'Check the payment in Activity before you try again.');
 });
+
+test('a passed bank check on a declined payment never says liability moved', () => {
+  const narration = buildPaymentNarration({
+    body: answered({
+      actual: 'processor_declined',
+      expected: 'processor_declined',
+      status: 'processor_declined',
+      threeDSecureVerification: {
+        applicable: true,
+        required: true,
+        performed: true,
+        passed: true,
+        status: 'authenticate_successful',
+        liabilityShifted: true,
+        liabilityShiftPossible: true,
+      },
+    }),
+    nonceSent: true,
+  });
+
+  const bank = stepNamed(narration, 'bank_check');
+  assert.equal(bank.kind, 'success');
+  assert.equal(bank.business, 'Bank check passed. The payment was not approved, so no liability moved.');
+  assert.doesNotMatch(JSON.stringify(narration), /liability for fraud chargebacks moved to the bank/i);
+  assert.doesNotMatch(JSON.stringify(narration), /Liability for fraud chargebacks moved/);
+});
+
+test('a shifted bank check with an unknown approval says the shift is not confirmed', () => {
+  const body = answered({
+    threeDSecureVerification: {
+      applicable: true,
+      required: true,
+      performed: true,
+      passed: true,
+      status: 'authenticate_successful',
+      liabilityShifted: true,
+      liabilityShiftPossible: true,
+    },
+  });
+  delete body.paymentApproved;
+  delete body.braintreeResult.success;
+  const narration = buildPaymentNarration({ body, nonceSent: true });
+
+  const bank = stepNamed(narration, 'bank_check');
+  assert.equal(bank.kind, 'info');
+  assert.equal(bank.business, 'Bank check passed. The liability shift is not confirmed.');
+});

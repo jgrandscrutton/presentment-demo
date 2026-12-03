@@ -17,6 +17,7 @@ const {
   normalizePaymentMethod,
   paymentMethodFromInstrumentType,
 } = require('../lib/payment-methods');
+const merchantLabels = require('../public/scripts/console/labels');
 
 const ALL_FILTER = '__all__';
 const LEGACY_FILTER = '__legacy__';
@@ -27,44 +28,6 @@ const RESET_CONFIRMATION_HEADER = 'X-Demo-Reset-Confirmation';
 const RESET_CONFIRMATION_VALUE = 'clear-local-demo-events';
 const RESET_SCOPE = 'local_event_store';
 const SAMPLE_WEBHOOK_LABEL = 'Sample (signed locally by the Braintree SDK)';
-
-// Readable wording for persisted status values. Anything not listed here is
-// humanised generically, and the raw value stays in a technical-only element.
-const STATUS_LABELS = new Map([
-  ['authorized', 'Authorised'],
-  ['authorization_expired', 'Authorisation expired'],
-  ['submitted_for_settlement', 'Submitted for settlement'],
-  ['settling', 'Settling'],
-  ['settlement_pending', 'Settlement pending'],
-  ['settled', 'Settled'],
-  ['settlement_declined', 'Settlement declined'],
-  ['partially_settled', 'Partly settled'],
-  ['voided', 'Voided'],
-  ['refunded', 'Refunded'],
-  ['partially_refunded', 'Partly refunded'],
-  ['processor_declined', 'Declined by the bank'],
-  ['gateway_rejected', 'Rejected by Braintree'],
-  ['failed', 'Failed'],
-  ['succeeded', 'Succeeded'],
-  ['matched', 'Route matched'],
-  ['active', 'Active'],
-  ['canceled', 'Cancelled'],
-  ['cancelled', 'Cancelled'],
-  ['expired', 'Expired'],
-  ['past_due', 'Past due'],
-  ['pending', 'Pending'],
-  ['open', 'Open'],
-  ['won', 'Won'],
-  ['lost', 'Lost'],
-  ['accepted', 'Accepted'],
-  ['disputed', 'Disputed'],
-  ['under_review', 'Under review'],
-  ['dispute_opened', 'Dispute opened'],
-  ['dispute_won', 'Dispute won'],
-  ['dispute_lost', 'Dispute lost'],
-  ['verified', 'Verified'],
-  ['recorded', 'Recorded'],
-]);
 
 // Row titles for follow-up actions, so a presenter can see what each row did.
 // The original payment's preset name stays on the row as context.
@@ -80,23 +43,6 @@ const REFUND_STATUSES = new Set([
   'settlement_pending',
   'settled',
 ]);
-
-// Plain copy for Braintree's 3D Secure statuses. These words must match the
-// runner's readableThreeDSecureStatus in public/scripts/demo.js; the activity
-// presentation test pins the two lists equal. Raw values stay in Technical view.
-const THREE_D_SECURE_LABELS = new Map([
-  ['authenticate_successful', 'Authenticated'],
-  ['authenticate_attempt_successful', 'Authentication attempted'],
-  ['authenticate_frictionless_failed', 'Bank check failed without a challenge'],
-  ['authenticate_rejected', 'Authentication rejected'],
-  ['authenticate_error', 'Authentication error'],
-  ['authentication_unavailable', 'Authentication unavailable'],
-  ['lookup_enrolled', 'Challenge required'],
-  ['lookup_not_enrolled', 'Card not enrolled'],
-  ['lookup_bypassed', 'Bank check skipped'],
-  ['lookup_error', 'Bank check error'],
-]);
-const UNKNOWN_THREE_D_SECURE_LABEL = 'Bank check result recorded';
 
 const CATEGORY_BY_TYPE = new Map([
   ['transaction', 'Payments'],
@@ -191,9 +137,17 @@ function humanise(value) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function statusLabelFor(value) {
-  if (typeof value !== 'string' || value.trim() === '') return null;
-  return STATUS_LABELS.get(value.trim().toLowerCase()) || humanise(value);
+// Whether Braintree approved the payment this record describes. Null when the
+// record does not say, so the shared liability rule never assumes approval.
+function paymentApprovedFromEvent(event) {
+  if (typeof event.response?.success === 'boolean') return event.response.success;
+  if (typeof event.braintreeResult?.success === 'boolean') return event.braintreeResult.success;
+  const outcome = typeof event.outcome === 'string' ? event.outcome : '';
+  if (outcome === 'succeeded' || outcome === 'authorized' || outcome === 'unexpected_approved') {
+    return true;
+  }
+  if (/^(expected|unexpected)_/.test(outcome)) return false;
+  return null;
 }
 
 function accountIdFrom(event) {
@@ -218,9 +172,7 @@ function paymentMethodLabel(value) {
 
 // Unknown Braintree statuses never reach the business view as raw codes.
 function readableThreeDSecureStatus(value) {
-  if (typeof value !== 'string' || value.trim() === '') return null;
-  const status = value.trim().toLowerCase();
-  return THREE_D_SECURE_LABELS.get(status) || UNKNOWN_THREE_D_SECURE_LABEL;
+  return merchantLabels.threeDSecureStatusLabel(value);
 }
 
 // The Braintree status as recorded, for Technical view only.
@@ -262,6 +214,11 @@ function threeDSecureSummary(event) {
   const policy = event.threeDSecurePolicy || verification.policy || null;
   const status = event.threeDSecureStatus ?? verification.status ?? null;
   const liabilityShifted = event.liabilityShifted ?? verification.liabilityShifted ?? null;
+  const liability = merchantLabels.liabilityState({
+    paymentApproved: paymentApprovedFromEvent(event),
+    liabilityShifted,
+  });
+  const liabilityLabel = merchantLabels.LIABILITY_LABELS[liability];
   const performed = verification.performed;
   const evidenceScope = event.threeDSecureEvidenceScope ||
     verification.evidenceScope ||
@@ -292,11 +249,6 @@ function threeDSecureSummary(event) {
       : 'Policy not recorded';
   const statusLabel = readableThreeDSecureStatus(status) ||
     (performed === false ? NOT_RUN_ON_CHARGE : 'Status unavailable');
-  const liabilityLabel = liabilityShifted === true
-    ? 'Fraud chargeback liability moved to the bank'
-    : liabilityShifted === false
-      ? 'Fraud chargeback liability stayed with Merchant & Co.'
-      : 'Bank result not returned';
   const failed = verification.passed === false || event.verified === false;
   const recurringEvidence = Boolean(event.recurringModel) ||
     ['recurring', 'recurring_first'].includes(event.transactionSource) ||
@@ -311,13 +263,7 @@ function threeDSecureSummary(event) {
 
   if (evidenceScope === 'vault_setup') {
     return {
-      label: `Checked when saved · ${statusLabel} · ${
-        liabilityShifted === true
-          ? 'Fraud chargeback liability moved to the bank'
-          : liabilityShifted === false
-            ? 'Fraud chargeback liability stayed with Merchant & Co.'
-            : 'Bank result not returned'
-      }`,
+      label: `Checked when saved · ${statusLabel} · ${liabilityLabel}`,
       className: failed ? 'is-failed' : 'is-neutral',
     };
   }
@@ -336,7 +282,7 @@ function threeDSecureSummary(event) {
 
   return {
     label: `${policyLabel} · ${statusLabel} · ${liabilityLabel}`,
-    className: liabilityShifted === true && !failed
+    className: liability === 'moved' && !failed
       ? 'is-verified'
       : failed
         ? 'is-failed'
@@ -362,10 +308,18 @@ function statusTone(value) {
   return 'neutral';
 }
 
-function verificationTone(verified) {
-  if (verified === true) return 'passed';
+// The account check is green only when the account matched and the payment did
+// not fail, so a failed payment never shows a green check beside it.
+function accountCheckTone(verified, paymentTone) {
   if (verified === false) return 'failed';
+  if (verified === true && paymentTone !== 'failed') return 'passed';
   return 'neutral';
+}
+
+function accountCheckLabel(verified) {
+  if (verified === true) return 'Account matched';
+  if (verified === false) return 'Not verified';
+  return 'Not applicable';
 }
 
 // The full 3D Secure sentence stays in the expanded row. The table shows the
@@ -493,7 +447,7 @@ function statusLabelForRow(event, statusRaw) {
   ) {
     return 'Refunded';
   }
-  return statusLabelFor(statusRaw) || 'Recorded';
+  return merchantLabels.statusLabel(statusRaw) || 'Recorded';
 }
 
 function labelForAccount(accountId, accountMap) {
@@ -642,13 +596,9 @@ function buildDemoLogViewModel({
       threeDSecureRecorded: threeDSecure.label !== 'Not recorded',
       threeDSecureStatusRaw: rawThreeDSecureStatus(event),
       threeDSecureClass: threeDSecure.className,
-      verificationLabel: event.verified === true
-        ? 'Verified'
-        : event.verified === false
-          ? 'Not verified'
-          : 'Not applicable',
-      verificationTone: verificationTone(event.verified),
-      verificationIcon: TONE_ICONS[verificationTone(event.verified)],
+      verificationLabel: accountCheckLabel(event.verified),
+      verificationTone: accountCheckTone(event.verified, statusTone(statusRaw)),
+      verificationIcon: TONE_ICONS[accountCheckTone(event.verified, statusTone(statusRaw))],
       statusTone: statusTone(statusRaw),
       statusIcon: TONE_ICONS[statusTone(statusRaw)],
       threeDSecureShortLabel: threeDSecureShortLabel(threeDSecure.label, threeDSecure.className),
@@ -866,5 +816,4 @@ module.exports.RESET_CONFIRMATION_VALUE = RESET_CONFIRMATION_VALUE;
 module.exports.RESET_SCOPE = RESET_SCOPE;
 module.exports.buildDemoLogViewModel = buildDemoLogViewModel;
 module.exports.readableThreeDSecureStatus = readableThreeDSecureStatus;
-module.exports.THREE_D_SECURE_LABELS = THREE_D_SECURE_LABELS;
 module.exports.createDemoLogRouter = createDemoLogRouter;

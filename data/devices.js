@@ -29,7 +29,7 @@ const devices = [
       'Water resistance': 'IP68 (6m for 30 min)',
     },
     highlights: ['ProMotion 120Hz always-on display', 'Action Button & Camera Control', 'Apple Intelligence on-device AI', 'USB 3 speeds for pro video'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'iphone-16',
@@ -59,7 +59,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['Dynamic Island', 'Action Button', 'Camera Control', 'Apple Intelligence AI'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'samsung-s25-ultra',
@@ -90,7 +90,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['Built-in S Pen', '200MP ProVisual camera', 'Galaxy AI suite', '7 years OS & security updates'],
-    plans: ['Unlimited', 'Pro'],
+    plans: ['standard', 'unlimited'],
   },
   {
     id: 'samsung-s25',
@@ -120,7 +120,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['Snapdragon 8 Elite performance', 'Compact one-hand design', 'Galaxy AI', '7 years OS updates'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'google-pixel-9-pro',
@@ -151,7 +151,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['Gemini AI natively integrated', 'Best-in-class computational photography', '7 years OS & security updates', 'Temperature sensor'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'google-pixel-9a',
@@ -181,7 +181,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['Tensor G4 AI capabilities', 'Magic Eraser & Best Take', '7 years OS updates', 'Biggest battery in a Pixel'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'nothing-phone-3',
@@ -189,7 +189,7 @@ const devices = [
     name: 'Phone (3)',
     tagline: 'Iconic Glyph interface, clean software, great cameras.',
     description: 'Nothing Phone (3) is a statement in design and simplicity. The transparent back with Glyph Interface LEDs isn\'t just beautiful — it\'s functional, surfacing notifications and charging status at a glance. Clean Android software, no bloatware, and a capable camera system make it one of the most refreshing phones you can buy.',
-    emoji: '📵',
+    emoji: '📱',
     badge: null,
     category: 'midrange',
     colours: ['Black', 'White'],
@@ -210,12 +210,12 @@ const devices = [
       'Water resistance': 'IP54',
     },
     highlights: ['Iconic Glyph Interface lighting', 'Clean Nothing OS — no bloatware', '65W fast charging', '3 years OS, 4 years security updates'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'oneplus-13',
     brand: 'OnePlus',
-    name: '13',
+    name: 'OnePlus 13',
     tagline: 'Flagship specs, 100W fast charging, stunning display.',
     description: 'OnePlus 13 refuses to compromise. A Snapdragon 8 Elite chip, a Hasselblad-tuned triple camera, and 100W SUPERVOOC charging that fills the 6000mAh battery in just 36 minutes. Add a gorgeous 6.82" LTPO display and you have a flagship that\'s ready for anything.',
     emoji: '🔋',
@@ -239,7 +239,7 @@ const devices = [
       'Water resistance': 'IP69',
     },
     highlights: ['6000mAh charged in 36 minutes', 'Hasselblad colour science', 'IP69 water resistance', 'LTPO adaptive 1–120Hz display'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'motorola-edge-50',
@@ -268,7 +268,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['125W charging — full in 25 minutes', 'Curved pOLED at 144Hz', 'Vegan leather back', 'Near-stock Android'],
-    plans: ['Essential', 'Unlimited', 'Pro'],
+    plans: ['basic', 'standard', 'unlimited'],
   },
   {
     id: 'samsung-a55',
@@ -297,7 +297,7 @@ const devices = [
       'Water resistance': 'IP67',
     },
     highlights: ['AMOLED display at budget price', '4 years OS, 5 years security updates', 'MicroSD expandable storage', 'Gorilla Glass Victus+'],
-    plans: ['Essential', 'Unlimited'],
+    plans: ['basic', 'standard'],
   },
   {
     id: 'iphone-se-4',
@@ -328,7 +328,7 @@ const devices = [
       'Water resistance': 'IP68',
     },
     highlights: ['Apple A18 chip — flagship performance', 'Face ID', 'MagSafe compatible', 'USB-C with Apple Intelligence'],
-    plans: ['Essential', 'Unlimited'],
+    plans: ['basic', 'standard'],
   },
   {
     id: 'poco-x7-pro',
@@ -358,8 +358,14 @@ const devices = [
       'Water resistance': 'IP64',
     },
     highlights: ['Dimensity 9300 — flagship chip', '6550mAh + 90W charging', '3200 nits peak brightness', 'Incredible price-to-performance'],
-    plans: ['Essential', 'Unlimited'],
+    plans: ['basic', 'standard'],
   },
 ];
 
-module.exports = devices;
+// The full name a shopper sees where no brand label sits beside it: "OnePlus 13", "Samsung Galaxy S25".
+const withDisplayName = device => ({
+  ...device,
+  displayName: device.name === device.brand || device.name.startsWith(`${device.brand} `) ? device.name : `${device.brand} ${device.name}`,
+});
+
+module.exports = devices.map(withDisplayName);

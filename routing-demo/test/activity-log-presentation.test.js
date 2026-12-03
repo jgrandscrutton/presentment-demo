@@ -247,7 +247,7 @@ test('persisted statuses read as plain words, with the raw value kept for techni
   const byId = rowsById(model);
 
   assert.equal(byId.get('settling').statusLabel, 'Submitted for settlement');
-  assert.equal(byId.get('authorised').statusLabel, 'Authorised');
+  assert.equal(byId.get('authorised').statusLabel, 'Awaiting capture');
   assert.equal(byId.get('pending').statusLabel, 'Settlement pending');
   assert.equal(byId.get('settled').statusLabel, 'Settled');
   assert.equal(byId.get('voided').statusLabel, 'Voided');
@@ -573,7 +573,7 @@ test('dispute steps read in the same words as the Disputes page', () => {
   assert.equal(byId.get('dispute-finalize').eventTypeLabel, 'Evidence finalised');
 });
 
-test('the Activity list is not a live region, but the reset status still announces', async () => {
+test('the Activity list is not a live region and has no reset control', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
     store: storeWith([transaction({ id: 'listed-payment' })]),
@@ -581,7 +581,40 @@ test('the Activity list is not a live region, but the reset status still announc
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   assert.match(html, /<div class="log-list">/);
   assert.doesNotMatch(html, /class="log-list" aria-live/);
-  assert.match(html, /id="local-reset-status" class="log-reset-status" role="status" aria-live="polite"/);
+  assert.doesNotMatch(html, /local-reset-status|data-local-reset|Clear activity history/);
+});
+
+test('Business view shows the bank check and hides the account check, the filter and the route note', async () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([routeDecision(), transaction({ id: 'listed-payment' })]),
+  });
+  const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
+  const business = businessText(html);
+
+  assert.match(html, /<span>Bank check<\/span>/);
+  assert.match(business, /Bank check/);
+  assert.doesNotMatch(business, /Account check|Account matched/);
+  assert.doesNotMatch(business, /route decision/);
+  assert.doesNotMatch(business, /Show\s+Payments, disputes/);
+  assert.match(html, /<span data-audience="technical">Account check<\/span>/);
+  assert.match(html, /<label data-audience="technical">\s*<span>Show<\/span>/);
+});
+
+test('the account check is green only for a matched account on a payment that did not fail', () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([
+      transaction({ id: 'matched-ok', verified: true, outcome: 'succeeded' }),
+      transaction({ id: 'matched-failed', verified: true, transactionStatus: 'processor_declined', response: { success: false, transaction: { id: 'txn-failed', status: 'processor_declined', merchantAccountId: 'account-gbp', currencyIsoCode: 'GBP' } } }),
+      transaction({ id: 'not-matched', verified: false, outcome: 'succeeded' }),
+    ]),
+  });
+  const rows = rowsById(model);
+  assert.equal(rows.get('matched-ok').verificationLabel, 'Account matched');
+  assert.equal(rows.get('matched-ok').verificationTone, 'passed');
+  assert.notEqual(rows.get('matched-failed').verificationTone, 'passed');
+  assert.equal(rows.get('not-matched').verificationTone, 'failed');
 });
 
 test('an empty store says No activity yet, and a filter that hides everything says so', async () => {
@@ -666,7 +699,7 @@ test('a payment row shows where the payment is now, not the authorisation it sta
     service: catalogService(),
     store: storeWith([authorisedPayment()]),
   });
-  assert.equal(rowsById(plain).get('payment').statusLabel, 'Authorised');
+  assert.equal(rowsById(plain).get('payment').statusLabel, 'Awaiting capture');
 
   const cases = [
     ['capture', [followUp('capture', 'capture')], 'Submitted for settlement'],
@@ -712,7 +745,7 @@ test('a failed or unverified refund does not change the payment row', () => {
       }),
     ]),
   });
-  assert.equal(rowsById(model).get('payment').statusLabel, 'Authorised');
+  assert.equal(rowsById(model).get('payment').statusLabel, 'Awaiting capture');
 });
 
 test('a charge with no bank check of its own never reads as a failed check, even when unverified', () => {
@@ -793,6 +826,34 @@ test('a root payment keeps its live controls and no Control Panel-only note', as
   assert.match(html, /<a href="[^"]+" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel/);
 });
 
+test('a passed bank check on a declined payment is never marked as liability moved', () => {
+  const model = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([
+      transaction({
+        id: 'declined-shifted',
+        verified: true,
+        threeDSecurePolicy: 'required',
+        threeDSecureStatus: 'authenticate_successful',
+        liabilityShifted: true,
+        response: { success: false },
+        threeDSecureVerification: {
+          policy: 'required',
+          performed: true,
+          status: 'authenticate_successful',
+          liabilityShifted: true,
+          passed: true,
+        },
+      }),
+    ]),
+    query: { view: VIEW_ALL },
+  });
+  const row = rowsById(model).get('declined-shifted');
+  assert.match(row.threeDSecureLabel, /No liability shift, because the payment was not approved$/);
+  assert.doesNotMatch(row.threeDSecureLabel, /moved to the bank/);
+  assert.notEqual(row.threeDSecureClass, 'is-verified');
+});
+
 test('a failed bank check without a challenge reads in plain words in business view, with the raw status in technical view', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
@@ -854,24 +915,17 @@ test('an unrecognised Braintree 3D Secure status reads as a recorded bank check,
   assert.doesNotMatch(businessText(html), /authenticate_some_new_outcome|Authenticate some new outcome/);
 });
 
-test('activity and the runner share one list of 3D Secure status wording', () => {
-  const { readableThreeDSecureStatus, THREE_D_SECURE_LABELS } = require('../routes/demo-log');
+test('activity and the runner read one list of 3D Secure status wording', () => {
+  const { readableThreeDSecureStatus } = require('../routes/demo-log');
+  const shared = require('../public/scripts/console/labels');
   const source = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'demo.js'), 'utf8');
-  const fn = source.match(/\n  function readableThreeDSecureStatus\(status\) \{([\s\S]*?)\n  \}\n/);
-  assert.ok(fn, 'the runner keeps readableThreeDSecureStatus');
-  const labelsBlock = fn[1].match(/const labels = \{([\s\S]*?)\};/);
-  assert.ok(labelsBlock, 'the runner keeps its labels object');
-  const runnerLabels = [...labelsBlock[1].matchAll(/(\w+): '([^']*)'/g)].map((match) => [match[1], match[2]]);
-  const activityLabels = [...THREE_D_SECURE_LABELS.entries()];
-  assert.deepEqual(
-    [...activityLabels].sort(([left], [right]) => left.localeCompare(right)),
-    [...runnerLabels].sort(([left], [right]) => left.localeCompare(right))
-  );
+  assert.doesNotMatch(source, /authenticate_frictionless_failed/, 'the runner keeps no 3D Secure map of its own');
+  assert.doesNotMatch(source, /function readableThreeDSecureStatus/, 'the runner has no local status reader');
+  assert.match(source, /MerchantLabels\.threeDSecureStatusLabel/, 'the runner reads the shared labels');
   const fallback = 'Bank check result recorded';
-  assert.match(fn[1], new RegExp(`return labels\\[normalized\\] \\|\\| '${fallback}';`));
   assert.equal(readableThreeDSecureStatus('authenticate_not_in_the_list'), fallback);
   assert.equal(readableThreeDSecureStatus(null), null);
-  for (const [status, label] of runnerLabels) {
+  for (const [status, label] of Object.entries(shared.THREE_D_SECURE_STATUS_LABELS)) {
     assert.equal(readableThreeDSecureStatus(status), label, status);
   }
 });

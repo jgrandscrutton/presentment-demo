@@ -17,7 +17,7 @@
       <h2 id="log-title" class="visually-hidden">Transaction activity</h2>
 
       <form class="log-filters" action="/demo/log" method="get">
-        <label>
+        <label data-audience="technical">
           <span>Show</span>
           <select name="view">
             {{#each viewOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
@@ -44,16 +44,16 @@
         <button class="secondary-button" type="submit">Apply filters</button>
       </form>
 
-      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}. {{hiddenNote}}{{#unless hiddenRoutesOnly}}. <a href="/demo/log?view=all">Show all events</a>{{/unless}}.{{/if}}</p>
+      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}<span data-audience="technical">. {{hiddenNote}}{{#unless hiddenRoutesOnly}}. <a href="/demo/log?view=all">Show all events</a>{{/unless}}.</span>{{/if}}</p>
 
       {{#if hasRows}}
         <div class="log-columns" aria-hidden="true">
           <span>Payment</span>
           <span>Merchant account</span>
           <span class="numeric">Amount</span>
-          <span>3D Secure</span>
+          <span>Bank check</span>
           <span>Status</span>
-          <span>Account check</span>
+          <span data-audience="technical">Account check</span>
           <span></span>
         </div>
         <div class="log-list">
@@ -70,7 +70,7 @@
                 <div class="log-cell log-account"><span class="log-label">Merchant account</span><strong>{{accountLabel}}</strong>{{#if accountId}}<code data-audience="technical">{{accountId}}</code>{{/if}}</div>
                 <div class="log-cell log-amount numeric"><span class="log-label">Amount</span><strong>{{amountLabel}}</strong></div>
                 <div class="log-cell log-3ds">
-                  <span class="log-label">3D Secure</span>
+                  <span class="log-label">Bank check</span>
                   {{#if threeDSecureRecorded}}<span class="log-three-d-secure {{threeDSecureClass}}">{{threeDSecureShortLabel}}</span>{{else}}<span class="log-three-d-secure is-neutral"><span aria-hidden="true">–</span><span class="visually-hidden">Not recorded</span></span>{{/if}}
                 </div>
                 <div class="log-cell log-status">
@@ -78,7 +78,7 @@
                   <span class="status status--{{statusTone}}"><span class="status-icon" aria-hidden="true">{{statusIcon}}</span>{{statusLabel}}</span>
                   {{#if statusRaw}}<code class="log-technical" data-audience="technical">{{statusRaw}}</code>{{/if}}
                 </div>
-                <div class="log-cell log-check">
+                <div class="log-cell log-check" data-audience="technical">
                   <span class="log-label">Account check</span>
                   <span class="status status--{{verificationTone}}"><span class="status-icon" aria-hidden="true">{{verificationIcon}}</span>{{verificationLabel}}</span>
                 </div>
@@ -163,8 +163,8 @@
             <p>Run a payment to see it here.</p>
           {{else if hiddenRoutesOnly}}
             <strong>No payments yet</strong>
-            <p>{{hiddenNote}}.</p>
-            <a href="/demo/log?view=all">Show all events</a>
+            <p>Run a payment to see it here.</p>
+            <p data-audience="technical">{{hiddenNote}}. <a href="/demo/log?view=all">Show all events</a></p>
           {{else}}
             <strong>No events match these filters</strong>
             <p>Try other filters to see more.</p>
@@ -172,17 +172,6 @@
           <a href="/demo/payments">Run a payment</a>
         </div>
       {{/if}}
-
-      <details class="log-reset" data-local-reset>
-        <summary>Clear activity history</summary>
-        <div class="log-reset-body">
-          <p>Clears only this demo’s local activity history. Braintree transactions, subscriptions, customers, payment methods, and disputes stay unchanged.</p>
-          <button id="reset-local-demo" class="danger-button" type="button"
-            data-local-reset-button data-reset-endpoint="/demo/log/reset"
-            data-reset-confirmation="clear-local-demo-events">Clear activity history</button>
-          <p id="local-reset-status" class="log-reset-status" role="status" aria-live="polite">Nothing changes until you confirm.</p>
-        </div>
-      </details>
     </section>
   </main>
 

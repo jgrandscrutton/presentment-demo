@@ -27,9 +27,8 @@
         <div class="cart-item">
           <div class="cart-item-emoji">{{emoji}}</div>
           <div class="cart-item-info">
-            <p class="cart-item-brand">{{brand}}</p>
-            <p class="cart-item-name">{{name}} <span class="cart-item-size">{{size}} · {{colour}}</span></p>
-            <p class="cart-item-price">£{{upfrontPrice}}</p>
+            <p class="cart-item-name">{{displayName}} <span class="cart-item-size">{{size}} · {{colour}}</span></p>
+            <p class="cart-item-price">{{money upfrontPrice}}</p>
           </div>
           <div class="cart-item-controls">
             <form action="/cart/update" method="POST" class="qty-form">
@@ -47,7 +46,7 @@
               <button type="submit" class="cart-remove">Remove</button>
             </form>
           </div>
-          <div class="cart-item-subtotal">£{{itemTotal upfrontPrice quantity}}</div>
+          <div class="cart-item-subtotal">{{itemTotal upfrontPrice quantity}}</div>
         </div>
         {{/each}}
       </div>
@@ -57,7 +56,7 @@
         <h2 class="cart-summary-title">Order Summary</h2>
         <div class="cart-summary-row">
           <span>Subtotal</span>
-          <span>£{{total}}</span>
+          <span>{{money total}}</span>
         </div>
         <div class="cart-summary-row">
           <span>Delivery</span>
@@ -66,7 +65,7 @@
         <div data-paylater-message data-paylater-amount="{{total}}" data-pp-style-layout="text"></div>
         <div class="cart-summary-total">
           <span>Total</span>
-          <span>£{{total}}</span>
+          <span>{{money total}}</span>
         </div>
 
         {{!-- Express payments sit above Checkout, so the PayPal button is in the first view. --}}
@@ -78,7 +77,6 @@
           <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
         </div>
         <a href="/checkout" class="btn btn-primary cart-checkout">Checkout</a>
-        <div id="paypal-feedback" style="display:none;margin-top:10px;padding:10px 16px;border-radius:8px;font-size:0.875rem;font-weight:600"></div>
         <a href="/devices" class="btn btn-outline" style="display:block;text-align:center;margin-top:10px">Continue shopping</a>
         <div class="cart-secure">🔒 Secure checkout</div>
       </div>

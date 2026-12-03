@@ -16,7 +16,6 @@ const fixedPlans = [
     badge: null,
     badgeGold: false,
     baseMonthlyPrice: 8,
-    data: '5GB',
     features: [
       '5GB data',
       'Unlimited calls & texts',
@@ -36,7 +35,6 @@ const fixedPlans = [
     badge: 'Most popular',
     badgeGold: false,
     baseMonthlyPrice: 20,
-    data: '25GB',
     features: [
       '25GB data',
       'Unlimited calls & texts',
@@ -57,7 +55,6 @@ const fixedPlans = [
     badge: null,
     badgeGold: false,
     baseMonthlyPrice: 35,
-    data: 'Unlimited',
     features: [
       'Unlimited data (priority)',
       'Unlimited calls & texts',
@@ -93,7 +90,7 @@ const paygPlans = [
     howItWorks: [
       'Use your phone as normal throughout the month — calls, texts, and data are all tracked.',
       'At the end of each month we tally your total usage and calculate your bill.',
-      'A single itemised bill is sent to you — pay securely via PayPal.',
+      'A single itemised bill is sent to you — pay securely online.',
     ],
     features: [
       'No fixed monthly charge',
@@ -108,7 +105,7 @@ const paygPlans = [
     subType: 'autotopup',
     name: 'Auto Top-up',
     tagline: 'Pre-paid credit, topped up automatically.',
-    description: 'Start with a credit balance and never run out. Set a top-up threshold — when your balance drops below that amount, we automatically top it up to your chosen credit level via your PayPal account. No bill at month end, no surprises. Total control over your spending.',
+    description: 'Start with a credit balance and never run out. Set a top-up threshold — when your balance drops below that amount, we automatically top it up to your chosen credit level using the payment method you saved. No bill at month end, no surprises. Total control over your spending.',
     emoji: '🔄',
     badge: 'No monthly bill',
     badgeGold: true,

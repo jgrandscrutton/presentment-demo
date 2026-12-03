@@ -1,6 +1,8 @@
 'use strict';
 
 (() => {
+  // The shared wording and liability rule, loaded by console/head before this script.
+  const MerchantLabels = window.MerchantLabels;
   const form = document.querySelector('#demo-payment-form');
   if (!form) {
     return;
@@ -27,7 +29,8 @@
     presetSummary: document.querySelector('#preset-summary'),
     presetChip: document.querySelector('#preset-chip'),
     advancedOptions: document.querySelector('.advanced-options'),
-    runnerSteps: Array.from(document.querySelectorAll('[data-runner-step]')),
+    expectedOutcomeField: document.querySelector('.expected-outcome-field'),
+    fxGuidance: document.querySelector('.amount-guidance-fx'),
     presets: Array.from(document.querySelectorAll('.scenario-preset')),
     narrationPanel: document.querySelector('#payment-narration'),
     narrationSteps: document.querySelector('#narration-steps'),
@@ -36,11 +39,9 @@
     staleCatalogContent: Array.from(
       document.querySelectorAll('[data-catalog-stale-content]')
     ),
-    accountCards: Array.from(document.querySelectorAll('.account-card')),
     previewButton: document.querySelector('#preview-route'),
     runButton: document.querySelector('#run-payment'),
     runButtonLabel: document.querySelector('#run-payment-label'),
-    payStepCopy: document.querySelector('#pay-step-copy'),
     paymentMethodChooser: document.querySelector('#payment-method-chooser'),
     paymentMethodCard: document.querySelector('#payment-method-card'),
     paymentMethodPayPal: document.querySelector('#payment-method-paypal'),
@@ -55,9 +56,6 @@
     copyStandardCardButton: document.querySelector('#copy-standard-card'),
     copyDisputeCardButton: document.querySelector('#copy-dispute-card'),
     copyThreeDSecureCardButton: document.querySelector('#copy-three-d-secure-card'),
-    fraudCardHint: document.querySelector('#fraud-card-hint'),
-    fraudCardNumber: document.querySelector('#fraud-card-number'),
-    copyFraudCardButton: document.querySelector('#copy-fraud-card'),
     regulationCopy: document.querySelector('#regulation-environment-copy'),
     exemptionControl: document.querySelector('#three-d-secure-exemption-control'),
     exemptionEnabled: document.querySelector('#three-d-secure-exemption'),
@@ -156,32 +154,11 @@
 
   const catalogAvailableAtLoad = document.body?.dataset.catalogAvailable === 'true';
 
-  const paymentTypeLabels = {
-    one_time: 'One-time',
-    recurring: 'Recurring',
-  };
-
-  const transactionModeLabels = {
-    submit_for_settlement: 'Charge now',
-    authorize_only: 'Authorise now, capture later',
-  };
-
-  const expectedOutcomeLabels = {
-    approved: 'Approved',
-    processor_declined: 'Declined by the bank',
-    gateway_rejected: 'Rejected by Braintree',
-  };
-  // PayPal words its two failures its own way. Every outcome label in the
-  // runner goes through outcomeLabelFor, so the words never drift apart.
-  const paypalOutcomeLabels = {
-    processor_declined: 'Declined by PayPal',
-    gateway_rejected: 'Rejected by Braintree',
-  };
-
-  const recurringModelLabels = {
-    merchant_managed: 'You run the billing schedule',
-    braintree_subscription: 'Braintree runs the billing schedule',
-  };
+  // Every label map comes from the shared module, so the words match the server and Activity.
+  const paymentTypeLabels = MerchantLabels.PAYMENT_TYPE_LABELS;
+  const transactionModeLabels = MerchantLabels.TRANSACTION_MODE_LABELS;
+  const expectedOutcomeLabels = MerchantLabels.OUTCOME_LABELS;
+  const recurringModelLabels = MerchantLabels.RECURRING_MODEL_LABELS;
 
   const transactionSourceLabels = {
     recurring_first: 'First payment of a recurring series (customer present)',
@@ -192,10 +169,7 @@
   const paymentMethodCardId = 'card';
   const paymentMethodPayPalId = 'paypal';
 
-  const paymentMethodLabels = {
-    [paymentMethodCardId]: 'Card',
-    [paymentMethodPayPalId]: 'PayPal',
-  };
+  const paymentMethodLabels = MerchantLabels.PAYMENT_METHOD_LABELS;
 
   const threeDSecureScenarios = Object.freeze({
     frictionless: Object.freeze({
@@ -268,9 +242,6 @@
   let recurringActionRunning = false;
   let recurringStartCompleted = false;
   let disputeScenarioSelected = false;
-  // Card number of a fraud-screening preset, or null. Like the dispute preset,
-  // it turns the bank check off and shows its test card.
-  let fraudScenarioCardNumber = null;
   let completedPaymentMethod = null;
   let threeDSecurePolicy = null;
   // Whether the bank check on the current attempt moved liability to the bank.
@@ -298,11 +269,9 @@
     return selectedPaymentMethod() === paymentMethodPayPalId;
   }
 
+  // Every outcome label in the runner goes through here, so PayPal's words stay in one place.
   function outcomeLabelFor(outcome, paymentMethod = selectedPaymentMethod()) {
-    if (paymentMethod === paymentMethodPayPalId && paypalOutcomeLabels[outcome]) {
-      return paypalOutcomeLabels[outcome];
-    }
-    return expectedOutcomeLabels[outcome];
+    return MerchantLabels.outcomeLabel(outcome, paymentMethod);
   }
 
   // Sandbox only: the server sets this from the Sandbox check; empty otherwise.
@@ -336,9 +305,9 @@
     }
   }
 
-  // Presets that test fraud screening or disputes run without a bank check of their own.
+  // Dispute presets run without a bank check of their own.
   function readyBankCheckMessage() {
-    if (fraudScenarioCardNumber || disputeScenarioSelected) {
+    if (disputeScenarioSelected) {
       return 'No bank check on this test.';
     }
     if (threeDSecurePolicy === 'required') {
@@ -353,8 +322,7 @@
     if (
       isPayPalSelected() ||
       !threeDSecurePolicy ||
-      disputeScenarioSelected ||
-      fraudScenarioCardNumber
+      disputeScenarioSelected
     ) {
       return false;
     }
@@ -368,13 +336,7 @@
       elements.threeDSecureCardNumber.textContent = scenario.cardNumber;
     }
     if (typeof hostedFieldsInstance?.setAttribute === 'function') {
-      const placeholder = disputeScenarioSelected
-        ? disputeSandboxCardNumber
-        : fraudScenarioCardNumber
-          ? formatCardNumber(fraudScenarioCardNumber)
-          : useThreeDSecureForCard()
-            ? scenario.cardNumber
-            : standardSandboxCardNumber;
+      const placeholder = cardNumberPlaceholder(scenario);
       try {
         hostedFieldsInstance.setAttribute(
           {
@@ -390,8 +352,10 @@
     }
   }
 
-  function formatCardNumber(value) {
-    return String(value).replace(/(.{4})(?=.)/g, '$1 ');
+  // The card number the hosted number field shows as its placeholder.
+  function cardNumberPlaceholder(scenario = threeDSecureScenarios[selectedThreeDSecureScenario()]) {
+    if (disputeScenarioSelected) return disputeSandboxCardNumber;
+    return useThreeDSecureForCard() ? scenario.cardNumber : standardSandboxCardNumber;
   }
 
   // The low-value exemption request is offered only on optional bank-check
@@ -432,8 +396,7 @@
       paymentMethodRouteReady &&
       !isPayPalSelected() &&
       threeDSecurePolicy &&
-      !disputeScenarioSelected &&
-      !fraudScenarioCardNumber
+      !disputeScenarioSelected
     );
     elements.threeDSecurePanel.hidden = !visible;
     if (!visible) return;
@@ -635,28 +598,10 @@
     elements.checkoutStatus.dataset.state = state;
   }
 
-  function setRunnerProgress(currentStep) {
-    const order = ['choose', 'preview', 'pay', 'verify'];
-    const currentIndex = order.indexOf(currentStep);
-    if (currentIndex === -1) return;
-
-    for (const step of elements.runnerSteps) {
-      const stepIndex = order.indexOf(step.dataset.runnerStep);
-      const current = stepIndex === currentIndex;
-      step.classList.toggle('is-current', current);
-      step.classList.toggle('is-complete', stepIndex >= 0 && stepIndex < currentIndex);
-      if (current) step.setAttribute('aria-current', 'step');
-      else step.removeAttribute('aria-current');
-    }
-  }
-
   function updatePresetAvailability(disabled = catalogUnavailable || paymentRunning) {
     for (const preset of elements.presets) {
       const switchesToCard = isPayPalSelected() && preset.dataset.paymentMethod !== paymentMethodPayPalId;
-      const usesCardTrigger =
-        (preset.dataset.expectedOutcome || 'approved') !== 'approved' ||
-        preset.dataset.disputeScenario === 'true' ||
-        Boolean(preset.dataset.fraudCardNumber);
+      const usesCardTrigger = presetUsesCardTrigger(preset);
       preset.disabled = disabled;
       if (switchesToCard) {
         const label = preset.textContent.replace(/\s+/g, ' ').trim();
@@ -683,6 +628,8 @@
 
   function refreshPaymentMethodPresentation() {
     const paypalSelected = isPayPalSelected();
+    // The form's method drives the CSS that shows "Simulate the result" in Business for PayPal.
+    form.dataset.paymentMethod = paypalSelected ? 'paypal' : 'card';
     refreshExpectedOutcomeLabels();
     const subscriptionBlocked = cardSubscriptionBlocked();
     const cardReady = paymentSetupReady && !paypalSelected && !subscriptionBlocked;
@@ -743,24 +690,9 @@
       );
     }
     elements.cardHint.hidden =
-      !cardReady || disputeScenarioSelected || Boolean(fraudScenarioCardNumber) || useThreeDSecureForCard();
+      !cardReady || disputeScenarioSelected || useThreeDSecureForCard();
     if (elements.disputeCardHint) {
       elements.disputeCardHint.hidden = !cardReady || !disputeScenarioSelected;
-    }
-    if (elements.fraudCardHint) {
-      elements.fraudCardHint.hidden = !cardReady || !fraudScenarioCardNumber;
-    }
-    if (elements.fraudCardNumber && fraudScenarioCardNumber) {
-      elements.fraudCardNumber.textContent = formatCardNumber(fraudScenarioCardNumber);
-    }
-    if (elements.payStepCopy) {
-      elements.payStepCopy.textContent = paypalSelected
-        ? 'Approve in PayPal Sandbox'
-        : useThreeDSecureForCard()
-          ? isRecurringIntent()
-            ? 'Bank check, then save card'
-            : 'Bank check, then pay'
-          : 'Enter a test card';
     }
     if (elements.recurringNoticeCopy) {
       elements.recurringNoticeCopy.textContent = paypalSelected
@@ -932,6 +864,9 @@
     }
 
     elements.currencyPrefix.textContent = option.dataset.symbol || option.value;
+    if (elements.fxGuidance) {
+      elements.fxGuidance.hidden = option.value === elements.fxGuidance.dataset.baseCurrency;
+    }
     elements.amount.step = option.dataset.step || '0.01';
     elements.amount.setAttribute(
       'inputmode',
@@ -947,17 +882,12 @@
     if (isRecurringIntent()) {
       elements.expectedOutcome.value = 'approved';
     }
-    // A fraud preset is triggered by its test card, so it keeps the normal
-    // demo amount and the amount stays editable.
-    const amountFromCard = Boolean(fraudScenarioCardNumber);
-    const approved = expectedOutcome === 'approved' || amountFromCard;
-    const sandboxAmount = amountFromCard
-      ? null
-      : expectedOutcome === 'processor_declined'
-        ? option?.dataset.processorDeclinedAmount
-        : expectedOutcome === 'gateway_rejected'
-          ? option?.dataset.gatewayRejectedAmount
-          : null;
+    const approved = expectedOutcome === 'approved';
+    const sandboxAmount = expectedOutcome === 'processor_declined'
+      ? option?.dataset.processorDeclinedAmount
+      : expectedOutcome === 'gateway_rejected'
+        ? option?.dataset.gatewayRejectedAmount
+        : null;
 
     elements.amount.readOnly = !approved;
     if (approved) {
@@ -969,11 +899,7 @@
       if (elements.demoRate) {
         elements.demoRate.textContent = option?.dataset.demoRate || 'Demo rate unavailable';
       }
-      elements.sandboxOutcomeNotice.hidden = !amountFromCard;
-      if (amountFromCard) {
-        elements.sandboxOutcomeNotice.textContent =
-          'The test card triggers this result, so the amount is your normal demo amount.';
-      }
+      elements.sandboxOutcomeNotice.hidden = true;
     } else {
       elements.amount.min = sandboxAmount || '0';
       elements.amount.max = sandboxAmount || '0';
@@ -1004,8 +930,6 @@
       elements.runButtonLabel.textContent = authenticatingCard
         ? 'Check card, save it and take first payment'
         : `Save ${methodLabel.toLowerCase()} and take first payment`;
-    } else if (fraudScenarioCardNumber) {
-      elements.runButtonLabel.textContent = 'Run the fraud test';
     } else if (expectedOutcome === 'processor_declined') {
       elements.runButtonLabel.textContent = isPayPalSelected()
         ? 'Run the PayPal decline test'
@@ -1057,7 +981,6 @@
     if (elements.recurringOptions) elements.recurringOptions.hidden = true;
     setInspectorState('Unavailable', 'blocked');
     setCheckoutStatus(message, 'blocked');
-    setRunnerProgress('choose');
   }
 
   function setRefreshStatus(message) {
@@ -1282,6 +1205,12 @@
     return form?.dataset?.homeHref || '/demo/payments';
   }
 
+  // A decline, rejection or dispute preset is triggered by the card, so a PayPal choice switches to card.
+  function presetUsesCardTrigger(preset) {
+    return (preset.dataset.expectedOutcome || 'approved') !== 'approved' ||
+      preset.dataset.disputeScenario === 'true';
+  }
+
   function presetIdsWhere(predicate) {
     return new Set(
       elements.presets
@@ -1292,10 +1221,6 @@
 
   function disputePresetIds() {
     return presetIdsWhere((preset) => preset.dataset.disputeScenario === 'true');
-  }
-
-  function fraudPresetIds() {
-    return presetIdsWhere((preset) => Boolean(preset.dataset.fraudCardNumber));
   }
 
   // The Activity row for a result, when the server recorded one.
@@ -1347,36 +1272,17 @@
     }
   }
 
-  function readableThreeDSecureStatus(status) {
-    if (typeof status !== 'string' || status.trim() === '') return null;
-    const normalized = status.trim().toLowerCase();
-    const labels = {
-      authenticate_frictionless_failed: 'Bank check failed without a challenge',
-      authenticate_successful: 'Authenticated',
-      authenticate_attempt_successful: 'Authentication attempted',
-      authenticate_rejected: 'Authentication rejected',
-      authenticate_error: 'Authentication error',
-      authentication_unavailable: 'Authentication unavailable',
-      lookup_enrolled: 'Challenge required',
-      lookup_not_enrolled: 'Card not enrolled',
-      lookup_bypassed: 'Bank check skipped',
-      lookup_error: 'Bank check error',
-    };
-    // Unknown Braintree statuses never reach the business view as raw codes.
-    return labels[normalized] || 'Bank check result recorded';
-  }
-
   // The bank check shown for the charge on screen. A charge taken from a saved
   // card has no bank check of its own; its check happened when the card was saved.
   function ownBankCheckLabel(verification) {
     if (verification?.evidenceScope === 'vault_setup') return 'Checked when saved';
     if (verification?.transactionAuthenticated === false) return 'Not run on this charge';
-    return readableThreeDSecureStatus(verification?.status) ||
+    return MerchantLabels.threeDSecureStatusLabel(verification?.status) ||
       (verification?.performed ? 'Bank check run' : 'Bank check not run');
   }
 
   function storedBankCheckLabel(verification) {
-    return readableThreeDSecureStatus(verification?.status) ||
+    return MerchantLabels.threeDSecureStatusLabel(verification?.status) ||
       (verification?.performed ? 'Bank check run' : 'Bank check not run');
   }
 
@@ -1406,6 +1312,18 @@
       delete element.dataset.state;
     } else {
       element.dataset.state = value ? 'passed' : 'failed';
+    }
+  }
+
+  function renderLiabilityState(element, state) {
+    if (!element) return;
+    element.textContent = MerchantLabels.LIABILITY_SHORT_LABELS[state];
+    if (state === 'moved') {
+      element.dataset.state = 'passed';
+    } else if (state === 'stayed') {
+      element.dataset.state = 'failed';
+    } else {
+      delete element.dataset.state;
     }
   }
 
@@ -1450,25 +1368,27 @@
       ? ownBankCheckLabel(verification)
       : 'Not applicable';
     renderProofRawStatus(verification, applicable);
-    if (verification.passed === false) {
+    // The dot follows the status wording, not just whether a check ran.
+    const tone = MerchantLabels.threeDSecureStatusTone(verification.status);
+    if (verification.passed === false || tone === 'failed') {
       elements.threeDSecureStatusProof.dataset.state = 'failed';
-    } else if (verification.performed) {
+    } else if (tone === 'passed' || verification.passed === true) {
       elements.threeDSecureStatusProof.dataset.state = 'passed';
     } else {
       delete elements.threeDSecureStatusProof.dataset.state;
     }
-    // No liability moves on a payment that was not approved.
+    // No liability moves on a payment that was not approved; the shared rule decides.
     const notPaid = payload.paymentApproved === false;
     renderLiabilityValue(
       elements.liabilityShiftPossibleProof,
       verification.liabilityShiftPossible,
       { notApplicable: !applicable || notPaid }
     );
-    renderLiabilityValue(
-      elements.liabilityShiftedProof,
-      verification.liabilityShifted,
-      { notApplicable: !applicable || notPaid }
-    );
+    renderLiabilityState(elements.liabilityShiftedProof, MerchantLabels.liabilityState({
+      applicable,
+      paymentApproved: payload.paymentApproved,
+      liabilityShifted: verification.liabilityShifted,
+    }));
     // The exemption is shown as requested only; Braintree's result is not read here.
     if (elements.exemptionProofRow) {
       elements.exemptionProofRow.hidden = !(applicable && hasResult && exemptionRequestedForResult);
@@ -1685,10 +1605,18 @@
   // Technical view.
   function returnedAccountLabel(merchantAccountId) {
     if (!merchantAccountId) return null;
-    const card = elements.accountCards.find(
-      (candidate) => candidate.dataset?.accountId === merchantAccountId
-    );
-    return card?.dataset?.accountLabel || null;
+    const labels = accountLabels();
+    return Object.hasOwn(labels, merchantAccountId) ? labels[merchantAccountId] : null;
+  }
+
+  // The account labels the server rendered on the form, keyed by merchant account ID.
+  function accountLabels() {
+    try {
+      const parsed = JSON.parse(form.dataset.accountLabels || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
   }
 
   function buildExpectedReturnedRows(payload) {
@@ -1758,17 +1686,17 @@
           returned: ownBankCheckLabel(threeDSecure),
           state: threeDSecure.passed === true ? 'match' : 'mismatch',
         });
+        const liability = MerchantLabels.liabilityState({
+          paymentApproved: payload.paymentApproved,
+          liabilityShifted: threeDSecure.liabilityShifted,
+        });
         rows.push({
           check: 'Fraud chargeback liability moves to the bank',
           expected: 'Yes',
-          returned: notPaid
-            ? 'Not applicable'
-            : threeDSecure.liabilityShifted === true
-              ? 'Yes'
-              : threeDSecure.liabilityShifted === false ? 'No' : 'Not returned yet',
-          state: notPaid
-            ? 'neutral'
-            : threeDSecure.liabilityShifted === true ? 'match' : 'mismatch',
+          returned: MerchantLabels.LIABILITY_SHORT_LABELS[liability],
+          state: liability === 'moved'
+            ? 'match'
+            : notPaid ? 'neutral' : 'mismatch',
         });
       } else {
         rows.push({
@@ -1883,13 +1811,9 @@
     const resultMismatch = payload.demoOutcome?.matched === false ||
       payload.error?.code === 'UNEXPECTED_DEMO_OUTCOME';
     const passed = !resultMismatch && checks.every((check) => check.passed === true);
-    // A fraud test with no fraud decision: say so, instead of a plain confirmation (R9).
     // Only an approval earns "Approved" or "Confirmed". A matched decline or rejection is
     // neutral: it matched the plan, but nothing was approved, so it never gets a green tick.
     const notApproved = payload.paymentApproved === false;
-    const fraudNoDecision = passed && !notApproved &&
-      fraudPresetIds().has(payload.request?.scenarioId) &&
-      !payload.braintreeResult?.transaction?.riskData?.decision;
     const threeDSecure = payload.threeDSecureVerification;
     const vaultSetupEvidence = threeDSecure?.evidenceScope === 'vault_setup';
     const vaultSetupVerified = Boolean(
@@ -1908,9 +1832,7 @@
       ? 'Different from the plan'
       : !passed
         ? "Mismatch: Braintree's answer differs from the plan"
-        : fraudNoDecision
-          ? 'Approved. No fraud review decision was returned.'
-          : vaultSetupVerified
+        : vaultSetupVerified
             ? 'Confirmed: the card was saved as planned'
             : matchedNotApproved
               ? `Matched the plan: Braintree ${declinedVerb} this as planned.`
@@ -1921,9 +1843,7 @@
       vaultSetupEvidence || threeDSecure?.transactionAuthenticated === false;
     elements.verificationCopy.textContent = resultMismatch
       ? mismatchCopy(payload)
-      : fraudNoDecision
-        ? 'Fraud Protection Advanced may be off in this Sandbox.'
-        : passed
+      : passed
           ? vaultSetupVerified
             ? `Braintree returned the planned account, ${verifiedMethodLabel} and currency. The bank check covers saving the card as a recurring mandate, not this transaction.`
             : transactionAuthenticationDisclaimed
@@ -2040,7 +1960,7 @@
       setThreeDSecureStatus('Bank check passed.', 'authenticated');
       return;
     }
-    const readable = readableThreeDSecureStatus(verification.status);
+    const readable = MerchantLabels.threeDSecureStatusLabel(verification.status);
     const answer = readable ? `${readable}.` : 'Bank check result not reported.';
     setThreeDSecureStatus(
       `${answer} Liability for fraud chargebacks did not move to the bank.`,
@@ -2057,7 +1977,6 @@
   }
 
   function renderPaymentResult(payload, httpOk, outcomeUncertain = false) {
-    setRunnerProgress('verify');
     if (payload?.route) {
       renderDecision(payload);
     }
@@ -2117,7 +2036,6 @@
       payload.error?.code === 'THREE_D_SECURE_AUTHENTICATION_FAILED'
     ) {
       freshPreviewRequired = false;
-      setRunnerProgress('pay');
       setThreeDSecureStatus('Bank check stopped the payment.', 'failed');
       setInspectorState('Bank check stopped', 'blocked');
       setCheckoutStatus(
@@ -2351,7 +2269,6 @@
   }
 
   function renderRecurringResult(payload, httpOk, outcomeUncertain = false) {
-    setRunnerProgress('verify');
     if (payload?.route) renderDecision(payload);
 
     elements.resultJson.textContent = formatJson(
@@ -2427,7 +2344,6 @@
       payload?.error?.code === 'THREE_D_SECURE_AUTHENTICATION_FAILED'
     ) {
       freshPreviewRequired = false;
-      setRunnerProgress('pay');
       setThreeDSecureStatus('Bank check stopped the card being saved.', 'failed');
       setInspectorState('Bank check stopped', 'blocked');
       setCheckoutStatus(message, 'blocked', payload?.error?.technicalDetail);
@@ -2748,7 +2664,6 @@
       },
       onCancel: () => {
         finishPaymentProcessing();
-        setRunnerProgress('pay');
         setInspectorState('Ready to pay', 'ready');
         setCheckoutStatus('PayPal was closed before approval. No payment was sent.', 'neutral');
         showNextStep({
@@ -3057,25 +2972,19 @@
         client,
         styles: {
           input: {
-            color: '#172b4d',
+            color: '#111827',
             'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             'font-size': '16px',
           },
-          ':focus': { color: '#003087' },
-          '.invalid': { color: '#b42318' },
-          '.valid': { color: '#116348' },
-          '::placeholder': { color: '#8793a8' },
+          ':focus': { color: '#2e2da8' },
+          '.invalid': { color: '#b91c1c' },
+          '.valid': { color: '#15803d' },
+          '::placeholder': { color: '#6b7280' },
         },
         fields: {
           number: {
             container: '#card-number',
-            placeholder: disputeScenarioSelected
-              ? disputeSandboxCardNumber
-              : fraudScenarioCardNumber
-                ? formatCardNumber(fraudScenarioCardNumber)
-                : useThreeDSecureForCard()
-                  ? threeDSecureScenarios[selectedThreeDSecureScenario()].cardNumber
-                  : standardSandboxCardNumber,
+            placeholder: cardNumberPlaceholder(),
           },
           expirationDate: {
             container: '#expiration-date',
@@ -3101,7 +3010,6 @@
       freshPreviewRequired = false;
       updateRunButtonLabel();
       setPaymentSetupAvailability(true);
-      setRunnerProgress('pay');
       if (threeDSecureInstance) {
         setThreeDSecureStatus(readyBankCheckMessage(), 'ready');
       }
@@ -3256,7 +3164,6 @@
       };
       freshPreviewRequired = false;
       setPaymentSetupAvailability(true);
-      setRunnerProgress('pay');
       if (elements.paypalFlowCopy) {
         const outcome = elements.expectedOutcome.value;
         const simulated = !isRecurringIntent() && outcome !== 'approved'
@@ -3300,7 +3207,6 @@
     }
     setInspectorState('Checking', 'waiting');
     setCheckoutStatus('Checking the merchant account and bank-check rules…');
-    setRunnerProgress('preview');
 
     try {
       const response = await postJson('/api/demo/route-preview', currentIntent());
@@ -3338,7 +3244,6 @@
   function selectManualScenario() {
     elements.scenarioId.value = 'manual';
     disputeScenarioSelected = false;
-    fraudScenarioCardNumber = null;
     setPresetSummary();
     refreshPaymentMethodPresentation();
     for (const preset of elements.presets) {
@@ -3370,7 +3275,7 @@
 
     selectManualScenario();
     if (isPayPalSelected()) {
-      // Dispute and fraud presets are card tests. PayPal keeps the chosen
+      // Dispute presets are card tests. PayPal keeps the chosen
       // outcome, and its amount follows that outcome like a card's does.
       disputeScenarioSelected = false;
     }
@@ -3380,19 +3285,11 @@
     previewRoute();
   }
 
-  elements.amount?.addEventListener('input', () => {
-    updateThreeDSecurePresentation();
-    if (paypalCurrentSetup) renderPayPalMessages();
-  });
-
   for (const preset of elements.presets) {
     preset.addEventListener('click', () => {
       if (preset.disabled) return;
       const wantsPayPal = preset.dataset.paymentMethod === paymentMethodPayPalId;
-      const usesCardTrigger =
-        (preset.dataset.expectedOutcome || 'approved') !== 'approved' ||
-        preset.dataset.disputeScenario === 'true' ||
-        Boolean(preset.dataset.fraudCardNumber);
+      const usesCardTrigger = presetUsesCardTrigger(preset);
       const switchesToCard = !wantsPayPal && isPayPalSelected();
       if (elements.paymentMethodPayPal) {
         elements.paymentMethodPayPal.checked = wantsPayPal;
@@ -3413,12 +3310,9 @@
         preset.dataset.transactionMode || 'submit_for_settlement';
       elements.expectedOutcome.value = preset.dataset.expectedOutcome || 'approved';
       if (elements.advancedOptions) {
-        elements.advancedOptions.open =
-          elements.transactionMode.value === 'authorize_only' ||
-          elements.expectedOutcome.value !== 'approved';
+        elements.advancedOptions.open = elements.transactionMode.value === 'authorize_only';
       }
       disputeScenarioSelected = preset.dataset.disputeScenario === 'true';
-      fraudScenarioCardNumber = preset.dataset.fraudCardNumber || null;
       if (elements.recurringModel) {
         elements.recurringModel.value =
           preset.dataset.recurringModel || 'merchant_managed';
@@ -3512,13 +3406,17 @@
     });
   }
 
+  // The one amount handler: it resets the proof, re-runs the exemption and the
+  // PayPal message, and asks for a fresh check only when one is required.
   elements.amount.addEventListener('input', () => {
     selectManualScenario();
     resetTransactionProof();
+    updateThreeDSecurePresentation();
+    if (paypalCurrentSetup) renderPayPalMessages();
     setCheckoutStatus(
       freshPreviewRequired
-        ? 'Amount changed. Check the payment again before paying.'
-        : 'Amount changed. Check where it goes again before paying.'
+        ? 'Check the payment again before paying.'
+        : 'Amount updated.'
     );
   });
   elements.previewButton.addEventListener('click', previewRoute);
@@ -3587,7 +3485,6 @@
     setIntentControlsDisabled(true);
     refreshPaymentMethodPresentation();
     setInspectorState('Processing', 'waiting');
-    setRunnerProgress('pay');
 
     const recurring = submittedIntent.paymentType === 'recurring';
     const methodLabel = paymentMethodLabels[paymentMethod] || 'payment method';
@@ -3739,7 +3636,6 @@
       setThreeDSecureStatus('The bank check stopped the payment.', 'failed');
       renderBankCheckStoppedNextStep({});
       setInspectorState('Bank check stopped', 'blocked');
-      setRunnerProgress('pay');
       setCheckoutStatus(
         error.message ||
           'The bank check stopped the payment. Nothing was sent, so it is safe to try again.',
@@ -3749,7 +3645,6 @@
     }
 
     setInspectorState('Not completed', 'blocked');
-    setRunnerProgress('pay');
     const invalidFieldKeys = Array.isArray(error?.details?.invalidFieldKeys)
       ? error.details.invalidFieldKeys
       : [];
@@ -3970,7 +3865,6 @@
   bindCopyButton(elements.copyStandardCardButton, () => elements.standardCardNumber);
   bindCopyButton(elements.copyDisputeCardButton, () => elements.disputeCardNumber);
   bindCopyButton(elements.copyThreeDSecureCardButton, () => elements.threeDSecureCardNumber);
-  bindCopyButton(elements.copyFraudCardButton, () => elements.fraudCardNumber);
 
   // Presenter notes open from the Presenter menu (#presenter-notes) and close
   // from their own button or the Escape key. Closing clears the hash, so the

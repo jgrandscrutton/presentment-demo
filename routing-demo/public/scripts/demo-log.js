@@ -1,35 +1,11 @@
 (() => {
   'use strict';
 
+  // The shared wording, loaded by console/head before this script.
+  const MerchantLabels = window.MerchantLabels;
   const entries = [...document.querySelectorAll(
     '.transaction-log-entry[data-operable="true"]'
   )];
-  const resetPanel = document.querySelector('[data-local-reset]');
-  const resetButton = document.querySelector('[data-local-reset-button]');
-  const resetStatus = document.querySelector('#local-reset-status');
-  const RESET_CONFIRMATION_HEADER = 'X-Demo-Reset-Confirmation';
-  const RESET_SCOPE = 'local_event_store';
-  const RESET_NOTICE_KEY = 'merchantDemo.localResetNotice';
-  // Plain names for the live Braintree statuses. The raw value is kept in a
-  // technical-only span, so Business view never shows snake_case.
-  const LIVE_STATUS_LABELS = Object.freeze({
-    authorized: 'Authorised',
-    authorization_expired: 'Authorisation expired',
-    submitted_for_settlement: 'Submitted for settlement',
-    submitted_for_partial_settlement: 'Submitted for partial settlement',
-    settling: 'Settling',
-    settled: 'Settled',
-    settlement_pending: 'Settlement pending',
-    settlement_declined: 'Settlement declined',
-    partially_settled: 'Partly settled',
-    voided: 'Voided',
-    refunded: 'Refunded',
-    partially_refunded: 'Partly refunded',
-    processor_declined: 'Declined by the bank',
-    gateway_rejected: 'Rejected by Braintree',
-    failed: 'Failed',
-  });
-
   // Whole-amount money text for the maximum a presenter may enter.
   function formatMaximum(amount, currency) {
     const numeric = Number(amount);
@@ -48,9 +24,9 @@
   function plainLiveStatus(rawStatus) {
     const key = String(rawStatus || '').trim().toLowerCase();
     if (key === '') return 'Unknown';
-    if (LIVE_STATUS_LABELS[key]) return LIVE_STATUS_LABELS[key];
-    const words = key.replace(/[_\s-]+/g, ' ');
-    return words.charAt(0).toUpperCase() + words.slice(1);
+    // Plain names for the live Braintree statuses come from the shared module. The raw
+    // value is kept in a technical-only span, so Business view never shows snake_case.
+    return MerchantLabels.statusLabel(key);
   }
 
   function setTechnicalDetail(entry, text) {
@@ -229,93 +205,6 @@
     }
   }
 
-  function setResetStatus(message, state = '') {
-    if (!resetStatus) return;
-    resetStatus.textContent = message;
-    if (state) resetStatus.dataset.state = state;
-    else delete resetStatus.dataset.state;
-  }
-
-  try {
-    const resetNotice = window.sessionStorage?.getItem(RESET_NOTICE_KEY);
-    if (resetNotice) {
-      window.sessionStorage.removeItem(RESET_NOTICE_KEY);
-      setResetStatus(resetNotice, 'success');
-    }
-  } catch {
-    // Storage can be disabled; the pre-reload live message remains available.
-  }
-
-  async function resetLocalDemo() {
-    if (!resetButton || !resetPanel) return;
-    const confirmation = resetButton.dataset.resetConfirmation;
-    const endpoint = resetButton.dataset.resetEndpoint;
-    if (!confirmation || !endpoint) {
-      setResetStatus('Clearing the activity history is unavailable. Nothing changed.', 'error');
-      return;
-    }
-
-    const confirmed = typeof window.confirm === 'function' && window.confirm(
-      'Clear only this demo’s local activity history? This clears the visible event trail. It does not delete or change any Braintree transactions, subscriptions, customers, payment methods, or disputes.'
-    );
-    if (!confirmed) {
-      setResetStatus('Clearing cancelled. Nothing changed.', 'neutral');
-      return;
-    }
-
-    resetButton.disabled = true;
-    resetPanel.setAttribute('aria-busy', 'true');
-    setResetStatus('Clearing the activity history…', 'busy');
-    try {
-      const { response, payload, readable } = await requestJson(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          [RESET_CONFIRMATION_HEADER]: confirmation,
-        },
-        body: JSON.stringify({ scope: RESET_SCOPE }),
-      });
-      if (!readable || !response.ok || payload.success !== true) {
-        const resetError = new Error(
-          readable && payload.error?.message
-            ? payload.error.message
-            : 'The activity history could not be cleared. Nothing in Braintree was changed.'
-        );
-        resetError.safeResetMessage = true;
-        throw resetError;
-      }
-
-      const cleared = Number.isInteger(payload.clearedLocalEvents)
-        ? payload.clearedLocalEvents
-        : 0;
-      const successMessage =
-        `${cleared} local ${cleared === 1 ? 'event' : 'events'} cleared. Braintree objects are unchanged.`;
-      setResetStatus(`${successMessage} Reloading…`, 'success');
-      try {
-        window.sessionStorage?.setItem(RESET_NOTICE_KEY, successMessage);
-      } catch {
-        // The current aria-live message still names the completed boundary.
-      }
-      resetPanel.removeAttribute('aria-busy');
-      if (typeof window.setTimeout === 'function') {
-        window.setTimeout(() => window.location.reload(), 800);
-      } else {
-        window.location.reload();
-      }
-    } catch (error) {
-      resetPanel.removeAttribute('aria-busy');
-      resetButton.disabled = false;
-      setResetStatus(
-        error?.safeResetMessage
-          ? error.message
-          : 'The activity history could not be cleared. Nothing in Braintree was changed.',
-        'error'
-      );
-    }
-  }
-
-  resetButton?.addEventListener('click', resetLocalDemo);
-
   for (const entry of entries) {
     for (const button of entry.querySelectorAll('[data-operation]')) {
       button.disabled = true;
@@ -366,30 +255,31 @@
     location.assign(`${location.pathname || '/demo/log'}?${query}${hash}`);
   }
 
-  // The Gateway filter is a Technical view control, hidden in Business view.
-  // A hidden choice must not silently filter the rows a presenter is looking
-  // at, so Business view leaves it out of the request (the default applies).
-  // The disabled select is re-enabled on pageshow: a back-forward cache restore
-  // keeps the page's DOM, so without this the Technical view would show a
-  // disabled Gateway filter.
-  function leaveOutHiddenGateway() {
+  // The Gateway and Show filters are Technical view controls, hidden in Business
+  // view. A hidden choice must not silently filter the rows a presenter is looking
+  // at, so Business view leaves them out of the request (the defaults apply).
+  // The disabled selects are re-enabled on pageshow: a back-forward cache restore
+  // keeps the page's DOM, so without this the Technical view would show them disabled.
+  function leaveOutHiddenFilters() {
     const form = document.querySelector('.log-filters');
     if (!form || typeof form.addEventListener !== 'function') return;
+    const hiddenSelects = () => ['gateway', 'view']
+      .map((name) => form.querySelector(`select[name="${name}"]`))
+      .filter(Boolean);
     form.addEventListener('submit', () => {
-      const gateway = form.querySelector('select[name="gateway"]');
       const technical = document.documentElement?.getAttribute('data-audience') === 'technical';
-      if (gateway && !technical) gateway.disabled = true;
+      if (technical) return;
+      for (const select of hiddenSelects()) select.disabled = true;
     });
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('pageshow', () => {
-        const gateway = form.querySelector('select[name="gateway"]');
-        if (gateway) gateway.disabled = false;
+        for (const select of hiddenSelects()) select.disabled = false;
       });
     }
   }
 
-  // Wire the Gateway filter first, so nothing that happens while opening a
-  // linked row can leave it unwired.
-  leaveOutHiddenGateway();
+  // Wire the filters first, so nothing that happens while opening a
+  // linked row can leave them unwired.
+  leaveOutHiddenFilters();
   openLinkedEntry();
 })();

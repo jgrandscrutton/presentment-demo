@@ -1,5 +1,5 @@
 /*
- * Console design tokens. One accent (#2563EB), status colours that always
+ * Console design tokens. One accent (#2E2DA8, the storefront indigo), status colours that always
  * appear with an icon and a text label, flat surfaces, an 8pt spacing grid
  * and a 12/14/16/20/24/32 type scale. Legacy names at the bottom keep page
  * sheets rendering until each page is restyled; new code uses the names above.
@@ -8,8 +8,13 @@
   color-scheme: light;
 
   /* Colour */
-  --color-accent: #2563eb;
-  --color-accent-hover: #1d4ed8;
+  --color-accent: #2e2da8;
+  --color-accent-hover: #1a1975;
+  --color-accent-soft: #eeedf9;
+  --color-accent-border: #c9c8ee;
+  --color-brand-ink: #1a1975;
+  /* Decoration only: 4.4:1 on white, so it fails AA for small text. */
+  --color-accent-decor: #6c6bdd;
   --color-success: #16a34a;
   --color-success-text: #15803d;
   --color-warning: #d97706;
@@ -25,7 +30,7 @@
   --color-on-accent: #ffffff;
   --color-page: #f9fafb;
   --color-tint: #f3f4f6;
-  --color-focus-ring: #2563eb;
+  --color-focus-ring: #2e2da8;
 
   /* Type */
   --font-primary: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -36,6 +41,7 @@
   --text-lg: 20px;
   --text-xl: 24px;
   --text-2xl: 32px;
+  --text-3xl: 40px; /* Home hero only */
 
   /* Space (8pt grid, with a 4px half step) */
   --space-0-5: 4px;
@@ -62,6 +68,6 @@
 
 /* Names still used by page sheets. New code uses the names above. */
 :root {
-  --color-primary-soft: #eff6ff;
-  --focus-ring: #2563eb;
+  --color-primary-soft: var(--color-accent-soft);
+  --focus-ring: #2e2da8;
 }

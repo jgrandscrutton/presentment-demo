@@ -52,11 +52,7 @@ test('demo scenarios are generated from discovered currencies in presentation or
       'eur-processor-declined',
       'eur-authorize-capture',
       'eur-dispute',
-      'eur-gateway-rejected',
       'jpy-no-route',
-      'gbp-one-time',
-      'eur-fraud-review',
-      'eur-fraud-rejected',
     ]
   );
   const unsupported = scenarios.find((scenario) => scenario.unsupported);
@@ -69,8 +65,7 @@ test('demo scenarios are generated from discovered currencies in presentation or
       (scenario) => validateDemoPaymentAmount(
         scenario.amount,
         scenario.currency,
-        // Card-triggered outcomes are checked by their test card, not an amount.
-        scenario.cardTriggeredOutcome ? 'approved' : scenario.expectedOutcome
+        scenario.expectedOutcome
       ).valid
     )
   );
@@ -135,10 +130,7 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
       'jpy-processor-declined',
       'jpy-authorize-capture',
       'jpy-dispute',
-      'jpy-gateway-rejected',
       'chf-no-route',
-      'jpy-fraud-review',
-      'jpy-fraud-rejected',
     ]
   );
   assert.equal(scenarios[0].amount.includes('.'), false);
@@ -146,7 +138,7 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
   assert.equal(unsupported.currency, 'CHF');
 });
 
-test('the four lead presets come first, then the rest in order, then the optional fraud tests', () => {
+test('the four lead presets come first, then the rest in order', () => {
   const accounts = [
     {
       ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
@@ -170,12 +162,8 @@ test('the four lead presets come first, then the rest in order, then the optiona
       'eur-sca',
       'gbp-authorize-capture',
       'gbp-dispute',
-      'gbp-gateway-rejected',
       'jpy-no-route',
       'gbp-subscription',
-      'usd-one-time',
-      'gbp-fraud-review',
-      'gbp-fraud-rejected',
     ]
   );
   const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
@@ -232,10 +220,7 @@ test('sandbox decline scenarios use the connected gateway default currency', () 
   ];
 
   const scenarios = buildDemoScenarios(catalog);
-  // Amount-triggered declines only; the fraud rejection is triggered by its card.
-  const declineScenarios = scenarios.filter(
-    (scenario) => scenario.expectedOutcome !== 'approved' && !scenario.fraudScenario
-  );
+  const declineScenarios = scenarios.filter((scenario) => scenario.expectedOutcome !== 'approved');
 
   assert.deepEqual(
     declineScenarios.map((scenario) => ({
@@ -251,14 +236,9 @@ test('sandbox decline scenarios use the connected gateway default currency', () 
         amount: '2001.00',
         outcome: 'processor_declined',
       },
-      {
-        id: 'usd-gateway-rejected',
-        currency: 'USD',
-        amount: '5001.00',
-        outcome: 'gateway_rejected',
-      },
     ]
   );
+  assert.equal(scenarios.some((scenario) => scenario.id === 'usd-gateway-rejected'), false);
 });
 
 test('the dispute preset uses an optional 3D Secure route instead of an impossible required route', () => {
@@ -269,15 +249,13 @@ test('the dispute preset uses an optional 3D Secure route instead of an impossib
 
   const scenarios = buildDemoScenarios(catalog);
   const dispute = scenarios.find((scenario) => scenario.disputeScenario);
-  const declines = scenarios.filter((scenario) =>
-    scenario.expectedOutcome !== 'approved' && !scenario.fraudScenario
-  );
+  const declines = scenarios.filter((scenario) => scenario.expectedOutcome !== 'approved');
 
   assert.equal(dispute.id, 'gbp-dispute');
   assert.equal(dispute.currency, 'GBP');
   assert.deepEqual(
     declines.map((scenario) => scenario.currency),
-    ['EUR', 'EUR']
+    ['EUR']
   );
 });
 
@@ -292,7 +270,7 @@ test('the dispute preset is omitted when every one-time route requires 3D Secure
   assert.equal(scenarios.some((scenario) => scenario.disputeScenario), false);
   assert.equal(
     scenarios.filter((scenario) => scenario.expectedOutcome !== 'approved').length,
-    2
+    1
   );
 });
 
@@ -314,25 +292,23 @@ test('preset titles name what each one proves, and the unsupported currency matc
 
   assert.equal(byId['eur-sca'].title, 'EUR purchase with a bank check');
   assert.equal(byId['gbp-processor-declined'].title, 'GBP bank decline');
-  assert.equal(byId['gbp-gateway-rejected'].title, 'GBP Braintree rejection');
   assert.equal(byId['gbp-authorize-capture'].title, 'GBP authorise now, capture later');
   assert.equal(byId['jpy-no-route'].title, 'JPY no merchant account');
 });
 
-test('fraud presets are the optional group: last in the list, and marked as needing Fraud Protection Advanced', () => {
+test('the fraud, alternate-currency and gateway-rejection presets are gone', () => {
   const catalog = [
     account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
+    account('usd-store', 'USD', ['one_time']),
   ];
   const scenarios = buildDemoScenarios(catalog);
-  const fraud = scenarios.filter((scenario) => scenario.fraudScenario);
+  const ids = scenarios.map((scenario) => scenario.id);
 
-  assert.deepEqual(fraud.map((scenario) => scenario.id), ['gbp-fraud-review', 'gbp-fraud-rejected']);
-  assert.deepEqual(scenarios.slice(-2).map((scenario) => scenario.id), ['gbp-fraud-review', 'gbp-fraud-rejected']);
-  for (const scenario of fraud) {
-    assert.equal(scenario.optional, true, scenario.id);
-    assert.match(scenario.subtitle, /^Optional. Needs Fraud Protection Advanced in the Sandbox./);
-  }
-  assert.equal(scenarios.filter((scenario) => scenario.optional).length, 2, 'no other preset is optional');
+  assert.equal(ids.some((id) => /fraud|gateway-rejected|usd-one-time/.test(id)), false);
+  assert.equal(
+    scenarios.some((scenario) => scenario.optional || scenario.fraudScenario || scenario.cardTriggeredOutcome),
+    false
+  );
 });
 
 test('every preset id is unique, so each one can be opened by its own ?preset= id', () => {

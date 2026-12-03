@@ -3,7 +3,7 @@
   <div class="container" style="font-size:0.825rem;color:var(--pp-muted)">
     <a href="/" style="color:var(--pp-muted)">Home</a>
     &rsaquo; <a href="/devices" style="color:var(--pp-muted)">Devices</a>
-    &rsaquo; <span style="color:var(--pp-text)">{{device.brand}} {{device.name}}</span>
+    &rsaquo; <span style="color:var(--pp-text)">{{device.displayName}}</span>
   </div>
 </div>
 
@@ -52,7 +52,7 @@
 
       <div class="detail-price-block">
         <div>
-          <div class="detail-price">£<span id="price-upfront">{{device.upfrontPrice}}</span></div>
+          <div class="detail-price"><span id="price-upfront">{{money device.upfrontPrice}}</span></div>
           <div data-paylater-message data-paylater-amount="{{device.upfrontPrice}}" data-pp-style-layout="text"></div>
         </div>
       </div>
@@ -64,8 +64,8 @@
         <div data-storefront-payment data-kind="device" data-device-id="{{device.id}}">
           <div data-saved-methods></div>
           <div data-express-wallets class="express-wallets"></div>
-          <p data-wallet-availability class="payment-demo-note"></p>
           <div data-paypal-buttons></div>
+          <p data-wallet-availability class="payment-demo-note" data-audience="technical"></p>
           <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
         </div>
       </div>
@@ -101,8 +101,8 @@
       <div class="detail-plan-chips" style="margin-top:32px">
         <p class="detail-label" style="margin-bottom:10px">Available on</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          {{#each device.plans}}
-          <a href="/plans" class="plan-chip">{{this}}</a>
+          {{#each availablePlans}}
+          <a href="/plans/{{id}}" class="plan-chip">{{name}}</a>
           {{/each}}
         </div>
       </div>
@@ -146,8 +146,8 @@
           <p class="product-card-desc">{{tagline}}</p>
           <div class="product-card-footer">
             <div>
-              <div class="product-price">£{{monthlyPrice}}<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or £{{upfrontPrice}} upfront</div>
+              <div class="product-price">{{money monthlyPrice}}<span class="product-price-sub">/mo</span></div>
+              <div class="product-price-sub">or {{money upfrontPrice}} upfront</div>
             </div>
             <a href="/devices/{{id}}" class="btn btn-primary" style="padding:10px 20px;font-size:0.85rem">View</a>
           </div>

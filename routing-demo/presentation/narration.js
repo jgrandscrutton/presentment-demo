@@ -34,6 +34,7 @@
 'use strict';
 
 const { detectGatewayOutcome } = require('../lib/payments/one-time-observation');
+const { liabilityState, outcomeLabel } = require('../public/scripts/console/labels');
 
 const UNKNOWN_STATUS_COPY =
   'Braintree returned a status this screen does not describe yet. The record is in Activity.';
@@ -70,6 +71,13 @@ function isPayPal(body) {
   return body.request?.paymentMethod === 'paypal';
 }
 
+// Whether Braintree approved the payment. Null when the response does not say.
+function paymentApprovedOf(body) {
+  if (typeof body.paymentApproved === 'boolean') return body.paymentApproved;
+  if (typeof body.braintreeResult?.success === 'boolean') return body.braintreeResult.success;
+  return null;
+}
+
 function transactionStatusOf(body) {
   return body.braintreeResult?.transaction?.status ?? body.transactionStatus ?? 'none';
 }
@@ -88,7 +96,7 @@ function outcomeOf(body) {
   };
 }
 
-function bankCheckStep(verification) {
+function bankCheckStep(verification, paymentApproved) {
   if (!verification || verification.applicable !== true) return null;
   const required = verification.required === true;
   const performed = verification.performed === true;
@@ -98,8 +106,18 @@ function bankCheckStep(verification) {
     : 'threeDSecureInfo not returned';
 
   if (performed && shifted === true) {
-    return step('bank_check', 'success',
-      'Bank check passed. Liability for fraud chargebacks moved to the bank.', technical);
+    // Liability moves only on an approved payment; the shared rule decides.
+    const state = liabilityState({ paymentApproved, liabilityShifted: shifted });
+    if (state === 'moved') {
+      return step('bank_check', 'success',
+        'Bank check passed. Liability for fraud chargebacks moved to the bank.', technical);
+    }
+    if (state === 'not_approved') {
+      return step('bank_check', 'success',
+        'Bank check passed. The payment was not approved, so no liability moved.', technical);
+    }
+    return step('bank_check', 'info',
+      'Bank check passed. The liability shift is not confirmed.', technical);
   }
   if (performed && required) {
     return step('bank_check', 'error', shifted === false
@@ -177,12 +195,12 @@ function answerStep(body, outcome) {
       `transaction.sale · status ${status}`);
   }
   if (outcome.actual === 'processor_declined') {
-    const declined = isPayPal(body) ? 'Declined by PayPal' : 'Declined by the bank';
+    const declined = outcomeLabel(outcome.actual, body.request?.paymentMethod);
     return step('answer', 'error', `${declined}${asPlanned}.`,
       `transaction.sale · status ${status} · processorResponseCode ${processorCode ?? 'none'}`);
   }
   if (outcome.actual === 'gateway_rejected') {
-    return step('answer', 'error', `Rejected by Braintree${asPlanned}.`,
+    return step('answer', 'error', `${outcomeLabel(outcome.actual, body.request?.paymentMethod)}${asPlanned}.`,
       `transaction.sale · status ${status} · gatewayRejectionReason ${rejection ?? 'none'}`);
   }
   return step('answer', 'info', UNKNOWN_STATUS_COPY, `transaction.sale · status ${status}`);
@@ -264,7 +282,7 @@ function buildPaymentNarration({ body, nonceSent = false, endpoint = 'payments/o
       : step('one_time_token', 'done', 'Card details turned into a one-time token. Our server never sees the card number.', 'hostedFields.tokenize'));
   }
 
-  const bank = bankCheckStep(source.threeDSecureVerification);
+  const bank = bankCheckStep(source.threeDSecureVerification, paymentApprovedOf(source));
   if (bank) steps.push(bank);
 
   const routing = routingStep(source, route, Boolean(outcome));

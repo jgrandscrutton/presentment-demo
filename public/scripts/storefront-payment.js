@@ -12,6 +12,9 @@
   const oneTime = !recurring && ['device', 'cart'].includes(container?.dataset.kind);
   // Presenter-only "What's happening" log. A no-op when the drawer script is not loaded, and it never breaks a payment.
   const narrate = step => { try { window.MerchantNarration?.step(step); } catch { /* the drawer is optional */ } };
+  // The site-wide Pay Later strip is reserved from load. It collapses only when nothing renders into it or the SDK fails.
+  const collapseStrip = element => { const strip = element?.closest?.('[data-paylater-strip]'); if (strip) strip.hidden = true; };
+  const collapseStrips = () => { for (const strip of document.querySelectorAll('[data-paylater-strip]')) strip.hidden = true; };
   const walletActions = [];
   let activeQuote, client, tokenData, quoteWork = Promise.resolve(), quoteVersion = 0;
   let busy = false, cardReady = false, quoteReady = false, threeDSecurePromise;
@@ -136,7 +139,7 @@
       throw error;
     }
     const shifted = Boolean(verified.liabilityShifted ?? verified.threeDSecureInfo?.liabilityShifted);
-    if (shifted) narrate({ title: 'Bank check passed', business: 'The card issuer confirmed the shopper, so fraud liability moved to the issuer.', technical: 'threeDSecure.verifyCard: liabilityShifted true', kind: 'success' });
+    if (shifted) narrate({ title: 'Bank check passed', business: 'The shopper\'s bank confirmed their identity, so fraud liability moved to the bank.', technical: 'threeDSecure.verifyCard: liabilityShifted true', kind: 'success' });
     else narrate({ title: 'Bank check did not pass', business: 'The payment was not sent. Try another card or payment method.', technical: 'threeDSecure.verifyCard: liabilityShifted false', kind: 'error' });
     if (!shifted) throw new Error('Card authentication was not completed. Please try again.');
     return verified.nonce;
@@ -182,11 +185,11 @@
       if (!current()) { slot.remove(); return; }
       // Nothing rendered means nothing shown: no gap. The site-wide strip stays hidden until PayPal renders something into it.
       if (shown) element.closest('[data-paylater-strip]')?.removeAttribute('hidden');
-      else { element.replaceChildren(); element.hidden = true; }
-    } catch { if (current()) { element.replaceChildren(); element.hidden = true; } else slot.remove(); }
+      else { element.replaceChildren(); element.hidden = true; collapseStrip(element); }
+    } catch { if (current()) { element.replaceChildren(); element.hidden = true; collapseStrip(element); } else slot.remove(); }
   }
   async function renderMessages() {
-    if (typeof paypal.Messages !== 'function') return;
+    if (typeof paypal.Messages !== 'function') { collapseStrips(); return; }
     // Watch for amount changes before the first renders finish. A first render can wait up to MESSAGE_WAIT_MS, and a
     // storage change in that window must still re-render the message.
     new MutationObserver(records => {
@@ -233,7 +236,7 @@
           catch (error) { feedback.textContent = error.message; freeze(false); }
         },
         onCancel: () => { feedback.textContent = 'Payment cancelled. You can continue when ready.'; freeze(false); },
-        onError: () => { feedback.textContent = 'PayPal could not complete checkout. Check Billing before retrying.'; freeze(false); },
+        onError: () => { feedback.textContent = 'PayPal could not complete checkout. Wait a moment, then try again.'; freeze(false); },
       });
       if (buttons.isEligible()) { const target = document.createElement('div'); root.appendChild(target); await buttons.render(target); shown.push(source); }
     }
@@ -358,7 +361,7 @@
     if (container) narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done' });
     client = await braintree.client.create({ authorization: tokenData.clientToken });
     const results = await Promise.allSettled([setupWallet(), setupCards(), setupSavedMethods(), setupApplePay(), setupGooglePay()]);
-    if (results[0].status === 'rejected') feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.';
+    if (results[0].status === 'rejected') { feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.'; collapseStrips(); }
     if (results[1].status === 'rejected' && cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable. Choose another payment option.';
     const availability = container?.querySelector('[data-wallet-availability]');
     if (availability) {
@@ -368,5 +371,5 @@
       if (!results[4].value) notes.push('Google Pay appears in supported browsers when enabled for this store.');
       availability.textContent = notes.join(' ');
     }
-  } catch (error) { feedback.textContent = error.message; if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable.'; freeze(false); }
+  } catch (error) { feedback.textContent = error.message; collapseStrips(); if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable.'; freeze(false); }
 })();
