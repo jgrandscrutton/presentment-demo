@@ -267,14 +267,23 @@ pre {
 
 .header-storefront {
   align-items: center;
-  color: var(--color-text);
+  background: var(--color-accent);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  color: var(--color-on-accent);
   display: inline-flex;
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 600;
+  gap: var(--space-1);
   min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  padding: 0 var(--space-2);
+  text-decoration: none;
   white-space: nowrap;
+}
+
+.header-storefront:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
 }
 
 /* Presenter menu: a disclosure. Enter or Space opens it, Escape closes it. */
@@ -766,8 +775,23 @@ pre {
     display: none;
   }
 
+  /* Keep the way back to the storefront, as an arrow only, so the header still fits. */
   .header-storefront {
-    display: none;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 var(--space-1);
+  }
+
+  .header-storefront-label {
+    border: 0;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
   }
 
   .site-header-inner {

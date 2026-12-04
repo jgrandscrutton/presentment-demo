@@ -454,7 +454,7 @@ test('the Storefront link is current only when no other presenter bar link match
       setAttribute: (name, value) => { attributes[name] = String(value); } };
   };
   const currentMarks = pathname => {
-    const links = ['/', '/demo', '/demo/payments', '/basic', '/billing'].map(linkFor);
+    const links = ['/', '/demo', '/demo/payments'].map(linkFor);
     const bar = { querySelector: () => fakeElement(), querySelectorAll: () => links };
     const document = {
       getElementById: id => (id === 'presenter-bar' ? bar : null),
@@ -467,8 +467,8 @@ test('the Storefront link is current only when no other presenter bar link match
     vm.runInContext(script, context);
     return Object.fromEntries(links.map(link => [link.href, link.attributes['aria-current'] ?? null]));
   };
-  assert.deepEqual(currentMarks('/devices/phone'), { '/': 'true', '/demo': null, '/demo/payments': null, '/basic': null, '/billing': null });
-  assert.deepEqual(currentMarks('/basic'), { '/': null, '/demo': null, '/demo/payments': null, '/basic': 'page', '/billing': null });
+  assert.deepEqual(currentMarks('/devices/phone'), { '/': 'true', '/demo': null, '/demo/payments': null });
+  assert.deepEqual(currentMarks('/demo/payments'), { '/': null, '/demo': null, '/demo/payments': 'page' });
   assert.equal(currentMarks('/')['/'], 'page');
 });
 
