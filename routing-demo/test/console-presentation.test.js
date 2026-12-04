@@ -529,3 +529,13 @@ test('the retired Start here hub is gone, and /demo opens Activity or the runner
 
   assert.ok(ALSO_AVAILABLE.length > 0 && ALSO_AVAILABLE.every((entry) => entry.reason.length > 40));
 });
+
+test('the console header gives a visible way back to the storefront at every width', () => {
+  const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
+  assert.match(header, /<a class="header-storefront" href="\/">[\s\S]*Storefront[\s\S]*\(leaves the console\)/);
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  const rule = css.match(/\.header-storefront \{([^}]*)\}/);
+  assert.ok(rule && /background: var\(--color-accent\)/.test(rule[1]), 'it is a filled button');
+  assert.match(rule[1], /min-height: 44px/);
+  assert.doesNotMatch(css, /\.header-storefront \{\s*display: none;/, 'it is never hidden on narrow screens');
+});

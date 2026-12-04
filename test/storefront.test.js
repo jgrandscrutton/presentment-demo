@@ -520,7 +520,7 @@ test('a PayPal build without Messages collapses the strip', async () => {
   assert.equal(harness.strip.hidden, true);
 });
 
-test('the shop nav and footer carry only shopper links, and the back office sits in the presenter bar', async () => {
+test('the shop nav, footer and presenter bar carry no billing links', async () => {
   const request = browser();
   for (const path of ['/', '/devices', '/plans', '/billing']) {
     const page = (await request(path)).text;
@@ -534,7 +534,7 @@ test('the shop nav and footer carry only shopper links, and the back office sits
     assert.doesNotMatch(footer, /Account<\/p>/, 'the footer has no empty Account column');
     assert.doesNotMatch(footer, /Privacy|Terms|Cookies|Latest Phones|Pay As You Go/, path);
     assert.doesNotMatch(footer, /security of PayPal/, path);
-    assert.match(bar, /class="presenter-bar-backoffice"[\s\S]*href="\/basic">Billing models<\/a>[\s\S]*href="\/billing">Billing<\/a>/, path);
+    assert.doesNotMatch(bar, /presenter-bar-backoffice|Billing models|href="\/basic"|href="\/billing"/, path);
   }
 });
 
@@ -564,4 +564,10 @@ test('the storefront client script uses bank wording and no developer copy', () 
   assert.doesNotMatch(storefrontScript, /issuer/i);
   assert.doesNotMatch(storefrontScript, /Check Billing/);
   assert.match(storefrontScript, /PayPal could not complete checkout\. Wait a moment, then try again\./);
+});
+
+test('the devices list has no per-card Pay Later messages, because the site-wide strip covers it', async () => {
+  const page = await browser()('/devices');
+  assert.equal((page.text.match(/data-paylater-message/g) || []).length, 0);
+  assert.equal((page.text.match(/data-paylater-strip/g) || []).length, 1);
 });

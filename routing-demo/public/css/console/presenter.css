@@ -78,12 +78,6 @@
   right: 0;
 }
 
-/* Back-office links sit after a divider, on their own list. */
-.presenter-bar-nav .presenter-bar-backoffice {
-  border-left: 1px solid rgba(255, 255, 255, 0.3);
-  padding-left: 16px;
-}
-
 .presenter-bar-note {
   color: rgba(255, 255, 255, 0.7);
   font-size: 12px;
