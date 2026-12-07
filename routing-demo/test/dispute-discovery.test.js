@@ -363,6 +363,10 @@ test('a sample notification is signed locally, parsed, recorded as a sample and 
     () => requireDisputeContext(stored.id, catalog, store),
     (error) => error instanceof ApiProblem && error.code === 'SAMPLE_DISPUTE_READ_ONLY' && error.status === 409
   );
+  assert.throws(
+    () => requireDisputeContext(stored.id, catalog, store),
+    (error) => !/signed locally/.test(error.message) && /made for the demonstration/.test(error.message)
+  );
 });
 
 test('a sample subscription notification uses a subscription sample ID and rejects unknown kinds', async () => {

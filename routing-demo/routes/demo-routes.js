@@ -391,7 +391,7 @@ function buildRouteMappingViewModel(
   });
 
   return {
-    title: 'Presenter routing rules',
+    title: 'Routing rules',
     catalogAvailable,
     catalogStatusLabel: catalogAvailable
       ? 'Merchant accounts ready'
@@ -582,7 +582,7 @@ function createDemoRoutesRouter({
   function loginModel(req, additions = {}) {
     return {
       layout: false,
-      title: 'Presenter routing rules',
+      title: 'Routing rules',
       loginMode: true,
       passcodeConfigured: Boolean(passcode),
       csrfToken: req.presenter.csrf,
@@ -629,7 +629,7 @@ function createDemoRoutesRouter({
         ? {
             layout: false,
             loginMode: false,
-            title: 'Presenter routing rules',
+            title: 'Routing rules',
             catalogAvailable: false,
             hasRoutes: false,
           }

@@ -1,13 +1,29 @@
-{{> console/head stylesheet="start" title=heading description="A message from the Merchant & Co. Braintree demonstration."}}
+{{> console/head title=heading description="A message from the Merchant & Co. Braintree demonstration."}}
 <body class="routing-demo">
+  <header class="site-header">
+    <div class="site-header-inner">
+      <span class="brand">
+        <span class="logo-mark" aria-hidden="true">M</span>
+        <span class="brand-name">Merchant &amp; Co.</span>
+      </span>
+    </div>
+  </header>
+
   <main id="main" class="error-page">
     <section class="error-card" aria-labelledby="error-title">
       <h1 id="error-title">{{heading}}</h1>
       <p class="error-message">{{message}}</p>
+      {{#if technical}}<p class="error-message" data-audience="technical">{{technical}}</p>{{/if}}
       <div class="error-actions">
-        <a class="secondary-link" href="/">Open the storefront<span class="visually-hidden"> (leaves the console)</span> <span aria-hidden="true">↗</span></a>
+        <a class="primary-link" href="/">Open the storefront<span class="visually-hidden"> (leaves the console)</span></a>
       </div>
     </section>
   </main>
+
+  <footer class="console-footer">
+    <div class="console-footer-inner">
+      <p>Merchant &amp; Co. Braintree Sandbox demo. No real money moves.</p>
+    </div>
+  </footer>
 </body>
 </html>

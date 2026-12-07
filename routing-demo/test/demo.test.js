@@ -245,9 +245,12 @@ test('demo template keeps the routing workflow focused and keyboard discoverable
   );
   assert.match(html, /<h1 id="page-title">Run a payment<\/h1>/);
   assert.doesNotMatch(html, /class="demo-hero"|hero-meta|hero-actions/);
-  // The runner heading is screen-reader only: the page h1 is the visible title.
-  assert.match(html, /<h2 id="runner-title" class="visually-hidden">Run a payment<\/h2>/);
-  assert.match(html, /<h3>Choose a payment<\/h3>/);
+  // The runner heading is screen-reader only: the page h1 is the visible title,
+  // and the presets carry no visible heading row of their own.
+  assert.match(html, /<h2 id="runner-title" class="visually-hidden">Choose a payment<\/h2>/);
+  assert.doesNotMatch(html, /<h3>Choose a payment<\/h3>/);
+  assert.doesNotMatch(html, /scenario-picker-heading/);
+  assert.match(html, /<summary>More payment types <small>[^<]*Each fills in safe test values\.<\/small><\/summary>/);
   assert.match(html, /aria-current="page"[^>]*>Run a payment<\/a>/);
   assert.doesNotMatch(html, /id="account-registry"|registry-title/);
 
@@ -325,6 +328,7 @@ test('failed discovery renders a safe unavailable state and never reads stale ac
   assert.match(html, /Safe discovery failure\./);
   assert.match(html, /Payments are paused/);
   assert.match(html, /id="preview-route"[^>]*disabled/);
+  assert.match(html, /<button id="preview-route"[^>]*hidden[^>]*>Check again<\/button>/);
   assert.doesNotMatch(html, /stale-account/);
 });
 
@@ -435,14 +439,14 @@ test('runner presets lead with the home purchase and label what each one needs',
     model.scenarios.map((scenario) => scenario.id),
     [
       'gbp-one-time',
+      'eur-sca',
       'gbp-paypal',
       'gbp-recurring',
-      'gbp-processor-declined',
-      'eur-sca',
       'gbp-authorize-capture',
       'gbp-dispute',
       'jpy-no-route',
       'gbp-subscription',
+      'gbp-processor-declined',
     ]
   );
   assert.equal(model.initialScenarioId, 'gbp-one-time', 'the UK purchase is the default selection');
@@ -493,7 +497,6 @@ test('runner copy keeps the business view free of engineering jargon and Stage l
   }
   assert.doesNotMatch(html, /Check presenter readiness/);
   assert.match(html, /<details class="advanced-options" data-audience="technical">/);
-  assert.match(html, /id="presenter-notes"[^>]*hidden/);
   assert.match(html, /id="copy-standard-card"/);
   assert.match(html, /id="copy-dispute-card"/);
   assert.match(html, /id="copy-three-d-secure-card"/);
@@ -574,8 +577,16 @@ test('the no-route notice links to the approved purchase and the readiness check
     html,
     /<form id="demo-payment-form"[^>]*data-home-href="\/demo\/payments\?preset(?:=|&#x3D;)cad-one-time"/
   );
-  assert.match(html, /<a id="next-step-secondary-link"[^>]*hidden>/);
-  assert.match(html, /<a id="recurring-next-link"[^>]*hidden>Run a payment<\/a>/);
+  assert.match(html, /<a id="next-step-secondary-link"[^>]*hidden><\/a>/);
+  assert.match(html, /<a id="recurring-next-link"[^>]*hidden>Run the approved purchase<\/a>/);
+
+  // The next step follows the proof of the answer and holds the Control Panel link last.
+  const nextStep = html.slice(html.indexOf('<div id="next-step"'));
+  const nextStepBox = nextStep.slice(0, nextStep.indexOf('</div>', nextStep.indexOf('id="control-panel-link"')) + 6);
+  assert.ok(html.indexOf('id="next-step"') > html.indexOf('id="expected-returned"'));
+  assert.ok(html.indexOf('id="next-step"') < html.indexOf('id="three-d-secure-proof"'));
+  assert.match(nextStepBox, /<a id="control-panel-link"[^>]*hidden>/);
+  assert.ok(nextStepBox.indexOf('id="control-panel-link"') > nextStepBox.indexOf('id="next-step-link"'));
 });
 
 test('How this payment ran sits below Routing and proof and is hidden until a run', async () => {
@@ -597,18 +608,39 @@ test('the bank check card hint says the typed card decides the result (R12)', as
   assert.doesNotMatch(html, /Choosing a result changes the card/);
 });
 
-test('the presenter notes describe the lead presets, then More payment types, and trigger amounts by role', async () => {
+test('the 3D Secure panel and the test-card hints sit with Card details, above the fields', async () => {
   const html = await render(buildDemoViewModel(serviceWith()));
-  const notes = html.slice(html.indexOf('id="presenter-notes"'));
-  const section = notes.slice(0, notes.indexOf('</section>'));
+  const cardStart = html.indexOf('<fieldset id="card-fields"');
+  const cardFields = html.slice(cardStart, html.indexOf('</fieldset>', cardStart));
 
-  for (const phrase of ['The four lead presets come first', 'The home one-time purchase', 'PayPal decides whether Pay Later is offered', 'Recurring billing', 'Bank decline', 'Under More payment types']) {
-    assert.match(section, new RegExp(phrase), phrase);
+  assert.ok(html.indexOf('id="three-d-secure-panel"') < cardStart, 'the bank check panel comes before the card fields');
+  assert.ok(cardFields.indexOf('<legend>Card details</legend>') < cardFields.indexOf('id="sandbox-card-hint"'));
+  assert.match(cardFields, /id="dispute-card-hint"/);
+  assert.match(cardFields, /id="copy-status"/);
+  assert.ok(cardFields.indexOf('id="copy-status"') < cardFields.indexOf('id="card-number"'), 'the hints sit above the fields');
+});
+
+test('PayPal buttons and the Pay Later message sit in the action bar, and the in-flow section keeps its copy and hint', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  const bar = html.slice(html.indexOf('<div class="checkout-actions">'), html.indexOf('</form>'));
+  const sectionStart = html.indexOf('<section id="paypal-fields"');
+  const section = html.slice(sectionStart, html.indexOf('</section>', sectionStart));
+
+  assert.match(bar, /<div id="paypal-actions" class="paypal-actions" hidden>/);
+  for (const id of ['paypal-button', 'paypal-paylater-button', 'paypal-messages']) {
+    assert.match(bar, new RegExp(`id="${id}"`), id);
+    assert.doesNotMatch(section, new RegExp(`id="${id}"`), id);
   }
-  assert.doesNotMatch(section, /Step \d/, 'the eight numbered steps live in the walkthrough, not here');
-  assert.doesNotMatch(section, /2001|5001|JPY|GBP|EUR/, 'no literal currencies or trigger amounts in the notes');
-  assert.match(section, /4000 0000 0000 2701/);
-  assert.match(section, /enter <code>1234<\/code>/);
+  assert.match(section, /id="paypal-flow-copy"/);
+  assert.match(section, /class="paypal-sandbox-hint"/);
+  assert.ok(bar.indexOf('id="paypal-actions"') < bar.indexOf('id="run-payment"'));
+});
+
+test('the runner labels its billing schedule plainly', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+
+  assert.match(html, /<span>Billing schedule<\/span>/);
+  assert.doesNotMatch(html, /<span>Who runs the schedule<\/span>/);
 });
 
 test('the authorise-capture preset says it is captured in Activity, and no optional fraud group is offered', () => {

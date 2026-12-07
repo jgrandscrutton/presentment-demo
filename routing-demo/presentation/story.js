@@ -2,7 +2,7 @@
 
 /**
  * Braintree products this demo does not show live. The Run a payment page lists
- * them under "Not shown live" in its presenter notes. The storefront carries the
+ * them under "Also available" in the presenter notes panel. The storefront carries the
  * shopper journey; this list records the honest status of each product that sits
  * outside it.
  *

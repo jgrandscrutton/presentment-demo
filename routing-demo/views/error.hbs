@@ -1,4 +1,4 @@
-{{> console/head stylesheet="start" title=heading description="A message from the Merchant & Co. Braintree demonstration."}}
+{{> console/head title=heading description="A message from the Merchant & Co. Braintree demonstration."}}
 <body class="routing-demo">
   {{> console/header current="" skipHref="#main" skipLabel="Skip to message"}}
 
@@ -6,10 +6,11 @@
     <section class="error-card" aria-labelledby="error-title">
       <h1 id="error-title">{{heading}}</h1>
       <p class="error-message">{{message}}</p>
+      {{#if action}}
       <div class="error-actions">
-        <a class="primary-link" href="/demo/log">Back to Activity</a>
-        <a class="secondary-link" href="/">Open the storefront<span class="visually-hidden"> (leaves the console)</span> <span aria-hidden="true">↗</span></a>
+        <a class="primary-link" href="{{action.href}}">{{action.label}}</a>
       </div>
+      {{/if}}
     </section>
   </main>
 

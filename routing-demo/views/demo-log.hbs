@@ -6,16 +6,14 @@
     <section class="page-head" aria-labelledby="page-title">
       <div class="page-head-text">
         <h1 id="page-title">Activity</h1>
-        <p class="page-lead">Every payment, with proof of where it went.</p>
-      </div>
-      <div class="page-actions">
-        <a class="tertiary-link" href="/demo/reports">Open reports</a>
+        <p class="page-lead">Payments run from this console, with proof of where each went. Storefront sales show in <a href="/demo/reports">Reports</a>.</p>
       </div>
     </section>
 
     <section class="log-shell" aria-labelledby="log-title">
       <h2 id="log-title" class="visually-hidden">Transaction activity</h2>
 
+      {{#unless nothingRecorded}}
       <form class="log-filters" action="/demo/log" method="get">
         <label data-audience="technical">
           <span>Show</span>
@@ -45,6 +43,7 @@
       </form>
 
       <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}<span data-audience="technical">. {{hiddenNote}}{{#unless hiddenRoutesOnly}}. <a href="/demo/log?view=all">Show all events</a>{{/unless}}.</span>{{/if}}</p>
+      {{/unless}}
 
       {{#if hasRows}}
         <div class="log-columns" aria-hidden="true">
@@ -159,8 +158,8 @@
       {{else}}
         <div class="empty-state">
           {{#if nothingRecorded}}
-            <strong>No activity yet</strong>
-            <p>Run a payment to see it here.</p>
+            <strong>No payments yet</strong>
+            <p>Payments you run from this console appear here.</p>
           {{else if hiddenRoutesOnly}}
             <strong>No payments yet</strong>
             <p>Run a payment to see it here.</p>
@@ -169,7 +168,7 @@
             <strong>No events match these filters</strong>
             <p>Try other filters to see more.</p>
           {{/if}}
-          <a href="/demo/payments">Run a payment</a>
+          <a class="primary-link" href="/demo/payments">Run a payment</a>
         </div>
       {{/if}}
     </section>

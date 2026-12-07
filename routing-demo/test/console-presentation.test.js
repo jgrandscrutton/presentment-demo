@@ -17,6 +17,16 @@ function sentinel(label) {
   return router;
 }
 
+function catalogDownApiRouter() {
+  const router = express.Router();
+  router.get('/catalog-down', (req, res, next) => {
+    const error = new Error('Discovery is down.');
+    error.code = 'CATALOG_UNAVAILABLE';
+    next(error);
+  });
+  return router;
+}
+
 function brokenDemoRouter() {
   const router = express.Router();
   router.get('/broken', (req, res, next) => {
@@ -38,7 +48,7 @@ async function startHost(t) {
       demoRoutes: sentinel('routes'),
       demoOperations: sentinel('ops'),
       demoRecurringApi: sentinel('recurring'),
-      demoApi: sentinel('api'),
+      demoApi: catalogDownApiRouter(),
     },
     store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
   }));
@@ -58,15 +68,22 @@ test('browser 404 and 503 responses render the branded console page with a way b
   assert.match(notFound.headers.get('content-type'), /text\/html/);
   const notFoundBody = await notFound.text();
   assert.match(notFoundBody, /could not find that page/);
-  assert.match(notFoundBody, /Back to Activity/);
+  assert.match(notFoundBody, /The link may be out of date, or the page may have moved\./);
+  assert.doesNotMatch(notFoundBody, /Go to Activity/, 'the message does not restate the button');
+  assert.equal((notFoundBody.match(/Back to Activity/g) || []).length, 1, 'one way back on the 404');
   assert.match(notFoundBody, /class="routing-demo"/);
-  assert.match(notFoundBody, /Open the storefront<span class="visually-hidden"> \(leaves the console\)<\/span>/);
+  assert.doesNotMatch(notFoundBody, /Open the storefront/, 'the header carries the storefront link, not the card');
+  assert.match(notFoundBody, /<a class="header-storefront" href="\/" target="merchant-storefront" data-storefront-return>/);
 
   const unavailable = await fetch(`${base}/demo/broken`, { headers: html });
   assert.equal(unavailable.status, 503);
   const unavailableBody = await unavailable.text();
-  assert.match(unavailableBody, /gateway is unavailable/);
-  assert.match(unavailableBody, /Back to Activity/);
+  assert.match(unavailableBody, /<h1 id="error-title">Payments are paused\.<\/h1>/);
+  assert.match(unavailableBody, /does not have the merchant accounts it needs, so it cannot run payments yet\./);
+  assert.doesNotMatch(unavailableBody, /<p class="error-message">[^<]*Braintree/, 'the 503 message does not blame Braintree, because the catalog can be missing before any call');
+  assert.doesNotMatch(unavailableBody, /gateway is unavailable/i, 'no jargon heading');
+  assert.match(unavailableBody, /<a class="primary-link" href="\/demo\/preflight">Open the readiness check<\/a>/);
+  assert.doesNotMatch(unavailableBody, /Back to Activity/, 'the 503 page has one action, the readiness check');
 
   const crashed = await fetch(`${base}/demo/crash`, { headers: html });
   assert.equal(crashed.status, 500);
@@ -94,6 +111,25 @@ test('API clients and non-browser callers keep their existing error bodies', asy
   const jsonCrash = await fetch(`${base}/demo/crash`, { headers: { accept: 'application/json' } });
   assert.equal(jsonCrash.status, 500);
   assert.deepEqual(await jsonCrash.json(), { success: false, error: 'Braintree request failed.' });
+});
+
+test('catalog-unavailable responses use plain words for API and text callers, never Gateway', async (t) => {
+  const base = await startHost(t);
+
+  const api = await fetch(`${base}/api/demo/catalog-down`, { headers: { accept: 'application/json' } });
+  assert.equal(api.status, 503);
+  const apiBody = await api.json();
+  assert.equal(apiBody.success, false);
+  assert.equal(apiBody.error.code, 'CATALOG_UNAVAILABLE', 'the JSON error code is kept');
+  assert.match(apiBody.error.message, /^Payments are paused\. /);
+  assert.doesNotMatch(apiBody.error.message, /Gateway/i);
+
+  const plain = await fetch(`${base}/demo/broken`, { headers: { accept: 'text/plain' } });
+  assert.equal(plain.status, 503);
+  assert.equal(plain.headers.get('content-type').split(';')[0], 'text/plain');
+  const plainBody = await plain.text();
+  assert.match(plainBody, /^Payments are paused\. /);
+  assert.doesNotMatch(plainBody, /Gateway/i);
 });
 
 function loadCommonScript(target) {
@@ -218,6 +254,11 @@ test('the navigation has the agreed sections and no in-console link to the old r
   for (const label of ['Activity', 'Disputes', 'Reports', 'Run a payment', 'Readiness check', 'Routing rules']) {
     assert.match(header, new RegExp(`>${label}<`), label);
   }
+  const consoleList = header.slice(header.indexOf('class="console-nav-list"'), header.indexOf('</ul>', header.indexOf('class="console-nav-list"')));
+  const order = ['Run a payment', 'Activity', 'Disputes', 'Reports'].map((label) => consoleList.indexOf(`>${label}<`));
+  assert.ok(order.every((index) => index > 0), 'every section is in the console list');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'Run a payment, Activity, Disputes, Reports');
+  assert.doesNotMatch(header, /Routing examples/);
   assert.match(header, /href="\/demo\/payments"/);
   assert.doesNotMatch(header, /href="\/demo#runner"/);
   assert.doesNotMatch(header, /href="\/demo"[^>]*>Run a payment/);
@@ -260,16 +301,18 @@ test('the storefront engine renders the presenter bar partial with its links and
   assert.match(bar, /class="presenter-bar" id="presenter-bar"/);
   assert.match(bar, /Merchant &amp; Co\. demo/);
   assert.doesNotMatch(bar, /Start here/);
-  assert.match(bar, /href="\/">Storefront/);
-  assert.match(bar, /href="\/demo\/log">Merchant console/);
+  // The header menu and the logo already cover the storefront and the console,
+  // so the bar carries status and tools only.
+  assert.doesNotMatch(bar, /<a\s/, 'the presenter bar has no links');
+  assert.doesNotMatch(bar, /Merchant console|href="\/demo/);
   assert.match(bar, /Braintree Sandbox/);
   assert.match(bar, /aria-expanded="true">Hide bar/);
   assert.doesNotMatch(bar, /class="routing-demo"|site-header/);
 
-  // Viewers who cannot reach the console (tunnel, LAN) get no dead console links.
+  // Viewers who cannot reach the console (tunnel, LAN) get the plain note and no links.
   const remote = template({ consoleAvailable: false }).replace(/<script>[\s\S]*?<\/script>/, '');
   assert.doesNotMatch(remote, /href="\/demo/);
-  assert.match(remote, /href="\/">Storefront/);
+  assert.doesNotMatch(remote, /<a\s/, 'remote viewers get no links either');
   assert.match(remote, /runs on the presenting computer/);
 });
 
@@ -417,11 +460,25 @@ test('the console head serves an inline favicon, so the browser never requests a
   assert.doesNotMatch(head, /favicon\.ico/);
 });
 
-test('the forbidden page marks its storefront link as leaving the console', () => {
+test('the forbidden page has one primary link to the storefront, with no arrow', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'views', 'forbidden.hbs'), 'utf8');
+  assert.match(source, /<a class="primary-link" href="\/">Open the storefront<span class="visually-hidden"> \(leaves the console\)<\/span><\/a>/);
+  assert.doesNotMatch(source, /↗/);
+  assert.equal((source.match(/<a /g) || []).length, 1, 'the forbidden page has one action');
+});
+
+test('error pages load no start stylesheet and show one action from the copy table', () => {
   for (const view of ['error.hbs', 'forbidden.hbs']) {
     const source = fs.readFileSync(path.join(ROOT, 'views', view), 'utf8');
-    assert.match(source, /href="\/">Open the storefront<span class="visually-hidden"> \(leaves the console\)<\/span>/, view);
+    assert.doesNotMatch(source, /stylesheet="start"/, view);
   }
+  const error = fs.readFileSync(path.join(ROOT, 'views', 'error.hbs'), 'utf8');
+  assert.match(error, /\{\{#if action\}\}[\s\S]*href="\{\{action\.href\}\}"[\s\S]*\{\{action\.label\}\}/);
+  assert.doesNotMatch(error, /Open the storefront/, 'the card drops the storefront link; the header has one');
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  assert.match(css, /\.error-card \{\s*padding: var\(--space-6\) 0;\s*\}/);
+  assert.match(css, /\.error-message \{[^}]*margin-top: var\(--space-1\);/);
+  assert.match(css, /\.error-actions \{[^}]*margin-top: var\(--space-3\);/);
 });
 
 test('the storefront explains Apple Pay in Safari only while Apple Pay is not offered, and names no browser it cannot verify', () => {
@@ -532,10 +589,294 @@ test('the retired Start here hub is gone, and /demo opens Activity or the runner
 
 test('the console header gives a visible way back to the storefront at every width', () => {
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
-  assert.match(header, /<a class="header-storefront" href="\/">[\s\S]*Storefront[\s\S]*\(leaves the console\)/);
+  assert.match(header, /<a class="header-storefront" href="\/" target="merchant-storefront" data-storefront-return>[\s\S]*Storefront[\s\S]*\(leaves the console\)/);
   const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
   const rule = css.match(/\.header-storefront \{([^}]*)\}/);
-  assert.ok(rule && /background: var\(--color-accent\)/.test(rule[1]), 'it is a filled button');
+  assert.ok(rule, 'the storefront button has a rule');
+  // Outlined, not filled: each page keeps one filled accent button for its own action.
+  assert.match(rule[1], /background: var\(--color-surface\)/);
+  assert.match(rule[1], /border: 2px solid var\(--color-accent\)/);
+  assert.match(rule[1], /color: var\(--color-accent\)/);
+  assert.doesNotMatch(rule[1], /transition/, 'no transition');
   assert.match(rule[1], /min-height: 44px/);
   assert.doesNotMatch(css, /\.header-storefront \{\s*display: none;/, 'it is never hidden on narrow screens');
+});
+
+test('the Presenter menu marks the current section with a soft fill, not an inset shadow or accent border', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  const current = css.match(/\.presenter-menu\.is-current > summary \{([^}]*)\}/);
+  assert.ok(current, 'the current rule exists');
+  assert.doesNotMatch(current[1], /border-color: var\(--color-accent\)/);
+  assert.doesNotMatch(current[1], /box-shadow/, 'an inset shadow reads as a border inside the button');
+  assert.match(current[1], /background: var\(--color-accent-soft\)/);
+  assert.match(current[1], /font-weight: 600/);
+});
+
+test('the notes panel shows a focus ring for keyboard focus only', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'base.css'), 'utf8');
+  const hidden = css.match(/\.presenter-notes:focus \{([^}]*)\}/);
+  assert.ok(hidden, 'the mouse-focus rule exists');
+  assert.match(hidden[1], /outline: none/);
+  const visible = css.match(/\.presenter-notes:focus-visible \{([^}]*)\}/);
+  assert.ok(visible, 'the keyboard focus rule exists');
+  assert.match(visible[1], /outline: 2px solid var\(--focus-ring\)/);
+  assert.match(visible[1], /outline-offset: 2px/);
+});
+
+test('the recurring proof row names the payment type, not a Braintree field', () => {
+  const view = fs.readFileSync(path.join(ROOT, 'views', 'demo.hbs'), 'utf8');
+  assert.doesNotMatch(view, /Sent to Braintree as/);
+  assert.match(view, /<div><dt>Charge type<\/dt><dd id="transaction-source-proof">—<\/dd><\/div>/);
+  assert.match(view, /<div data-audience="technical"><dt>Technical value<\/dt><dd><code id="transaction-source-code">/, 'the code value stays technical');
+});
+
+test('the forbidden page carries the brand and the demo footer, names no URL, and links no console page', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'views', 'forbidden.hbs'), 'utf8');
+  assert.match(source, /<span class="logo-mark" aria-hidden="true">M<\/span>/);
+  assert.match(source, /<span class="brand-name">Merchant &amp; Co\.<\/span>/);
+  assert.doesNotMatch(source, /<a class="brand"/, 'the brand is not a link on a page the viewer cannot use');
+  assert.match(source, /<p>Merchant &amp; Co\. Braintree Sandbox demo\. No real money moves\.<\/p>/);
+  assert.doesNotMatch(source, /presenter-notes/, 'the footer on this page omits the notes panel');
+  assert.doesNotMatch(source, /http:\/\//);
+});
+
+test('the Presenter menu opens the notes in place, the footer keeps only the disclaimer, and the panel is shared', () => {
+  const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
+  assert.match(header, /<button type="button" aria-controls="presenter-notes" aria-expanded="false">Presenter notes<\/button>/);
+  assert.doesNotMatch(header, /#presenter-notes/, 'the menu no longer links to a runner hash');
+  for (const label of ['Readiness check', 'Routing rules', 'Reset demo']) {
+    assert.match(header, new RegExp(`>${label}<`), label);
+  }
+
+  const footer = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'footer.hbs'), 'utf8');
+  assert.match(footer, /No real money moves\./);
+  assert.doesNotMatch(footer, /Back to Activity/, 'the header and the logo already cover Activity');
+  assert.match(footer, /\{\{> console\/presenter-notes\}\}/);
+
+  const notes = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'presenter-notes.hbs'), 'utf8');
+  assert.match(notes, /<aside id="presenter-notes"[^>]*\bhidden>/);
+  assert.match(notes, /<button id="presenter-notes-close" class="secondary-button" type="button">/);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'views', 'demo.hbs'), 'utf8'), /id="presenter-notes"/, 'the runner no longer carries its own copy');
+});
+
+test('the presenter notes name no currency codes, run the lead presets in order, and drop the billing note', () => {
+  const notes = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'presenter-notes.hbs'), 'utf8');
+  assert.doesNotMatch(notes, /\b(GBP|EUR|USD)\b/, 'no currency codes in the notes');
+
+  const running = notes.match(/<h3>Running order<\/h3>[\s\S]*?<ol class="presenter-notes-list">([\s\S]*?)<\/ol>/);
+  assert.ok(running, 'the running order list exists');
+  const items = [...running[1].matchAll(/<li>([^<]*)<\/li>/g)].map((match) => match[1]);
+  assert.equal(items.length, 4);
+  assert.match(items[0], /home one-time purchase/);
+  assert.match(items[1], /bank check/);
+  assert.match(items[2], /^PayPal:/);
+  assert.match(items[3], /^Recurring billing:/);
+  assert.match(notes, /This Sandbox may have fewer than four/);
+  assert.match(notes, /With no bank check route, bank decline takes the fourth lead slot/);
+  assert.match(notes, /With no PayPal route, the PayPal item is left out and recurring billing moves up/);
+  assert.match(notes, /With neither a bank check nor PayPal, the lead presets are the home purchase, recurring billing and bank decline, in that order/);
+  assert.doesNotMatch(notes, /The four lead presets/);
+  assert.match(notes, /Under More payment types: bank decline/);
+
+  assert.doesNotMatch(notes, /billing models|Billing models|linked from the presenter bar/i, 'the stale billing note is gone');
+  assert.match(notes, /<h3>Also available<\/h3>/);
+  assert.match(notes, /\{\{#each \(alsoAvailableEntries\)\}\}/);
+});
+
+test('the notes panel renders in the footer of every console page, with Also available from the story data', async () => {
+  const { createViewEngine } = require('../view-engine');
+  const { ALSO_AVAILABLE } = require('../presentation/story');
+  const template = createViewEngine();
+  const footer = await template.render(path.join(ROOT, 'views', 'partials', 'console', 'footer.hbs'), {});
+  assert.match(footer, /<aside id="presenter-notes" class="presenter-notes"[^>]*hidden>/);
+  for (const entry of ALSO_AVAILABLE) {
+    assert.ok(footer.includes(entry.name.replace(/&/g, '&amp;')), `Also available lists ${entry.name}`);
+  }
+
+  // Error pages get no res.locals, so the panel must not depend on them.
+  const errorHtml = await template.render(path.join(ROOT, 'views', 'error.hbs'), {
+    layout: false, title: 'x', heading: 'x', message: 'y', action: { label: 'Back to Activity', href: '/demo/log' },
+  });
+  assert.equal((errorHtml.match(/id="presenter-notes"/g) || []).length, 1, 'one panel on the error page');
+  assert.match(errorHtml, /<aside id="presenter-notes"/);
+});
+
+// A small DOM for the shared console script. It records listeners so the
+// tests can fire them, and it answers only the selectors common.js asks for.
+const ORIGIN = 'http://merchant.test';
+function elementStub(attributes = {}) {
+  const listeners = {};
+  const node = {
+    attributes: { ...attributes },
+    hidden: false,
+    focused: 0,
+    getAttribute(name) { return Object.hasOwn(node.attributes, name) ? node.attributes[name] : null; },
+    setAttribute(name, value) { node.attributes[name] = String(value); },
+    removeAttribute(name) { delete node.attributes[name]; },
+    hasAttribute(name) { return Object.hasOwn(node.attributes, name); },
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    fire(type, event) { for (const fn of listeners[type] || []) fn(event); },
+    focus() { node.focused += 1; },
+    closest: () => null,
+  };
+  return node;
+}
+
+function loadConsolePage({ selectors = {}, byId = {}, local = {}, hash = '', pathname = '/demo/log' } = {}) {
+  const documentListeners = {};
+  const windowListeners = {};
+  const doc = {
+    documentElement: Object.assign(elementStub(), { classList: { add() {}, remove() {}, contains: () => false } }),
+    addEventListener(type, fn) { (documentListeners[type] ||= []).push(fn); },
+    fire(type, event) { for (const fn of documentListeners[type] || []) fn(event); },
+    querySelector: (selector) => (selectors[selector] || [])[0] || null,
+    querySelectorAll: (selector) => selectors[selector] || [],
+    getElementById: (id) => byId[id] || null,
+  };
+  const location = { origin: ORIGIN, pathname, search: '', hash };
+  const replaced = [];
+  const target = {
+    document: doc,
+    location,
+    URL,
+    localStorage: memoryStorage(local),
+    sessionStorage: memoryStorage(),
+    history: {
+      replaceState(_state, _title, url) { replaced.push(url); location.hash = ''; },
+    },
+    addEventListener(type, fn) { (windowListeners[type] ||= []).push(fn); },
+  };
+  const context = loadCommonScript(target);
+  return {
+    context,
+    doc,
+    location,
+    replaced,
+    fireWindow(type, event) { for (const fn of windowListeners[type] || []) fn(event); },
+  };
+}
+
+function storefrontLink(href = '/') {
+  return elementStub({ href, target: 'merchant-storefront', 'data-storefront-return': '' });
+}
+
+test('the console names its window merchant-console only where the storefront return link is', () => {
+  const consolePage = loadConsolePage({ selectors: { '[data-storefront-return]': [storefrontLink()] } });
+  consolePage.doc.fire('DOMContentLoaded');
+  assert.equal(consolePage.context.name, 'merchant-console');
+
+  // common.js also loads on storefront pages, which name their own window.
+  const storefront = loadConsolePage({});
+  storefront.doc.fire('DOMContentLoaded');
+  assert.notEqual(storefront.context.name, 'merchant-console');
+});
+
+test('the stored storefront path is kept only when it names a page on this site outside the console and API', () => {
+  const { context } = loadConsolePage({});
+  const safe = context.MerchantDemo.safeStorefrontPath;
+
+  const kept = {
+    '/cart?x=1': '/cart?x=1',
+    '/': '/',
+    '/devices': '/devices',
+    '/demos': '/demos',
+    '/plans/basic?tab=1': '/plans/basic?tab=1',
+  };
+  for (const [input, output] of Object.entries(kept)) assert.equal(safe(input), output, input);
+
+  const rejected = [
+    '//evil',
+    '/\\evil',
+    '/\t/evil',
+    '/demo/log',
+    '/DEMO/log',
+    '/api/x',
+    '/health',
+    'https://evil',
+    '',
+    null,
+    undefined,
+    42,
+    '/cart/../demo/log',
+  ];
+  for (const input of rejected) assert.equal(safe(input), '/', JSON.stringify(input));
+});
+
+test('the storefront link follows the stored path on load, on click and when another tab records a page', () => {
+  const link = storefrontLink();
+  const page = loadConsolePage({
+    selectors: { '[data-storefront-return]': [link] },
+    local: { 'merchantCo.storefrontPath': '/cart?x=1' },
+  });
+  page.doc.fire('DOMContentLoaded');
+  assert.equal(link.getAttribute('href'), '/cart?x=1', 'refreshed on load');
+
+  page.context.localStorage.setItem('merchantCo.storefrontPath', '/plans');
+  page.doc.fire('click', { target: { closest: (selector) => (selector === '[data-storefront-return]' ? link : null) } });
+  assert.equal(link.getAttribute('href'), '/plans', 'refreshed on click, before the browser follows it');
+
+  page.context.localStorage.setItem('merchantCo.storefrontPath', '//evil');
+  page.fireWindow('storage', { key: 'merchantCo.storefrontPath' });
+  assert.equal(link.getAttribute('href'), '/', 'a poisoned path falls back to the home page');
+
+  page.context.localStorage.setItem('merchantCo.storefrontPath', '/devices');
+  page.fireWindow('storage', { key: 'merchantCo.consoleView' });
+  assert.equal(link.getAttribute('href'), '/', 'other keys do not change the link');
+  page.fireWindow('storage', { key: null });
+  assert.equal(link.getAttribute('href'), '/devices', 'a cleared store refreshes the link');
+});
+
+function notesPage(options = {}) {
+  const panel = elementStub({ id: 'presenter-notes', tabindex: '-1' });
+  panel.hidden = true;
+  const close = elementStub({ id: 'presenter-notes-close' });
+  const menu = elementStub({ open: '' });
+  const opener = elementStub({ 'aria-controls': 'presenter-notes', 'aria-expanded': 'false' });
+  opener.closest = (selector) => (selector === 'details' ? menu : null);
+  const page = loadConsolePage({
+    ...options,
+    selectors: { '[aria-controls="presenter-notes"]': [opener] },
+    byId: { 'presenter-notes': panel, 'presenter-notes-close': close },
+  });
+  return { ...page, panel, close, menu, opener };
+}
+
+test('the presenter notes open in place from the menu, close on Escape, and return focus to the button', () => {
+  const page = notesPage();
+  page.doc.fire('DOMContentLoaded');
+  assert.equal(page.panel.hidden, true, 'closed on a plain load');
+
+  page.opener.fire('click', { currentTarget: page.opener });
+  assert.equal(page.panel.hidden, false, 'the menu opens the panel');
+  assert.equal(page.panel.focused, 1, 'the panel takes focus');
+  assert.equal(page.opener.getAttribute('aria-expanded'), 'true');
+  assert.equal(page.menu.hasAttribute('open'), false, 'the Presenter menu closes behind it');
+
+  page.doc.fire('keydown', { key: 'Escape' });
+  assert.equal(page.panel.hidden, true, 'Escape closes the panel');
+  assert.equal(page.opener.getAttribute('aria-expanded'), 'false');
+  assert.equal(page.opener.focused, 1, 'focus returns to the button');
+});
+
+test('the presenter notes close from their own button, clear the hash, and return focus', () => {
+  const page = notesPage({ hash: '#presenter-notes' });
+  page.doc.fire('DOMContentLoaded');
+  assert.equal(page.panel.hidden, false, 'the hash opens the panel on load');
+
+  page.close.fire('click', {});
+  assert.equal(page.panel.hidden, true);
+  assert.deepEqual(page.replaced, ['/demo/log'], 'the hash is cleared, keeping the path');
+  assert.equal(page.location.hash, '');
+  assert.equal(page.opener.focused, 0, 'no opener was recorded for a hash open, so focus stays put');
+
+  page.opener.fire('click', { currentTarget: page.opener });
+  assert.equal(page.panel.hidden, false, 'the menu opens it again after the hash is cleared');
+});
+
+test('the presenter notes open when the hash changes on the same page', () => {
+  const page = notesPage({});
+  page.doc.fire('DOMContentLoaded');
+  page.location.hash = '#presenter-notes';
+  page.fireWindow('hashchange', {});
+  assert.equal(page.panel.hidden, false);
 });

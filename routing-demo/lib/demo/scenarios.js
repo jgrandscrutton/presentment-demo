@@ -16,10 +16,20 @@ const UNSUPPORTED_CURRENCY_FALLBACKS = Object.freeze([
 // Official Braintree Sandbox dispute trigger. This is test data, not a credential.
 const DISPUTE_TEST_CARD = '4023898493988028';
 
-// The lead presets, in the order a presenter shows them: the home purchase,
-// PayPal, recurring billing and the bank decline. Everything else sits under
-// "More payment types". The hub finds presets by role, not by position.
+// The lead presets, in the order a presenter shows them: the home purchase, the
+// bank check (the only preset that opens the 3D Secure picker), PayPal and
+// recurring billing. Everything else sits under "More payment types". The hub
+// finds presets by role, not by position.
 const LEAD_ROLE_ORDER = Object.freeze([
+  'purchase',
+  'sca',
+  'wallet',
+  'recurring',
+]);
+
+// With no bank-check route in the Sandbox there is no sca preset, so the bank
+// decline takes the fourth lead slot instead.
+const FALLBACK_LEAD_ROLE_ORDER = Object.freeze([
   'purchase',
   'wallet',
   'recurring',
@@ -36,11 +46,11 @@ const PRESENTATION_ROLE_ORDER = Object.freeze([
   'subscription',
 ]);
 
-function presentationRank(scenario) {
-  const leadRank = LEAD_ROLE_ORDER.indexOf(scenario.role);
+function presentationRank(scenario, leadOrder) {
+  const leadRank = leadOrder.indexOf(scenario.role);
   if (leadRank !== -1) return leadRank;
   const rank = PRESENTATION_ROLE_ORDER.indexOf(scenario.role);
-  return LEAD_ROLE_ORDER.length + (rank === -1 ? PRESENTATION_ROLE_ORDER.length : rank);
+  return leadOrder.length + (rank === -1 ? PRESENTATION_ROLE_ORDER.length : rank);
 }
 
 function scenarioId(currency, suffix) {
@@ -279,18 +289,23 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
+  const leadOrder = scenarios.some((scenario) => scenario.role === 'sca')
+    ? LEAD_ROLE_ORDER
+    : FALLBACK_LEAD_ROLE_ORDER;
+
   return Object.freeze(
     [...scenarios]
-      .sort((left, right) => presentationRank(left) - presentationRank(right))
+      .sort((left, right) => presentationRank(left, leadOrder) - presentationRank(right, leadOrder))
       .map((scenario) => Object.freeze({
         ...scenario,
-        lead: LEAD_ROLE_ORDER.includes(scenario.role),
+        lead: leadOrder.includes(scenario.role),
       }))
   );
 }
 
 module.exports = {
   DISPUTE_TEST_CARD,
+  FALLBACK_LEAD_ROLE_ORDER,
   LEAD_ROLE_ORDER,
   UNSUPPORTED_CURRENCY_FALLBACKS,
   buildDemoScenarios,

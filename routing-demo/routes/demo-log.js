@@ -27,7 +27,8 @@ const ROUTE_DECISION_TYPE = 'route_resolution';
 const RESET_CONFIRMATION_HEADER = 'X-Demo-Reset-Confirmation';
 const RESET_CONFIRMATION_VALUE = 'clear-local-demo-events';
 const RESET_SCOPE = 'local_event_store';
-const SAMPLE_WEBHOOK_LABEL = 'Sample (signed locally by the Braintree SDK)';
+// Business wording. The SDK detail (signed locally by the Braintree SDK) stays in the disputes Technical view.
+const SAMPLE_WEBHOOK_LABEL = 'Sample (made for this demo)';
 
 // Row titles for follow-up actions, so a presenter can see what each row did.
 // The original payment's preset name stays on the row as context.
@@ -633,7 +634,7 @@ function buildDemoLogViewModel({
       operationReason: canOperate
         ? 'Checking live Braintree status…'
         : sample
-          ? `${SAMPLE_WEBHOOK_LABEL} records are for demonstration only. There is no live Braintree record to operate on.`
+          ? 'Sample records are made for this demo only and do not exist in Braintree, so there are no live controls for them.'
           : isDisputeRecord
             ? 'Dispute records are evidence only here. Respond to disputes from the Disputes page.'
             : isWebhook

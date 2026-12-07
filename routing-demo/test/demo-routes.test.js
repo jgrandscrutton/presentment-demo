@@ -260,6 +260,23 @@ test('routing rules fail closed when no presenter passcode is configured', async
   assert.match(html, /<span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE<\/code>/);
   assert.doesNotMatch(html, /name="passcode"/);
   assert.doesNotMatch(html, /Sign in with the presenter passcode/, 'switched-off routing gives no sign-in instructions');
+  assert.doesNotMatch(html, /Open the readiness check/, 'switched-off routing has no readiness link: the check cannot fix it');
+});
+
+test('the sign-in button is named Unlock routing rules, and the page is titled Routing rules', async (t) => {
+  const router = createDemoRoutesRouter({
+    catalogService: catalogFixture(),
+    policyWriter: writerFixture(),
+    presenterPasscode: 'presenter-secret-value',
+    sessionSecret: 'test-session-secret',
+  });
+  const baseUrl = await startRouter(t, router);
+  const html = await (await fetch(`${baseUrl}/demo/routes`)).text();
+
+  assert.match(html, /<button class="primary-button" type="submit">Unlock routing rules<\/button>/);
+  assert.doesNotMatch(html, /Open routing rules/);
+  assert.match(html, /<title>Routing rules/);
+  assert.doesNotMatch(html, /Presenter routing rules/);
 });
 
 test('protected editor uses an HttpOnly strict cookie and never echoes the passcode', async (t) => {

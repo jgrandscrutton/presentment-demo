@@ -153,6 +153,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'three-d-secure-raw-status',
     'three-d-secure-raw-status-code',
     'paypal-fields',
+    'paypal-actions',
     'paypal-button',
     'paypal-paylater-button',
     'paypal-messages',
@@ -185,6 +186,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'verification-copy',
     'payment-narration',
     'narration-steps',
+    'inspector-panel',
     'three-d-secure-proof',
     'three-d-secure-policy-proof',
     'three-d-secure-scope-proof',
@@ -209,8 +211,6 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     'copy-three-d-secure-card',
     'standard-card-number',
     'dispute-card-number',
-    'presenter-notes',
-    'presenter-notes-close',
     'transaction-source-code',
     'regulation-environment-copy',
     'three-d-secure-exemption-control',
@@ -251,7 +251,6 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     Object.assign(new FakeElement('processor_declined'), { textContent: 'Declined by the bank' }),
     Object.assign(new FakeElement('gateway_rejected'), { textContent: 'Rejected by Braintree' }),
   ];
-  elements['presenter-notes'].hidden = true;
   // "How this payment ran" starts hidden, as the markup has it, until a run.
   elements['payment-narration'].hidden = true;
   elements['scenario-id'].value = 'gbp-one-time';
@@ -1973,6 +1972,28 @@ function paypalPaymentResponse(body, {
   return response(status, payload);
 }
 
+test('a result brings the proof panel back to the top of the viewport only when its top has scrolled above it', async () => {
+  for (const [top, expectScroll] of [[-300, true], [40, false]]) {
+    const harness = createClientHarness('authorized');
+    const panel = harness.elements['inspector-panel'];
+    const scrolls = [];
+    panel.getBoundingClientRect = () => ({ top });
+    panel.scrollIntoView = (options) => scrolls.push(options);
+    await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+
+    await harness.elements['demo-payment-form'].dispatch('submit');
+    await waitFor(() => harness.calls.payment === 1 && !harness.elements['next-step'].hidden);
+
+    if (expectScroll) {
+      assert.equal(scrolls.length, 1, `top ${top}`);
+      assert.equal(scrolls[0].block, 'start');
+      assert.equal(scrolls[0].behavior, 'smooth');
+    } else {
+      assert.equal(scrolls.length, 0, `top ${top}`);
+    }
+  }
+});
+
 test('a PayPal decline that matched reads as declined by PayPal, with no liability and no retry', async () => {
   const harness = createClientHarness('authorized', {
     paymentResponse: (body) => paypalPaymentResponse(body, {
@@ -2244,11 +2265,13 @@ test('a recurring refusal shows a plain message, and its raw detail only in the 
 test('route mismatch blocks implicit resubmission until Hosted Fields is rebuilt by a fresh preview', async () => {
   const { calls, elements } = createClientHarness('route-mismatch');
   await waitFor(() => calls.hostedFields === 1 && !elements['run-payment'].disabled);
+  assert.equal(elements['preview-route'].hidden, true, 'Check again stays hidden while the route is fresh');
 
   await elements['demo-payment-form'].dispatch('submit');
   assert.equal(calls.payment, 1);
   assert.equal(elements['run-payment'].disabled, true);
   assert.match(elements['checkout-status'].textContent, /Do not retry/i);
+  assert.equal(elements['preview-route'].hidden, false, 'Check again appears when a fresh check is required');
 
   await elements['demo-payment-form'].dispatch('submit');
   assert.equal(calls.payment, 1);
@@ -2257,7 +2280,27 @@ test('route mismatch blocks implicit resubmission until Hosted Fields is rebuilt
   await elements['preview-route'].dispatch('click');
   assert.equal(calls.hostedFields, 2);
   assert.equal(elements['run-payment'].disabled, false);
+  assert.equal(elements['preview-route'].hidden, true, 'Check again hides once the fresh check succeeds');
 });
+
+test('the PayPal buttons sit in the action bar and swap with Run the test payment', async () => {
+  const harness = createClientHarness('route-mismatch');
+  await waitFor(() => harness.calls.hostedFields === 1);
+  assert.equal(harness.elements['paypal-actions'].hidden, true);
+  assert.equal(harness.elements['run-payment'].hidden, false);
+
+  await choosePayPal(harness);
+  assert.equal(harness.elements['paypal-actions'].hidden, false);
+  assert.equal(harness.elements['run-payment'].hidden, true);
+
+  harness.elements['payment-method-card'].checked = true;
+  harness.elements['payment-method-paypal'].checked = false;
+  await harness.elements['payment-method-card'].dispatch('change');
+  assert.equal(harness.elements['paypal-actions'].hidden, true);
+  assert.equal(harness.elements['run-payment'].hidden, false);
+});
+
+
 
 test('ambiguous or unaudited payment outcomes require a fresh preview before resubmission', async (t) => {
   for (const outcome of ['gateway-error', 'network-error', 'audit-warning']) {
@@ -2412,7 +2455,7 @@ test('Model A vaults once, starts the first cycle, and follows up using only the
   assert.equal(elements['cancel-subscription'].hidden, true);
   assert.equal(elements['recurring-model-proof'].textContent, 'You run the billing schedule');
   assert.equal(elements['transaction-source-code'].textContent, 'recurring_first');
-  assert.equal(elements['transaction-source-proof'].textContent, 'First payment of a recurring series (customer present)');
+  assert.equal(elements['transaction-source-proof'].textContent, 'First payment of a recurring series, with the customer present');
   assert.equal(
     elements['three-d-secure-scope-proof'].textContent,
     'Saving the card for recurring billing'
@@ -2992,19 +3035,6 @@ test('copy falls back to a selection and a manual instruction when the clipboard
   assert.match(elements['copy-status'].textContent, /4023 8984 9398 8028/);
   assert.match(elements['copy-status'].textContent, /Ctrl\+C or Cmd\+C/);
   assert.equal(elements['copy-dispute-card'].textContent, '');
-});
-
-test('presenter notes start closed and open from the Presenter menu hash, closing with their own button', async () => {
-  const closed = createClientHarness('route-mismatch');
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(closed.elements['presenter-notes'].hidden, true);
-
-  const opened = createClientHarness('route-mismatch', { hash: '#presenter-notes' });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(opened.elements['presenter-notes'].hidden, false);
-
-  await opened.elements['presenter-notes-close'].dispatch('click');
-  assert.equal(opened.elements['presenter-notes'].hidden, true);
 });
 
 test('presets: the purchase is the default, a PayPal preset selects PayPal, and a card preset switches back', async () => {

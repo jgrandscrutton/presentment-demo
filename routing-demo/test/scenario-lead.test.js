@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
 const { buildDemoViewModel } = require('../routes/demo');
-const { buildDemoScenarios, LEAD_ROLE_ORDER } = require('../lib/demo/scenarios');
+const { buildDemoScenarios, FALLBACK_LEAD_ROLE_ORDER, LEAD_ROLE_ORDER } = require('../lib/demo/scenarios');
 const { resolveRoute } = require('../lib/routing/resolve-route');
 
 const template = createViewEngine();
@@ -74,25 +74,43 @@ test('exactly four presets are lead, in the order a presenter shows them', () =>
 
   assert.deepEqual(lead.map((scenario) => scenario.id), [
     'gbp-one-time',
+    'eur-sca',
     'gbp-paypal',
     'gbp-recurring',
-    'gbp-processor-declined',
   ]);
-  assert.deepEqual(LEAD_ROLE_ORDER, ['purchase', 'wallet', 'recurring', 'processor-decline']);
+  assert.deepEqual(LEAD_ROLE_ORDER, ['purchase', 'sca', 'wallet', 'recurring']);
   assert.deepEqual(scenarios.slice(0, 4).map((scenario) => scenario.lead), [true, true, true, true]);
 });
 
-test('the bank check, authorise and capture, disputes, no-merchant, subscriptions and other currencies are not lead', () => {
+test('the authorise and capture, disputes, no-merchant, subscriptions and bank decline are not lead', () => {
   const scenarios = buildDemoScenarios(fullCatalog, { plans: [plan] });
   const notLead = scenarios.filter((scenario) => !scenario.lead).map((scenario) => scenario.id);
 
   assert.deepEqual(notLead, [
-    'eur-sca',
     'gbp-authorize-capture',
     'gbp-dispute',
     'jpy-no-route',
     'gbp-subscription',
+    'gbp-processor-declined',
   ]);
+});
+
+test('with no bank-check route, the bank decline takes the fourth lead slot', () => {
+  const catalog = [
+    {
+      ...account('gbp-store', 'GBP', ['one_time', 'recurring'], { isDefault: true, paymentMethods: ['card', 'paypal'] }),
+    },
+    account('usd-store', 'USD', ['one_time']),
+  ];
+  const scenarios = buildDemoScenarios(catalog, { plans: [plan] });
+
+  assert.deepEqual(FALLBACK_LEAD_ROLE_ORDER, ['purchase', 'wallet', 'recurring', 'processor-decline']);
+  assert.equal(scenarios.some((scenario) => scenario.role === 'sca'), false);
+  assert.deepEqual(
+    scenarios.filter((scenario) => scenario.lead).map((scenario) => scenario.id),
+    ['gbp-one-time', 'gbp-paypal', 'gbp-recurring', 'gbp-processor-declined']
+  );
+  assert.equal(scenarios.find((scenario) => scenario.id === 'gbp-processor-declined').lead, true);
 });
 
 test('without PayPal on any route there are three lead presets, and nothing is invented to fill the gap', () => {
@@ -144,7 +162,7 @@ test('the runner shows the four lead presets first and keeps More payment types 
 
   assert.deepEqual(
     presetIdsIn(html, /<div class="scenario-presets scenario-presets--lead"[\s\S]*?<\/div>/),
-    ['gbp-one-time', 'gbp-paypal', 'gbp-recurring', 'gbp-processor-declined']
+    ['gbp-one-time', 'eur-sca', 'gbp-paypal', 'gbp-recurring']
   );
   assert.match(html, /<details class="more-payment-types">/);
   assert.doesNotMatch(html, /<details class="more-payment-types" open/);
@@ -154,12 +172,12 @@ test('the runner shows the four lead presets first and keeps More payment types 
 });
 
 test('a preset chosen from More payment types opens that group, so the selection is visible', async () => {
-  const model = buildDemoViewModel(serviceWith(fullCatalog), { presetId: 'eur-sca' });
+  const model = buildDemoViewModel(serviceWith(fullCatalog), { presetId: 'gbp-processor-declined' });
   const html = await template.render(path.join(__dirname, '..', 'views', 'demo.hbs'), model);
 
   assert.equal(model.morePaymentTypesOpen, true);
   assert.match(html, /<details class="more-payment-types" open>/);
-  assert.match(html, /class="scenario-preset is-selected"[^>]*data-scenario-id="eur-sca"/);
+  assert.match(html, /class="scenario-preset is-selected"[^>]*data-scenario-id="gbp-processor-declined"/);
 });
 
 test('a lead preset selected from the link keeps More payment types closed', async () => {

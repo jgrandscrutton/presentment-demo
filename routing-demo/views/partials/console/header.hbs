@@ -11,16 +11,16 @@
       <details class="console-menu" open>
         <summary>Menu</summary>
         <ul class="console-nav-list">
+          <li><a href="/demo/payments"{{#if (eq current "payments")}} aria-current="page"{{/if}}>Run a payment</a></li>
           <li><a href="/demo/log"{{#if (eq current "log")}} aria-current="page"{{/if}}>Activity</a></li>
           <li><a href="/demo/disputes"{{#if (eq current "disputes")}} aria-current="page"{{/if}}>Disputes</a></li>
           <li><a href="/demo/reports"{{#if (eq current "reports")}} aria-current="page"{{/if}}>Reports</a></li>
-          <li><a href="/demo/payments"{{#if (eq current "payments")}} aria-current="page"{{/if}}>Run a payment</a></li>
         </ul>
       </details>
     </nav>
 
     <div class="header-tools">
-      <a class="header-storefront" href="/"><span aria-hidden="true">←</span> <span class="header-storefront-label">Storefront</span><span class="visually-hidden"> (leaves the console)</span></a>
+      <a class="header-storefront" href="/" target="merchant-storefront" data-storefront-return><span aria-hidden="true">←</span> <span class="header-storefront-label">Storefront</span><span class="visually-hidden"> (leaves the console)</span></a>
 
       <details class="presenter-menu{{#if (eq current "preflight")}} is-current{{/if}}{{#if (eq current "routes")}} is-current{{/if}}">
         <summary><svg class="presenter-menu-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1.5" y="2" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 11v3M5 14h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="presenter-menu-label">Presenter</span></summary>
@@ -29,7 +29,7 @@
             <li><a href="/demo/preflight"{{#if (eq current "preflight")}} aria-current="page"{{/if}}>Readiness check</a></li>
             <li><a href="/demo/routes"{{#if (eq current "routes")}} aria-current="page"{{/if}}>Routing rules</a></li>
             <li><a href="/demo/preflight#reset-demo">Reset demo</a></li>
-            <li><a href="/demo/payments#presenter-notes">Presenter notes</a></li>
+            <li><button type="button" aria-controls="presenter-notes" aria-expanded="false">Presenter notes</button></li>
           </ul>
         </div>
       </details>

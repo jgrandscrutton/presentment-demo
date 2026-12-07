@@ -193,9 +193,20 @@
 }
 
 .action-buttons {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/* The evidence disclosure sits between Accept and Finalise. Once open, its form takes a full row. */
+.action-buttons > .dispute-evidence[open] {
+  flex-basis: 100%;
+}
+
+/* Navigation to Activity is a quiet link after the actions, not a third button. */
+.dispute-actions > .tertiary-link {
+  justify-self: start;
 }
 
 .action-status {

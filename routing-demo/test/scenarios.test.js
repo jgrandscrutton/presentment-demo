@@ -138,7 +138,7 @@ test('a discovered JPY route advances the unsupported scenario to CHF', () => {
   assert.equal(unsupported.currency, 'CHF');
 });
 
-test('the four lead presets come first, then the rest in order', () => {
+test('the four lead presets come first (purchase, bank check, PayPal, recurring), then the rest in order', () => {
   const accounts = [
     {
       ...account('gbp-store', 'GBP', ['one_time', 'recurring'], 'UK Store', true),
@@ -156,14 +156,14 @@ test('the four lead presets come first, then the rest in order', () => {
     scenarios.map((scenario) => scenario.id),
     [
       'gbp-one-time',
+      'eur-sca',
       'gbp-paypal',
       'gbp-recurring',
-      'gbp-processor-declined',
-      'eur-sca',
       'gbp-authorize-capture',
       'gbp-dispute',
       'jpy-no-route',
       'gbp-subscription',
+      'gbp-processor-declined',
     ]
   );
   const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
@@ -321,4 +321,38 @@ test('every preset id is unique, so each one can be opened by its own ?preset= i
   const ids = buildDemoScenarios(catalog, { plans }).map((scenario) => scenario.id);
 
   assert.equal(new Set(ids).size, ids.length);
+});
+
+// The notes promise these lead orders; the builder decides them from the roles it finds.
+function leadRoles(scenarios) {
+  return scenarios.filter((scenario) => scenario.lead).map((scenario) => scenario.role);
+}
+
+test('the lead presets follow the notes when a Sandbox has no bank check or no PayPal route', () => {
+  const recurring = ['one_time', 'recurring'];
+  const bankCheck = account('gbp-store', 'GBP', recurring, 'UK Store', true, 'required');
+  const plain = account('gbp-store', 'GBP', recurring, 'UK Store', true, 'optional');
+  const withPayPal = (value) => ({ ...value, paymentMethods: ['card', 'paypal'] });
+  const cardOnly = (value) => ({ ...value, paymentMethods: ['card'] });
+
+  assert.deepEqual(
+    leadRoles(buildDemoScenarios([withPayPal(bankCheck)], { plans: [] })),
+    ['purchase', 'sca', 'wallet', 'recurring'],
+    'all four lead presets, in order'
+  );
+  assert.deepEqual(
+    leadRoles(buildDemoScenarios([cardOnly(bankCheck)])),
+    ['purchase', 'sca', 'recurring'],
+    'no PayPal: the PayPal lead is left out and recurring billing moves up'
+  );
+  assert.deepEqual(
+    leadRoles(buildDemoScenarios([withPayPal(plain)])),
+    ['purchase', 'wallet', 'recurring', 'processor-decline'],
+    'no bank check: bank decline takes the fourth lead slot'
+  );
+  assert.deepEqual(
+    leadRoles(buildDemoScenarios([cardOnly(plain)])),
+    ['purchase', 'recurring', 'processor-decline'],
+    'neither: home purchase, recurring billing and bank decline, in that order'
+  );
 });

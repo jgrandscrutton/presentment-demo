@@ -871,6 +871,11 @@ async function auditRunnerFirstScreen(client, sessionId) {
       };
       const runButton = document.querySelector('#run-payment');
       const rect = runButton ? runButton.getBoundingClientRect() : null;
+      const bar = document.querySelector('.checkout-actionbar');
+      const barRect = bar ? bar.getBoundingClientRect() : null;
+      const precedesBar = (element) => Boolean(element && bar) &&
+        Boolean(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING);
+      const previewRoute = document.querySelector('#preview-route');
       return {
         audience: document.documentElement.getAttribute('data-audience') || 'business',
         runInView: Boolean(rect) && rect.top >= 0 && rect.bottom <= innerHeight,
@@ -878,6 +883,10 @@ async function auditRunnerFirstScreen(client, sessionId) {
         cardProofHidden: isHiddenByCss('#card-proof'),
         threeDSecureProofHidden: isHiddenByCss('#three-d-secure-proof'),
         runnerSteps: document.querySelectorAll('.runner-steps').length,
+        barHeight: barRect ? barRect.height : null,
+        currencyAndAmountAboveBar: precedesBar(document.querySelector('#currency')) && precedesBar(document.querySelector('#amount')),
+        previewRouteHidden: !previewRoute || previewRoute.hidden || getComputedStyle(previewRoute).display === 'none',
+        paypalActionsHidden: document.querySelector('#paypal-actions')?.hidden === true,
       };
     })()`
   );
@@ -887,6 +896,10 @@ async function auditRunnerFirstScreen(client, sessionId) {
   assert.equal(report.cardProofHidden, true, 'the card proof panel is hidden in Business view');
   assert.equal(report.threeDSecureProofHidden, true, 'the 3D Secure proof panel is hidden in Business view');
   assert.equal(report.runnerSteps, 0, 'the runner has no four-step bar');
+  assert.ok(report.barHeight !== null && report.barHeight <= 72, `the card-mode action bar is 72px or less at 1280x720 (got ${report.barHeight})`);
+  assert.equal(report.currencyAndAmountAboveBar, true, 'the currency and amount come before the action bar');
+  assert.equal(report.previewRouteHidden, true, 'Check again is hidden on a normal start');
+  assert.equal(report.paypalActionsHidden, true, 'the PayPal action bar is hidden in card mode');
   await setViewport(client, sessionId, 1440, 1000);
   process.stdout.write('✓ The runner’s first 1280x720 screen holds the test payment button, with technical detail hidden in Business view\n');
 }
@@ -1055,12 +1068,22 @@ async function runSmoke(
       labels: [...document.querySelectorAll('.console-nav-list a')].map((link) => link.textContent.trim()),
       startHere: [...document.querySelectorAll('a')].some((link) => link.textContent.trim() === 'Start here'),
       brandHref: document.querySelector('.site-header a.brand')?.getAttribute('href') || null,
+      storefront: (() => {
+        const button = document.querySelector('.header-storefront');
+        if (!button) return null;
+        const style = getComputedStyle(button);
+        return { border: style.borderTopStyle, borderColor: style.borderTopColor, color: style.color, background: style.backgroundColor };
+      })(),
     }))()`
   );
-  assert.deepEqual(nav.labels, ['Activity', 'Disputes', 'Reports', 'Run a payment'], 'the console nav has four sections');
+  assert.deepEqual(nav.labels, ['Run a payment', 'Activity', 'Disputes', 'Reports'], 'the console nav runs Run a payment, Activity, Disputes, Reports');
   assert.equal(nav.startHere, false, 'the header has no Start here link');
   assert.equal(nav.brandHref, '/demo/log', 'the logo opens Activity');
-  process.stdout.write('✓ /demo opens Activity; the header has four sections and no Start here\n');
+  assert.ok(nav.storefront, 'the header carries the Storefront button');
+  assert.equal(nav.storefront.border, 'solid', 'the Storefront button has a solid outline');
+  assert.equal(nav.storefront.color, nav.storefront.borderColor, 'the Storefront button text uses the outline accent');
+  assert.notEqual(nav.storefront.background, nav.storefront.borderColor, 'the Storefront button is outlined, not filled with the accent');
+  process.stdout.write('✓ /demo opens Activity; the nav runs Run a payment, Activity, Disputes, Reports; Storefront is an outlined button\n');
   await auditActivityLayout(client, sessionId, screenshotDirectory, `${baseUrl}/demo/log`);
   await captureDesignShots(client, sessionId, baseUrl, screenshotDirectory);
 
@@ -1119,9 +1142,63 @@ async function runSmoke(
     'document.querySelector("h1")?.textContent.includes("could not find that page")',
     'the branded 404 page'
   );
-  const backLink = await evaluate(client, sessionId, '[...document.querySelectorAll("a")].some((link) => link.textContent.includes("Back to Activity"))');
-  assert.equal(backLink, true, 'branded error pages link back to Activity');
-  process.stdout.write('✓ Unknown console pages render the branded error page\n');
+  const backLinks = await evaluate(client, sessionId, '[...document.querySelectorAll("a")].filter((link) => link.textContent.includes("Back to Activity")).length');
+  assert.equal(backLinks, 1, 'the 404 page has exactly one Back to Activity action');
+  process.stdout.write('✓ Unknown console pages render the branded error page with one Back to Activity action\n');
+
+  await navigate(client, sessionId, `${baseUrl}/demo/log`);
+  await waitFor(
+    client,
+    sessionId,
+    'document.querySelector("h1")?.textContent.trim() === "Activity"',
+    'Activity before the footer check'
+  );
+  const footerBackLinks = await evaluate(client, sessionId, '[...document.querySelectorAll("footer a")].filter((link) => link.textContent.includes("Back to Activity")).length');
+  assert.equal(footerBackLinks, 0, 'normal console pages have no footer Back to Activity link');
+  process.stdout.write('✓ Normal console pages have no footer Back to Activity link\n');
+
+  await navigate(client, sessionId, `${baseUrl}/demo/disputes`);
+  await waitFor(
+    client,
+    sessionId,
+    'document.querySelector("h1")?.textContent.trim() === "Disputes"',
+    'the Disputes page before the presenter notes check'
+  );
+  const notesOpened = await evaluate(
+    client,
+    sessionId,
+    `(() => {
+      const summary = document.querySelector('.presenter-menu > summary');
+      summary.click();
+      const opener = document.querySelector('[aria-controls="presenter-notes"]');
+      opener.click();
+      const panel = document.getElementById('presenter-notes');
+      const opened = {
+        visible: Boolean(panel) && !panel.hidden,
+        fixed: Boolean(panel) && getComputedStyle(panel).position === 'fixed',
+        expanded: opener.getAttribute('aria-expanded'),
+        menuClosed: !document.querySelector('.presenter-menu').open,
+      };
+      return opened;
+    })()`
+  );
+  assert.deepEqual(notesOpened, { visible: true, fixed: true, expanded: 'true', menuClosed: true }, 'Presenter notes opens in place on Disputes');
+  const notesClosed = await evaluate(
+    client,
+    sessionId,
+    `(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const panel = document.getElementById('presenter-notes');
+      const focused = document.activeElement;
+      return {
+        hidden: panel.hidden,
+        expanded: document.querySelector('[aria-controls="presenter-notes"]').getAttribute('aria-expanded'),
+        focusInMenu: Boolean(focused && focused.closest('.presenter-menu')),
+      };
+    })()`
+  );
+  assert.deepEqual(notesClosed, { hidden: true, expanded: 'false', focusInMenu: true }, 'Escape closes Presenter notes and returns focus to the Presenter menu');
+  process.stdout.write('✓ Presenter notes opens in place on Disputes; Escape closes it and returns focus to the Presenter menu\n');
 
   await navigate(client, sessionId, `${baseUrl}/demo/payments`);
 
@@ -1362,7 +1439,7 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'document.body.textContent.includes("No activity yet")',
+    'document.body.textContent.includes("No payments yet")',
     'the clean local event log'
   );
   assert.equal(

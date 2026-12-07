@@ -76,22 +76,31 @@ function isApiRequest(req) {
 
 // Plain-English copy for branded console error pages (HTML only). The JSON
 // API bodies and non-browser text bodies are unchanged.
+// Each page gets one action: the link that matches its message. The header
+// already offers the storefront and Activity, so the card does not repeat them.
+const BACK_TO_ACTIVITY = Object.freeze({ label: 'Back to Activity', href: '/demo/log' });
 const CONSOLE_ERROR_COPY = Object.freeze({
   404: Object.freeze({
     heading: 'We could not find that page.',
-    message: 'The link may be out of date or the page may have moved. Go to Activity to carry on.',
+    message: 'The link may be out of date, or the page may have moved.',
+    action: BACK_TO_ACTIVITY,
   }),
+  // Raised when the console has no usable merchant accounts: missing Sandbox
+  // credentials as well as a failed lookup, so the copy does not blame Braintree.
   503: Object.freeze({
-    heading: 'The gateway is unavailable right now.',
-    message: 'Merchant account discovery is not available, so routing and payment steps are paused. Open the readiness check to see why. The storefront still works.',
+    heading: 'Payments are paused.',
+    message: 'The console does not have the merchant accounts it needs, so it cannot run payments yet. The storefront still works.',
+    action: Object.freeze({ label: 'Open the readiness check', href: '/demo/preflight' }),
   }),
   500: Object.freeze({
     heading: 'The demo could not complete that request.',
-    message: 'Something went wrong on the demo server. Go to Activity and try again.',
+    message: 'Something went wrong on the demo server. Try the step again.',
+    action: BACK_TO_ACTIVITY,
   }),
   generic: Object.freeze({
     heading: 'That request could not be completed.',
-    message: 'Go to Activity and carry on from there.',
+    message: 'Try the step again.',
+    action: BACK_TO_ACTIVITY,
   }),
 });
 
@@ -105,7 +114,7 @@ function renderConsoleError(res, status, copy = CONSOLE_ERROR_COPY.generic) {
   const fallback = `${copy.heading} ${copy.message}`;
   res.status(status).render(
     'error',
-    { layout: false, title: copy.heading, status, heading: copy.heading, message: copy.message },
+    { layout: false, title: copy.heading, status, heading: copy.heading, message: copy.message, action: copy.action },
     (error, html) => {
       if (error) {
         if (!res.headersSent) res.type('text/plain').send(fallback);
@@ -192,7 +201,7 @@ const LOCAL_ONLY_MESSAGE =
   'The merchant console only runs on the presenting computer. Open it at http://localhost on that machine.';
 const LOCAL_ONLY_COPY = Object.freeze({
   heading: 'The merchant console runs on the presenting computer.',
-  message: 'Open the merchant console on that computer at http://localhost. The storefront is still available here.',
+  message: 'Open it there. The storefront is still available here.',
 });
 // HOST set to one specific address means the console never listens on
 // localhost, so the default instruction would send the reader to a dead address.
@@ -200,7 +209,8 @@ const LOCAL_ONLY_SINGLE_HOST_MESSAGE =
   'The merchant console only runs on the presenting computer. Because HOST is set to a single address, restart the demo with HOST=0.0.0.0, then open http://localhost on that computer.';
 const LOCAL_ONLY_SINGLE_HOST_COPY = Object.freeze({
   heading: 'The merchant console runs on the presenting computer.',
-  message: 'Because HOST is set to a single address, restart the demo with HOST=0.0.0.0, then open http://localhost on the presenting computer. The storefront is still available here.',
+  message: 'The console only opens on the presenting computer. Open it there. The storefront is still available here.',
+  technical: 'HOST is set to a single address. Set HOST=0.0.0.0, restart the demo, then open the console on that computer.',
 });
 function localOnlyRefusal(environment = process.env) {
   const host = String(environment.HOST || '').trim();
@@ -222,7 +232,7 @@ function renderForbiddenPage(res, copy) {
   const fallback = `${copy.heading} ${copy.message}`;
   res.status(403).render(
     'forbidden',
-    { layout: false, title: copy.heading, heading: copy.heading, message: copy.message },
+    { layout: false, title: copy.heading, heading: copy.heading, message: copy.message, technical: copy.technical },
     (error, html) => {
       if (error) {
         if (!res.headersSent) res.type('text/plain').send(fallback);
@@ -394,7 +404,7 @@ function createRoutingDemoApp({
           success: false,
           error: {
             code: 'CATALOG_UNAVAILABLE',
-            message: 'Gateway unavailable. Refresh merchant accounts before continuing.',
+            message: 'Payments are paused. The console does not have the merchant accounts yet. Check the readiness page, then try again.',
           },
         });
       }
@@ -402,7 +412,7 @@ function createRoutingDemoApp({
       return res
         .status(503)
         .type('text/plain')
-        .send('Gateway unavailable. Refresh merchant accounts from the routing demo.');
+        .send('Payments are paused. The console does not have the merchant accounts yet. Check the readiness page, then try again.');
     }
     return next(error);
   });

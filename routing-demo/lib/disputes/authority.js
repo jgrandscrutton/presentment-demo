@@ -18,7 +18,7 @@ function requireDisputeContext(eventId, service, store) {
     throw new ApiProblem(
       409,
       'SAMPLE_DISPUTE_READ_ONLY',
-      'This sample dispute was signed locally for the demonstration. It does not exist in Braintree, so it cannot be checked or actioned.'
+      'This sample dispute was made for the demonstration. It does not exist in Braintree, so it cannot be checked or actioned.'
     );
   }
   if (

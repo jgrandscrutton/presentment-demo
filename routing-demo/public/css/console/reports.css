@@ -12,19 +12,41 @@
   padding: 0 var(--page-gutter) var(--space-6);
 }
 
-/* The one filter row sits in the page head, beside the title. */
+/* The time window is a two-link switch in the page head, beside the title. */
 .reports-page > .page-head {
   padding-bottom: 0;
 }
 
-.reports-filter {
-  align-items: flex-end;
-  margin: 0;
+.window-switch {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: var(--space-0-5);
 }
 
-.reports-filter select {
-  min-height: 48px;
-  min-width: 220px;
+.window-switch a {
+  align-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  display: inline-flex;
+  font-size: var(--text-md);
+  font-weight: 600;
+  justify-content: center;
+  line-height: 24px;
+  min-height: 44px;
+  padding: 10px var(--space-2);
+  text-decoration: none;
+}
+
+.window-switch a:hover {
+  background: var(--color-page);
+}
+
+.window-switch a[aria-current="true"] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 /* One figure: a payment count, never a sum across currencies. */
@@ -175,12 +197,5 @@
     font-size: var(--text-xs);
     line-height: 16px;
     margin: 0;
-  }
-}
-
-@media (max-width: 760px) {
-  .reports-filter select {
-    min-width: 0;
-    width: 100%;
   }
 }
