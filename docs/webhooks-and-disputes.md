@@ -8,13 +8,13 @@ Only disputes on sales made in this demo can be acted on. Everything else is rea
 
 | Route | Button or source | Where it comes from | How it shows | Can you act on it? |
 | --- | --- | --- | --- | --- |
-| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales made from the console (**Routing examples**) | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
+| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales made from the console (**Run a payment**) | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
 | 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | Technical only: Source "Signed webhook" | Yes, on the same condition |
-| 3. Sample | **Send sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A **Sample** tag on the card. Technical only: Source "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
+| 3. Sample | **Send a sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A **Sample** tag on the card. Technical only: Source "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
 
 ### 1. Check for disputes now
 
-- Asks Braintree about up to **ten** of the most recent sales made from the console (**Routing examples**), on the current gateway. Storefront sales are not recorded in the console, so they are not checked.
+- Asks Braintree about up to **ten** of the most recent sales made from the console (**Run a payment**), on the current gateway. Storefront sales are not recorded in the console, so they are not checked.
 - Read-only. It changes nothing in Braintree.
 - Only one check runs at a time. If one is already running, the page says so.
 - The result says what changed, for example "Found 2 disputes: 1 new, 1 with a status update." If there is nothing, it says "No disputes found."
@@ -34,16 +34,15 @@ Dispute kinds appear on the Disputes page and in Activity. Subscription kinds ap
 
 ### 3. Sample notifications
 
-Use **Send sample notification** when a tunnel is not available. Choose one of these in the **Sample type** list:
+Use **Send a sample notification** when a tunnel is not available. Open it, choose a type in the **Sample type** list, then select **Send sample**. The list offers three types:
 
 - Dispute opened
 - Dispute won
 - Dispute lost
-- Subscription payment taken
-- Subscription payment failed
-- Subscription past due
 
-The sample is signed locally by the Braintree SDK and recorded as if Braintree had sent it. Its card carries a **Sample** tag, and its amount is in the store's home currency, not US dollars. Its ID does not exist in Braintree, so it cannot be checked, accepted, evidenced or finalised. Say so if asked. A sample proves that the console parses and records notifications. It does not prove that Braintree can reach this computer.
+The console also accepts subscription sample kinds through its API, but the Disputes page does not offer them.
+
+The sample is signed locally by the Braintree SDK and recorded as if Braintree had sent it. Its card carries a **Sample** tag, and its amount is in the store's home currency, not US dollars. Its ID does not exist in Braintree, so it cannot be checked, accepted, evidenced or finalised. Its status line reads "Sample only. It was made for this demo and does not exist in Braintree, so it cannot be checked or actioned." Say so if asked. A sample proves that the console parses and records notifications. It does not prove that Braintree can reach this computer.
 
 ## Reading the inbox
 
@@ -60,7 +59,7 @@ The sample is signed locally by the Braintree SDK and recorded as if Braintree h
 - it is not a sample, and
 - it is open at Braintree. The console checks this live before each action.
 
-If a dispute is not open, its buttons are disabled and the card says "Read-only: this dispute is" followed by its status. For a dispute that is not linked to a sale, the card says "Not linked to a sale made in this demo, so it is read-only." For a sample, it says "Sample only. It was signed locally for this demo, so it cannot be checked or actioned."
+If a dispute is not open, its buttons are disabled and the card says "Read-only: this dispute is" followed by its status. For a dispute that is not linked to a sale, the card says "Not linked to a sale made in this demo, so it is read-only." For a sample, it says "Sample only. It was made for this demo and does not exist in Braintree, so it cannot be checked or actioned."
 
 **Accept dispute** and **Finalise evidence** ask you to confirm first. Accepting concedes the disputed amount and cannot be undone. Finalising sends the added evidence to the bank.
 
@@ -86,8 +85,8 @@ Skip this section if you are using **Check for disputes now** and sample notific
    ```
    It prints `Webhook-only receiver is running on http://127.0.0.1:3001/api/webhooks/braintree`. It always listens on loopback.
 3. Start a tunnel from a public HTTPS address to the receiver's port (`WEBHOOK_PORT`). Use a tunnel client that your organisation allows. A temporary tunnel address changes each time you start it, so update step 4 whenever it does.
-4. In the Braintree Sandbox Control Panel, open the gear icon, then **API**, then **Webhooks**. Add a destination with the tunnel address followed by `/api/webhooks/braintree`, for example `https://your-tunnel.example/api/webhooks/braintree`. Enable the dispute and subscription kinds listed above. Use **Check URL** to send a test notification.
-5. Open **Readiness check** (`/demo/preflight`), then **Notifications from Braintree**. A notification in the past shows that the receiver worked at that time. It does not show that the address works today. Send a fresh **Check URL** notification before you present it as live.
+4. In the Braintree Sandbox Control Panel, open the gear icon, then **API**, then **Webhooks**. Add a destination with the tunnel address followed by `/api/webhooks/braintree`, for example `https://your-tunnel.example/api/webhooks/braintree`. Enable the dispute and subscription kinds listed above. Use the Control Panel's own test option to send a test notification.
+5. Open **Readiness check** (`/demo/preflight`), then **Notifications from Braintree**. A notification in the past shows that the receiver worked at that time. It does not show that the address works today. Send a fresh test notification from the Control Panel before you present it as live.
 
 ### What the receiver accepts
 

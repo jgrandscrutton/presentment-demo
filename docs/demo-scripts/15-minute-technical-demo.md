@@ -1,6 +1,6 @@
 # 15-minute technical demo
 
-For solution engineers, architects and developers. It follows the shopper's path on the storefront (product page, basket, checkout, confirmation), with the developer panel open for each step. Then it moves to the merchant console, opened from the header menu, for the request and response of a routed payment, the bank check, the back office and reports. It covers the trust boundary, the bank check cards, the customer types, the local payment flow, the vault boundary and the dispute boundary.
+For solution engineers, architects and developers. It follows the shopper's path on the storefront (product page, basket, checkout, confirmation), with the **What's happening** drawer open in Technical view for each step. Then it moves to the merchant console, opened from the header menu, for the request and response of a routed payment, the bank check, the back office and reports. It covers the trust boundary, the bank check cards, the customer types, the local payment flow, the vault boundary and the dispute boundary.
 
 **Timings are estimates** until you have timed a full rehearsal. The [10-minute business script](10-minute-business-demo.md) covers the same path for a business audience.
 
@@ -9,16 +9,16 @@ Before the session, run through the rehearsal checklist in [presenter-guide.md](
 ## Before the audience joins
 
 - Start the app yourself, then open the storefront on `localhost`. Open the console from the header's **Merchant console** menu in a second tab on `localhost`.
-- Check **Readiness check** (`/demo/preflight`, from the **Merchant console** menu): the merchant accounts, plans, notifications, and whether a EUR account exists for pay by bank.
+- Check **Readiness check** (`/demo/preflight`, from the **Merchant console** menu, under **Presenter**): the merchant accounts, plans, notifications, and whether a EUR account exists for pay by bank.
 - If you will edit routes, sign in on **Routing rules** (`/demo/routes`) in a separate tab before the session, so the passcode is not typed on screen.
-- Set the customer button to **Guest**. Make sure the first switch to **Returning customer** has already been done in rehearsal.
-- Turn on **Technical** in the panel only when you reach the method names. Turn it back to **Business** for the business questions. The console's **Detail level** uses the same choice.
+- Set the customer switcher to **Guest**. Make sure the first switch to **Returning customer** has already been done in rehearsal.
+- Turn on **Technical** in the drawer only when you reach the method names. Turn it back to **Business** for the business questions. The console's **Detail level** uses the same choice.
 - Have the Braintree Sandbox Control Panel open in another window, not on the shared screen.
 - Use test cards only from the table in [sandbox-test-data.md](../sandbox-test-data.md#test-cards). Type them into the card fields yourself.
 
 ## 0:00 to 1:00: Architecture and trust boundary
 
-Open the storefront. Name the path: product, basket, checkout, confirmation, then the console. Point to the customer button in the header, and to the **Merchant console** menu.
+Open the storefront. Name the path: product, basket, checkout, confirmation, then the console. Point to the customer switcher in the header, and to the **Merchant console** menu.
 
 Say:
 
@@ -26,7 +26,7 @@ Say:
 
 ## 1:00 to 2:00: Product and basket (express checkout)
 
-Open a phone. Point to the **Express checkout** label and the wallet buttons. At 1280 x 720, check that PayPal and Pay Later are above the fold in the basket.
+Open a phone. Point to the Pay Later message under the price (if PayPal shows it; check in rehearsal), the **Express checkout** label and the wallet buttons. At 1280 x 720, check that **Checkout**, and the PayPal and Pay Later buttons, are in view in the basket.
 
 Say:
 
@@ -34,9 +34,9 @@ Say:
 
 ## 2:00 to 4:00: Checkout, Hosted Fields and the 3D Secure step
 
-Go to checkout. Continue as a guest, enter a shipping address and select **Continue to payment**. Open the panel and set **Technical** view.
+Go to checkout. Continue as a guest, enter a shipping address and select **Continue to payment**. Open the drawer and set **Technical** view.
 
-Point to the Hosted Fields steps, **Card fields ready** and **Card details secured**. Each step names its method, for example `hostedFields.create`, and the one-time token step. The panel shows no request or response bodies on the storefront: say that deliberately, because the card data never reaches our server.
+Point to the Hosted Fields steps, **Card fields ready** and **Card details secured**. Each step names its method, for example `hostedFields.create`, and the one-time token step. The drawer shows no request or response bodies on the storefront: say that deliberately, because the card data never reaches our server.
 
 Type `4000 0000 0000 2701`, expiry `01/29` and any three digits. Select **Place order**. The 3D Secure step names `threeDSecure.verifyCard()`, and reads **Bank check passed** when liability shifts to the bank.
 
@@ -48,9 +48,9 @@ Say:
 
 ## 4:00 to 5:00: Customer types and the vault
 
-Select the customer button, then **Returning customer**. Say that the switch creates the Sandbox customer the first time, and that later switches reuse it. The customer carries a saved test card.
+Select the customer switcher, then **Returning customer**. Say that the switch creates the Sandbox customer the first time, and that later switches reuse it. The customer carries a saved test card.
 
-Open **Checkout**. Point to **Use saved card Visa ··2701**, and to the saved address and account, which are set by the server. Say:
+Open **Checkout**. A returning customer goes straight to payment. Point to **Pay £X with Visa ··2701** in Express checkout, and to the saved address and account, which are set by the server. Say:
 
 > The saved card belongs to a customer the server owns. The browser does not choose the customer. The saved card still goes through 3D Secure. A first-time customer's card is saved only when the box is ticked, and a guest cannot save a card at all.
 
@@ -64,11 +64,11 @@ Say:
 
 > The EUR amount is set by the server at quote time, and the browser cannot change it. Bank payments never vault or bill a card.
 
-If the section is hidden, say that local payment methods are not enabled in this Sandbox. If the bank payment fails to start, open the panel's technical line: it names the Braintree error, for example `localPayment.startPayment: CODE`.
+If the section is hidden, say that local payment methods are not enabled in this Sandbox. If the bank payment fails to start, open the drawer's technical line: it names the Braintree error, for example `localPayment.startPayment: CODE`.
 
 ## 6:00 to 7:00: Confirmation and the hand-off
 
-Select **Order confirmed** in the panel, and read the step.
+Select **Order confirmed** in the drawer, and read the step.
 
 Say:
 
@@ -76,7 +76,7 @@ Say:
 
 ## 7:00 to 9:00: The console: the request, the response and the back office
 
-Open **Merchant console**, then **Routing examples**. It opens in a new tab. Select the home-currency one-time purchase, select **Check where it goes**, and run it with `4111 1111 1111 1111`. Switch to **Technical** view and open:
+Open **Merchant console**, then **Run a payment**. It opens in the console tab. Select the home-currency one-time purchase, and run it with `4111 1111 1111 1111`. Switch to **Technical** view and open:
 
 - **Decision trace**: the checks the server made, in order.
 - **Request the browser sent (sensitive data removed)**: the intent, not the account.
@@ -88,11 +88,11 @@ Say:
 
 > The expected value is what the server chose. The returned value is what Braintree says it did. A mismatch is a failure, not a success.
 
-Show the **3D Secure 2 bank check** panel under the card fields. Explain that the card you type decides the bank check, and that the result choices set the expectation only.
+Show the **3D Secure 2 bank check** panel above the card fields. Explain that the card you type decides the bank check, and that the result choices set the expectation only.
 
 ## 9:00 to 10:00: Vault and recurring boundaries
 
-Open a plan page and save a card for future charges. Then, in the console, open **Routing examples**, select the recurring preset and select **Run next billing cycle**. Point to **Sent to Braintree as** and its technical value. The first payment shows as a customer-present recurring payment, and repeat cycles as merchant-initiated. The technical values are `recurring_first` and `recurring`.
+Open a plan page and save a card for future charges. Then, in the console, open **Run a payment**, select the recurring preset and select **Run next billing cycle**. Point to the **Technical value** row in the recurring proof list under **Routing and proof** (Billing, Charge type, Technical value). The first payment shows as a customer-present recurring payment, and repeat cycles as merchant-initiated. The technical values are `recurring_first` and `recurring`.
 
 Say:
 
@@ -110,7 +110,7 @@ Say:
 
 ## 11:30 to 12:30: Routing and the expected failures
 
-On **Routing examples**, select the bank decline preset (a lead preset). Run it. The result is a bank decline, and nothing is approved. Then, under **More payment types**, select the no merchant account preset. Its run button is disabled, and nothing is sent to Braintree.
+On **Run a payment**, select the bank decline preset (under **More payment types**). Run it. The result is a bank decline, and nothing is approved. Then, under **More payment types**, select the no merchant account preset. Its run button stays disabled, and nothing is sent to Braintree.
 
 Say:
 
@@ -120,7 +120,7 @@ Say:
 
 Open **Reports** from the menu (`/demo/reports?window=7d`). Point to **By merchant account**: **Completed value**, **Refunded** and **Net after refunds**. Explain that payments from this console appear after a short search delay, and that the report counts all traffic on the shared merchant accounts.
 
-Open **Readiness check**, then **Presenter**, then **Reset demo**. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
+Open **Presenter**, then **Reset demo** in the console header menu. Explain that **Clear activity history** clears only the local record, and that it does not change Braintree or undo routing changes. Do not select it in front of the audience unless it is the next step.
 
 Close:
 
@@ -128,9 +128,9 @@ Close:
 
 ## Questions you may get
 
-- **Which Braintree calls does the storefront make?** A client token for the session, Hosted Fields tokenisation, 3D Secure verification, PayPal and wallet tokenisation, and the server's `transaction.sale`. A saved card adds `paymentMethod.create`, and the returning customer's first switch adds `customer.create`. Bank payments add a local payment start in the browser, then the same sale on the EUR account. The panel's step names show each call.
+- **Which Braintree calls does the storefront make?** A client token for the session, Hosted Fields tokenisation, 3D Secure verification, PayPal and wallet tokenisation, and the server's `transaction.sale`. A saved card adds `paymentMethod.create`, and the returning customer's first switch adds `customer.create`. Bank payments add a local payment start in the browser, then the same sale on the EUR account. The drawer's step names show each call.
 - **Which Braintree calls does the console make?** Discovery of merchant accounts and plans (read-only), client tokens for the resolved account, sales, vault and customer calls for recurring billing, subscription calls, transaction lookup and post-payment actions, the Disputes API search, and reporting searches. The Readiness check says which are read-only.
-- **Can the demo reach a live merchant account?** No. It is Sandbox-only. If `BRAINTREE_ENVIRONMENT` is set to anything other than `sandbox`, the console refuses to run against it.
+- **Can the demo reach a live merchant account?** No. It is Sandbox-only. If `BRAINTREE_ENVIRONMENT` is set to anything other than `sandbox`, the console stays in its "gateway unavailable" state and makes no payment calls.
 - **Is the console reachable from the internet?** Not by default. It answers on the presenting computer (`localhost`). It refuses requests that come through a tunnel which sends forwarding headers (ngrok and cloudflared do). A relay that sends no such headers can still reach it, so expose only the storefront port through a tunnel, never the console's port.
 - **What about PCI scope?** Card numbers go into Braintree's Hosted Fields. Ask the team's compliance contact for the formal scope statement. This demo does not make that claim.
 - **Is Drop-in used?** No. The demo uses Hosted Fields and the Braintree JavaScript client.
