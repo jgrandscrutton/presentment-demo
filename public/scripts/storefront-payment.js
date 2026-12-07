@@ -1,6 +1,6 @@
 (async function () {
   const container = document.querySelector('[data-storefront-payment]');
-  const messageElements = [...document.querySelectorAll('[data-paylater-message], [data-paylater-site-message]')];
+  const messageElements = [...document.querySelectorAll('[data-paylater-message]')];
   if (!container && !messageElements.length) return;
   const feedback = container?.querySelector('[data-payment-feedback]') || document.createElement('p');
   const cardFeedback = container?.querySelector('[data-card-feedback]');
@@ -12,13 +12,18 @@
   const oneTime = !recurring && ['device', 'cart'].includes(container?.dataset.kind);
   // Presenter-only "What's happening" log. A no-op when the drawer script is not loaded, and it never breaks a payment.
   const narrate = step => { try { window.MerchantNarration?.step(step); } catch { /* the drawer is optional */ } };
-  // The site-wide Pay Later strip is reserved from load. It collapses only when nothing renders into it or the SDK fails.
-  const collapseStrip = element => { const strip = element?.closest?.('[data-paylater-strip]'); if (strip) strip.hidden = true; };
-  const collapseStrips = () => { for (const strip of document.querySelectorAll('[data-paylater-strip]')) strip.hidden = true; };
+  // A message's band (data-paylater-band) collapses with it, so a message that never shows leaves no empty band.
+  const collapseBand = element => { const band = element?.closest?.('[data-paylater-band]'); if (band) band.hidden = true; };
+  // Every failure path hides every slot and its band, so no empty or reserved space stays on screen.
+  const collapseAll = () => { for (const element of messageElements) { element.hidden = true; collapseBand(element); } };
+  // The billing terms and the consent box show "Preparing the billing terms…" while the quote loads, and hide again when it fails, so that line never sits on a page whose payments failed.
+  const billingRows = () => [...document.querySelectorAll('[data-billing-terms], [data-billing-consent]')].map(element => element.closest('[data-billing-terms], label') || element);
+  const showBillingRows = visible => { for (const row of billingRows()) row.hidden = !visible; };
   const walletActions = [];
   let activeQuote, client, tokenData, quoteWork = Promise.resolve(), quoteVersion = 0;
   let busy = false, cardReady = false, quoteReady = false, threeDSecurePromise;
   let localPaymentInstance = null;
+  let savedMethods = [], savedSelect = null, savedButton = null;
 
   async function request(url, body) {
     const response = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -88,9 +93,12 @@
         quoteReady = true;
         const terms = container.querySelector('[data-billing-terms]');
         if (terms) terms.textContent = prepared.consentText;
+        showBillingRows(true);
         feedback.textContent = '';
         renderLocalPayments().catch(() => {});
-      } catch (error) { if (version === quoteVersion) feedback.textContent = error.message; }
+        labelSavedButton();
+        labelPlanSubmit();
+      } catch (error) { if (version === quoteVersion) { feedback.textContent = error.message; showBillingRows(false); } }
       updateControls();
     });
     return quoteWork;
@@ -177,22 +185,27 @@
     element.hidden = false;
     const amount = element.dataset.paylaterAmount;
     messageAmounts.set(element, amount);
-    const placement = element.dataset.paylaterPlacement || (container?.dataset.kind === 'cart' ? 'cart' : amount ? 'product' : 'home');
+    // Placement and layout come only from the slot's own attributes, so each page's message is named in its markup.
+    const placement = element.dataset.paylaterPlacement;
     const current = () => version === messageVersions.get(element) && slot.isConnected;
     try {
-      const message = paypal.Messages({ ...(amount ? { amount: Number(amount) } : {}), placement, style: element.dataset.paylaterLayout === 'flex' || element.dataset.ppStyleLayout === 'flex' ? { layout: 'flex', ratio: '20x1', color: 'blue' } : { layout: 'text', logo: { type: 'primary' }, text: { color: 'black' } } });
+      const message = paypal.Messages({
+        ...(amount ? { amount: Number(amount) } : {}),
+        ...(placement ? { placement } : {}),
+        style: element.dataset.paylaterLayout === 'flex' ? { layout: 'flex', ratio: '20x1', color: 'blue' } : { layout: 'text', logo: { type: 'primary' }, text: { color: 'black' } },
+      });
       await message.render(slot);
       if (!current()) { try { Promise.resolve(message.close?.()).catch(() => {}); } catch { /* superseded */ } slot.remove(); return; }
       messageInstances.set(element, message);
       const shown = await whenMessageShows(slot);
       if (!current()) { slot.remove(); return; }
-      // Nothing rendered means nothing shown: no gap. The site-wide strip stays hidden until PayPal renders something into it.
-      if (shown) element.closest('[data-paylater-strip]')?.removeAttribute('hidden');
-      else { element.replaceChildren(); element.hidden = true; collapseStrip(element); }
-    } catch { if (current()) { element.replaceChildren(); element.hidden = true; collapseStrip(element); } else slot.remove(); }
+      // Nothing rendered means nothing shown: the slot and its band stay hidden, so no gap is left.
+      if (shown) element.closest('[data-paylater-band]')?.removeAttribute('hidden');
+      else { element.replaceChildren(); element.hidden = true; collapseBand(element); }
+    } catch { if (current()) { element.replaceChildren(); element.hidden = true; collapseBand(element); } else slot.remove(); }
   }
   async function renderMessages() {
-    if (typeof paypal.Messages !== 'function') { collapseStrips(); return; }
+    if (typeof paypal.Messages !== 'function') { collapseAll(); return; }
     // Watch for amount changes before the first renders finish. A first render can wait up to MESSAGE_WAIT_MS, and a
     // storage change in that window must still re-render the message.
     new MutationObserver(records => {
@@ -223,13 +236,13 @@
     const root = container?.querySelector('[data-paypal-buttons]');
     if (!root) return;
     const sources = recurring ? [paypal.FUNDING.PAYPAL] : [paypal.FUNDING.PAYPAL, paypal.FUNDING.PAYLATER];
-    const shown = [];
+    const eligible = [];
     for (const source of sources) {
       const buttons = paypal.Buttons({
         fundingSource: source,
         onInit: (_data, actions) => { walletActions.push(actions); updateControls(); },
         onClick: (_data, actions) => canStart() ? actions.resolve() : actions.reject(),
-        style: { layout: 'vertical', shape: 'pill', label: 'pay' },
+        style: { layout: 'vertical', shape: 'pill', label: 'pay', height: 45 },
         [recurring ? 'createBillingAgreement' : 'createOrder']: async () => {
           if (!canStart()) throw new Error('Review the checkout details.');
           freeze(true);
@@ -246,8 +259,11 @@
         onCancel: () => { feedback.textContent = 'Payment cancelled. You can continue when ready.'; freeze(false); },
         onError: () => { feedback.textContent = 'PayPal could not complete checkout. Wait a moment, then try again.'; freeze(false); },
       });
-      if (buttons.isEligible()) { const target = document.createElement('div'); root.appendChild(target); await buttons.render(target); shown.push(source); }
+      // Every eligible source gets its target in the row before any button renders, so the row does not jump in width.
+      if (buttons.isEligible()) { const target = document.createElement('div'); target.className = 'paypal-target'; root.appendChild(target); eligible.push({ source, buttons, target }); }
     }
+    const shown = [];
+    for (const { source, buttons, target } of eligible) { await buttons.render(target); shown.push(source); }
     if (shown.includes(paypal.FUNDING.PAYPAL)) {
       narrate({ title: 'PayPal ready', business: 'PayPal is ready for checkout.', technical: 'paypalCheckout.loadPayPalSDK, Buttons.render', kind: 'done' });
       if (returning) narrate({ title: 'Returning PayPal customer', business: 'Returning customer. PayPal was asked to show the saved account.', technical: 'clientToken with customerId; autoSetDataUserIdToken: true', kind: 'done' });
@@ -288,9 +304,29 @@
       catch (error) { cardFeedback.textContent = error.message; feedback.textContent = ''; freeze(false); }
     });
   }
-  // A saved card reads as "Use saved card Visa ··2701". Other saved methods keep the plain wording.
+  // Money as the storefront shows it: whole pounds drop the pence, and thousands take a comma (the rule in storefront.js).
+  function poundsLabel(value) {
+    const pence = Math.round(Number(value) * 100);
+    const pounds = Math.floor(pence / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const rest = pence % 100;
+    return `£${pounds}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
+  }
+  // A saved card names its action and amount once the quote is ready: "Pay £1,199 with Visa ··2701" on a one-time purchase,
+  // "Use Visa ··2701" while the amount is unknown, and "Use Visa ··2701 for this plan" on a plan. Other methods keep the plain wording.
   function savedButtonLabel(method) {
-    return method?.type === 'CreditCard' ? `Use saved card ${method.label}` : 'Use saved payment method';
+    if (method?.type !== 'CreditCard') return 'Use saved payment method';
+    if (recurring) return `Use ${method.label} for this plan`;
+    const amount = quoteReady && Number(activeQuote?.amount) > 0 ? activeQuote.amount : undefined;
+    return amount ? `Pay ${poundsLabel(amount)} with ${method.label}` : `Use ${method.label}`;
+  }
+  function labelSavedButton() {
+    if (savedButton && savedSelect) savedButton.textContent = savedButtonLabel(savedMethods.find(method => method.id === savedSelect.value));
+  }
+  // A plan's card button names the first payment: "Start plan · £X today", or "Start plan" when nothing is charged today.
+  function labelPlanSubmit() {
+    if (!cardButton || container?.dataset.kind !== 'plan' || !quoteReady) return;
+    const today = Number(activeQuote?.amount) > 0;
+    cardButton.textContent = today ? `Start plan · ${poundsLabel(activeQuote.amount)} today` : 'Start plan';
   }
   async function setupSavedMethods() {
     const root = container?.querySelector('[data-saved-methods]');
@@ -301,10 +337,13 @@
     if (!methods.length) return;
     const select = document.createElement('select'); select.className = 'form-input'; select.setAttribute('aria-label', 'Saved payment method');
     for (const method of methods) { const option = document.createElement('option'); option.value = method.id; option.textContent = method.label; select.appendChild(option); }
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-outline'; button.dataset.walletAction = ''; button.textContent = savedButtonLabel(methods[0]);
+    select.value = methods[0].id;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-outline'; button.dataset.walletAction = '';
+    savedMethods = methods; savedSelect = select; savedButton = button;
+    labelSavedButton();
     // One saved card needs no picker: the button names the card. The select stays in the page, so its value still sends.
     select.hidden = methods.length === 1 && methods[0].type === 'CreditCard';
-    select.addEventListener('change', () => { button.textContent = savedButtonLabel(methods.find(method => method.id === select.value)); });
+    select.addEventListener('change', labelSavedButton);
     button.onclick = async () => {
       if (!canStart()) return;
       freeze(true);
@@ -314,7 +353,7 @@
         else await complete(await authenticate(saved));
       } catch (error) { feedback.textContent = error.message; freeze(false); }
     };
-    root.append(select, button); updateControls();
+    root.append(select, button); updateControls(); revealExpress();
   }
   async function setupApplePay() {
     const root = container?.querySelector('[data-express-wallets]');
@@ -471,7 +510,7 @@
     client = await braintree.client.create({ authorization: tokenData.clientToken });
     renderLocalPayments().catch(() => {});
     const results = await Promise.allSettled([setupWallet(), setupCards(), setupSavedMethods(), setupApplePay(), setupGooglePay()]);
-    if (results[0].status === 'rejected') { feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.'; collapseStrips(); }
+    if (results[0].status === 'rejected') { feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.'; collapseAll(); }
     if (results[1].status === 'rejected' && cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable. Choose another payment option.';
     const availability = container?.querySelector('[data-wallet-availability]');
     if (availability) {
@@ -481,5 +520,5 @@
       if (!results[4].value) notes.push('Google Pay appears in supported browsers when enabled for this store.');
       availability.textContent = notes.join(' ');
     }
-  } catch (error) { feedback.textContent = error.message; collapseStrips(); if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable.'; freeze(false); }
+  } catch (error) { feedback.textContent = error.message; collapseAll(); showBillingRows(false); if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable.'; freeze(false); }
 })();

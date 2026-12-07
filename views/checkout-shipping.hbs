@@ -1,27 +1,12 @@
-{{!-- Checkout header --}}
-<section style="background:linear-gradient(135deg,var(--pp-navy) 0%,#0057B8 100%);color:#fff;padding:40px 0 32px">
-  <div class="container">
-    <p style="font-size:0.8rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin-bottom:10px">
-      <a href="/" style="color:inherit">Home</a> &rsaquo; <a href="/cart" style="color:inherit">Basket</a> &rsaquo; Checkout
-    </p>
-    <h1 style="font-size:2rem;font-weight:800;margin-bottom:20px">Checkout</h1>
-    <div class="co-steps">
-      <div class="co-step co-step--done"><span class="co-step-num">✓</span> Account</div>
-      <div class="co-step-divider co-step-divider--done"></div>
-      <div class="co-step co-step--active"><span class="co-step-num">2</span> Shipping</div>
-      <div class="co-step-divider"></div>
-      <div class="co-step"><span class="co-step-num">3</span> Payment</div>
-    </div>
-  </div>
-</section>
+{{> checkout-steps step=2 signedIn=persona.signedIn}}
 
-<section class="section" style="padding:48px 0">
+<section class="section checkout-section">
   <div class="container">
     <div class="co-layout">
 
       {{!-- Left: Shipping form --}}
       <div class="co-main">
-        <div class="co-panel" style="border-radius:var(--radius)">
+        <div class="co-panel">
           <h2 class="co-section-title">Shipping address</h2>
           <form action="/checkout/shipping" method="POST">
             <div class="form-row">
@@ -43,7 +28,7 @@
               <input class="form-input" type="text" id="ship-line1" name="line1" placeholder="123 High Street" value="{{shipping.line1}}" required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="ship-line2">Address line 2 <span style="font-weight:400;color:var(--pp-muted)">(optional)</span></label>
+              <label class="form-label" for="ship-line2">Address line 2 <span class="co-optional">(optional)</span></label>
               <input class="form-input" type="text" id="ship-line2" name="line2" placeholder="Flat 4" value="{{shipping.line2}}">
             </div>
             <div class="form-row">
@@ -65,36 +50,17 @@
             </div>
 
             <div class="co-btn-row">
-              <a href="/checkout" class="btn btn-outline">Back</a>
+              {{!-- A signed-in customer's details are already known, so Back returns to payment, not the account step. --}}
+              <a href="{{#if persona.signedIn}}/checkout/payment{{else}}/checkout{{/if}}" class="btn btn-outline">Back</a>
               <button type="submit" class="btn btn-primary" id="card-shipping-submit-button">Continue to payment</button>
             </div>
           </form>
         </div>
       </div>
 
-      {{!-- Right: Order summary --}}
+      {{!-- Right: order summary --}}
       <div class="co-summary">
-        <div data-paylater-message data-paylater-amount="{{total}}" data-paylater-placement="payment"></div>
-        <h2 class="cart-summary-title">Order Summary</h2>
-        {{#each cart}}
-        <div class="co-summary-item">
-          <span class="co-summary-emoji">{{emoji}}</span>
-          <div class="co-summary-info">
-            <p class="co-summary-name">{{displayName}}</p>
-            <p class="co-summary-meta">{{size}} · {{colour}} × {{quantity}}</p>
-          </div>
-          <span class="co-summary-price">{{itemTotal upfrontPrice quantity}}</span>
-        </div>
-        {{/each}}
-        <div class="cart-summary-row" style="margin-top:12px">
-          <span>Subtotal</span> <span>{{money total}}</span>
-        </div>
-        <div class="cart-summary-row">
-          <span>Delivery</span> <span style="color:#2E7D32;font-weight:600">Free</span>
-        </div>
-        <div class="cart-summary-total">
-          <span>Total</span> <span>{{money total}}</span>
-        </div>
+        {{> order-summary cart=cart total=total step=2 account=account persona=persona shipping=shipping}}
       </div>
 
     </div>

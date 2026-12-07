@@ -1,14 +1,12 @@
 {{!-- Page header --}}
-<section style="background:linear-gradient(135deg,var(--pp-navy) 0%,#0057B8 100%);color:#fff;padding:28px 0 22px">
+<section class="page-banner">
   <div class="container">
-    <p style="font-size:0.8rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin-bottom:6px">
-      <a href="/" style="color:inherit">Home</a> &rsaquo; Basket
-    </p>
-    <h1 style="font-size:2rem;font-weight:800;margin-bottom:0">Your Basket</h1>
+    <p class="page-breadcrumb"><a href="/">Home</a> &rsaquo; Your basket</p>
+    <h1>Your basket</h1>
   </div>
 </section>
 
-<section class="section" style="padding:24px 0 40px">
+<section class="section basket-section">
   <div class="container">
 
     {{#if isEmpty}}
@@ -28,7 +26,8 @@
           <div class="cart-item-emoji">{{emoji}}</div>
           <div class="cart-item-info">
             <p class="cart-item-name">{{displayName}} <span class="cart-item-size">{{size}} · {{colour}}</span></p>
-            <p class="cart-item-price">{{money upfrontPrice}}</p>
+            {{!-- The unit price matters only when there is more than one; the line total shows the rest. --}}
+            {{#if (gt quantity 1)}}<p class="cart-item-price">{{money upfrontPrice}} each</p>{{/if}}
           </div>
           <div class="cart-item-controls">
             <form action="/cart/update" method="POST" class="qty-form">
@@ -49,36 +48,32 @@
           <div class="cart-item-subtotal">{{itemTotal upfrontPrice quantity}}</div>
         </div>
         {{/each}}
+        <p class="cart-continue"><a href="/devices">&larr; Continue shopping</a></p>
       </div>
 
-      {{!-- Summary --}}
+      {{!-- Summary: Total, Pay Later, Checkout, then the express payments, then the secure note. --}}
       <div class="cart-summary">
-        <h2 class="cart-summary-title">Order Summary</h2>
+        <h2 class="cart-summary-title">Order summary</h2>
         <div class="cart-summary-row">
           <span>Subtotal</span>
           <span>{{money total}}</span>
         </div>
         <div class="cart-summary-row">
           <span>Delivery</span>
-          <span style="color:#2E7D32;font-weight:600">Free</span>
+          <span class="co-free">Free</span>
         </div>
-        <div data-paylater-message data-paylater-amount="{{total}}" data-pp-style-layout="text"></div>
         <div class="cart-summary-total">
           <span>Total</span>
           <span>{{money total}}</span>
         </div>
+        <div data-paylater-message data-paylater-amount="{{total}}" data-paylater-placement="cart" data-paylater-layout="text"></div>
+        <a href="/checkout" class="btn btn-primary cart-checkout">Checkout</a>
 
-        {{!-- Express payments sit above Checkout, so the PayPal button is in the first view. --}}
+        {{!-- Express payments sit under Checkout. The PayPal buttons follow Checkout, so they stay in the first view. --}}
         <div data-storefront-payment data-kind="cart" class="detail-paypal-actions cart-express">
           <p class="express-checkout-label" data-express-label hidden>Express checkout</p>
-          <div data-saved-methods></div>
-          <div data-express-wallets class="express-wallets"></div>
-          <div data-paypal-buttons></div>
-          <p data-wallet-availability class="payment-demo-note"></p>
-          <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
+          {{> express-checkout}}
         </div>
-        <a href="/checkout" class="btn btn-primary cart-checkout">Checkout</a>
-        <a href="/devices" class="btn btn-outline" style="display:block;text-align:center;margin-top:10px">Continue shopping</a>
         <div class="cart-secure">🔒 Secure checkout</div>
       </div>
 
@@ -122,7 +117,7 @@
 
   .qty-form { display: flex; align-items: center; gap: 10px; }
   .qty-btn {
-    width: 30px; height: 30px;
+    width: 44px; height: 44px;
     border: 2px solid #E0E8F0;
     border-radius: 50%;
     background: #fff;
@@ -140,7 +135,7 @@
   .cart-remove {
     background: none; border: none; color: var(--pp-muted);
     font-size: 0.78rem; cursor: pointer; text-decoration: underline;
-    padding: 0;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px;
   }
   .cart-remove:hover { color: #c0392b; }
 
@@ -153,11 +148,16 @@
     border-radius: var(--radius);
     padding: 28px;
     position: sticky;
-    top: 90px;
+    top: 84px;
   }
   .cart-summary-title { font-size: 1.1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 14px; }
+  .cart-continue { margin-top: 8px; font-size: 0.9rem; }
+  .cart-continue a { color: var(--pp-navy); font-weight: 600; text-decoration: underline; }
   .cart-express { margin-top: 18px; }
   .cart-express .payment-feedback { margin: 8px 0 0; }
+  /* The label sits 12px above the first button. The 12px gap of .detail-paypal-actions is the only space, so the label's own 8px margin and the first PayPal target's 10px top margin are cleared here. Device and checkout keep theirs. */
+  .cart-express .express-checkout-label { margin: 0; }
+  .cart-express [data-paypal-buttons] > div:first-child { margin-top: 0; }
   .cart-checkout { display: block; text-align: center; margin-top: 14px; }
   .cart-secure { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; font-size: 0.78rem; color: var(--pp-muted); }
   .cart-summary-row {

@@ -82,13 +82,13 @@ function mount(pageParts, options = {}) {
     paypalButtons: {}, lp: undefined, lpCreates: 0,
   };
   const quote = {
-    id: 'quote-1', amount: '11.99', currency: 'GBP', consentText: 'Consent', email: 'buyer@example.test',
+    id: 'quote-1', amount: options.quoteAmount || '11.99', currency: 'GBP', consentText: 'Consent', email: 'buyer@example.test',
     billingAddress: { givenName: 'Test', surname: 'Buyer', countryCodeAlpha2: 'GB' },
     paymentOptions: { flow: 'checkout', amount: '11.99', currency: 'GBP', intent: 'capture' },
     ...(options.localPayment ? { localPayment: options.localPayment } : {}),
   };
   const routes = {
-    '/api/storefront/quote': () => [200, quote],
+    '/api/storefront/quote': () => (options.quoteFails ? [500, { error: 'Quote unavailable' }] : [200, quote]),
     '/api/storefront/client-token': () => [200, { clientToken: 'TOKEN_' + 'a'.repeat(64), returningCustomer: false, environment: 'TEST' }],
     '/api/storefront/persona': () => (options.persona === 'fails' ? [500, { error: 'unavailable' }] : [200, options.persona || { mode: 'guest' }]),
     '/api/billing': () => [200, { methods: options.methods || [] }],
@@ -351,14 +351,48 @@ test('a ticked save box sends save with the card, and an unticked one does not',
   }
 });
 
-test('a returning customer sees the saved card as "Use saved card" and pays through 3D Secure', async () => {
+test('a saved card on its own reveals the Express checkout label, with no wallet on the page', async () => {
+  const parts = page({ kind: 'device' });
+  mount(parts, { noPayPal: true, methods: [{ id: 'm-card', label: 'Visa ··2701', type: 'CreditCard' }] });
+  await flush();
+  assert.equal(parts.expressLabel.hidden, false, 'a saved card is an express option too');
+});
+
+test('a saved card names the amount on a one-time purchase, and drops the amount while the quote is unavailable', async () => {
+  const methods = [{ id: 'm-card', label: 'Visa ··2701', type: 'CreditCard' }];
+  const priced = page({ kind: 'device' });
+  mount(priced, { methods });
+  await flush();
+  assert.equal(priced.savedRoot.children[1].textContent, 'Pay £11.99 with Visa ··2701');
+  const unpriced = page({ kind: 'device' });
+  mount(unpriced, { methods, quoteFails: true });
+  await flush();
+  assert.equal(unpriced.savedRoot.children[1].textContent, 'Use Visa ··2701', 'no amount is claimed without a quote');
+});
+
+test('a plan names the saved card for the plan, and its start button shows what is charged today', async () => {
+  const methods = [{ id: 'm-card', label: 'Visa ··2701', type: 'CreditCard' }];
+  const charged = page({ kind: 'plan', saveCard: true });
+  charged.cardSubmit.textContent = 'Start plan';
+  mount(charged, { methods });
+  await flush();
+  assert.equal(charged.savedRoot.children[1].textContent, 'Use Visa ··2701 for this plan');
+  assert.equal(charged.cardSubmit.textContent, 'Start plan · £11.99 today');
+  const free = page({ kind: 'plan', saveCard: true });
+  free.cardSubmit.textContent = 'Start plan';
+  mount(free, { quoteAmount: '0.00' });
+  await flush();
+  assert.equal(free.cardSubmit.textContent, 'Start plan', 'nothing is charged today, so the button says only Start plan');
+});
+
+test('a returning customer sees the saved card with its amount and pays through 3D Secure', async () => {
   const parts = page({ kind: 'cart', saveCard: true });
   const methods = [{ id: 'm-card', label: 'Visa ··2701', type: 'CreditCard' }];
   const log = mount(parts, { methods });
   await flush();
   const [select, button] = parts.savedRoot.children;
   assert.equal(select.hidden, true, 'one saved card needs no picker');
-  assert.equal(button.textContent, 'Use saved card Visa ··2701');
+  assert.equal(button.textContent, 'Pay £11.99 with Visa ··2701');
   select.value = 'm-card';
   await button.onclick();
   await flush();
@@ -388,6 +422,34 @@ test('the checkout offers the save option only as a hideable line, and no scenar
   assert.match(checkout, /data-payment-type="bancontact" data-country-code="BE"/);
 });
 
+test('the payment panels run Express checkout, then Or pay by card, then Pay by bank, with the express block first', () => {
+  const checkout = view('checkout-payment.hbs');
+  const express = checkout.indexOf('Express checkout');
+  const card = checkout.indexOf('Or pay by card');
+  const bank = checkout.indexOf('Pay by bank');
+  assert.ok(express !== -1 && card !== -1 && bank !== -1, 'all three panel headings are present');
+  assert.ok(express < card && card < bank, 'Express checkout comes first, then the card form, then Pay by bank');
+  assert.ok(checkout.indexOf('{{> express-checkout}}') > express && checkout.indexOf('{{> express-checkout}}') < card, 'the shared express block sits in the first panel');
+});
+
+test('the express block is one partial, in order: saved methods, PayPal, wallets, a Technical-only note, then feedback', () => {
+  const partial = view('partials/express-checkout.hbs');
+  const order = ['<div class="express-block">', 'data-saved-methods', 'data-paypal-buttons', 'data-express-wallets', 'data-wallet-availability', 'data-payment-feedback'].map(marker => partial.indexOf(marker));
+  assert.ok(order.every(index => index !== -1), 'every part is present');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'the parts come in the planned order');
+  assert.match(partial, /<p data-wallet-availability class="payment-demo-note" data-audience="technical"><\/p>/, 'the wallet note is Technical-only');
+  assert.match(partial, /<p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…<\/p>/);
+});
+
+test('the device page, basket and checkout payment include the shared express block inside their payment containers', () => {
+  for (const name of ['device-detail.hbs', 'cart.hbs', 'checkout-payment.hbs']) {
+    const text = view(name);
+    assert.match(text, /\{\{> express-checkout\}\}/, `${name} includes the partial`);
+    assert.ok(text.indexOf('data-storefront-payment') < text.indexOf('{{> express-checkout}}'), `${name} includes it inside the payment container`);
+    assert.doesNotMatch(text, /<p data-wallet-availability/, `${name} takes its wallet note from the partial`);
+  }
+});
+
 test('the express label sits above the wallets on the device page and the basket', () => {
   assert.match(view('device-detail.hbs'), /<p class="express-checkout-label" data-express-label hidden>Express checkout<\/p>/);
   assert.match(view('cart.hbs'), /<p class="express-checkout-label" data-express-label hidden>Express checkout<\/p>/);
@@ -400,7 +462,7 @@ test('the stylesheet hides Technical-only detail in Business view, and the layou
   assert.match(css, /html:not\(\[data-audience="technical"\]\) \[data-audience="technical"\] \{ display: none !important; \}/);
   assert.match(css, /\.local-method-options \{ display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; \}/);
   assert.doesNotMatch(css, /scenario-/);
-  assert.match(view('device-detail.hbs'), /data-audience="technical"/, 'the device page wallet note is Technical-only');
+  assert.match(view('partials/express-checkout.hbs'), /data-wallet-availability class="payment-demo-note" data-audience="technical"/, 'the wallet note is Technical-only on every page that shows it');
   const layout = view('layouts/main.hbs');
   const head = layout.slice(0, layout.indexOf('</head>'));
   assert.match(head, /<script src="\/scripts\/console\/common\.js"><\/script>/, 'common.js sets data-audience in the head');

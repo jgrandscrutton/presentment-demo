@@ -35,8 +35,9 @@ function renderLayout(locals = {}) {
   });
 }
 
+// The console menu, in the order the presenter walks it: four console pages, then the Presenter group.
 const CONSOLE_LINKS = [
-  ['Routing examples', '/demo/payments'],
+  ['Run a payment', '/demo/payments'],
   ['Activity', '/demo/log'],
   ['Disputes', '/demo/disputes'],
   ['Reports', '/demo/reports'],
@@ -75,16 +76,26 @@ test('the switcher pill and checked radio follow the persona the server applies'
   assert.equal(radioChecked(firstTime, 'returning'), false);
 });
 
-test('the Merchant console menu lists the six console pages, each opening in a new tab', async () => {
+test('the Merchant console menu is one flat list: four console pages, a Presenter label, then two presenter tools, each opening the console tab', async () => {
   const html = await renderLayout({ consoleAvailable: true });
   const menu = html.slice(html.indexOf('id="console-menu"'), html.indexOf('</ul>', html.indexOf('id="console-menu"')));
   for (const [label, href] of CONSOLE_LINKS) {
-    const link = menu.match(new RegExp(`<a class="nav-tool-link" href="${href}" target="_blank" rel="noopener">${label}`));
-    assert.ok(link, `${label} links to ${href} in a new tab`);
+    const link = menu.match(new RegExp(`<a class="nav-tool-link" href="${href}" target="merchant-console">${label}<span class="nav-tool-sr"> \\(opens in the console tab\\)</span>`));
+    assert.ok(link, `${label} links to ${href} in the console tab`);
   }
   assert.equal((menu.match(/<a /g) || []).length, CONSOLE_LINKS.length);
-  assert.equal((html.match(/target="_blank" rel="noopener"/g) || []).length, CONSOLE_LINKS.length);
-  assert.match(html, /\(opens in a new tab\)/);
+  assert.equal((html.match(/target="merchant-console"/g) || []).length, CONSOLE_LINKS.length);
+  assert.equal((html.match(/\(opens in the console tab\)/g) || []).length, CONSOLE_LINKS.length);
+  assert.doesNotMatch(html, /target="_blank"/, 'no link opens a new tab for each click');
+  assert.doesNotMatch(html, /noopener/, 'no rel, so the named tab can be found again');
+  assert.doesNotMatch(html, /Routing examples/);
+  assert.doesNotMatch(html, /\(opens in a new tab\)/);
+  const positions = CONSOLE_LINKS.map(([label]) => menu.indexOf(`>${label}<span`));
+  assert.ok(positions.every(position => position > 0), 'every label is in the menu');
+  assert.ok(positions.every((position, index) => index === 0 || position > positions[index - 1]), 'labels appear in the contract order');
+  const heading = menu.indexOf('<li class="nav-tool-heading">Presenter</li>');
+  assert.ok(heading > menu.indexOf('>Reports<span'), 'Presenter comes after Reports');
+  assert.ok(heading < menu.indexOf('>Readiness check<span'), 'and before Readiness check');
 });
 
 test('the Merchant console button is not rendered when the console is unreachable for this viewer', async () => {
@@ -100,7 +111,7 @@ test('the Merchant console button is not rendered when the console is unreachabl
 test('a local request to the storefront sees the Merchant console button', async () => {
   const html = await (await fetch(`${base}/no-such-page`)).text();
   assert.match(html, /id="console-menu"/);
-  assert.match(html, /href="\/demo\/log" target="_blank" rel="noopener"/);
+  assert.match(html, /href="\/demo\/log" target="merchant-console"/);
 });
 
 test('each header disclosure points at its menu, and the ids are unique', async () => {
@@ -117,55 +128,128 @@ test('each header disclosure points at its menu, and the ids are unique', async 
   assert.equal(new Set(ids).size, ids.length, 'no duplicate ids on the page');
 });
 
-test('the switcher and console sit inside the nav links, so the hamburger menu carries them on narrow screens', async () => {
+test('the console menu and the switcher sit inside the nav links, so the hamburger menu carries them on narrow screens', async () => {
   const html = await renderLayout({ consoleAvailable: true });
-  const navLinks = html.slice(html.indexOf('<ul class="nav-links">'), html.indexOf('</ul>', html.indexOf('<ul class="nav-links">')));
-  assert.match(navLinks, /data-persona-group/);
+  const start = html.indexOf('<ul class="nav-links" id="site-nav">');
+  assert.ok(start > 0, 'the navigation list has its id');
+  const navLinks = html.slice(start, html.indexOf('<div class="nav-actions">'));
   assert.match(navLinks, /id="console-menu"/);
-  assert.match(html, /<button class="nav-hamburger" aria-label="Menu" aria-expanded="false">/);
+  assert.match(navLinks, /data-persona-group/);
+  assert.ok(navLinks.indexOf('id="console-menu"') < navLinks.indexOf('data-persona-group'), 'the console menu sits before the switcher, next to the basket');
+  assert.match(html, /<button class="nav-hamburger" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">/);
 });
 
-test('the layout keeps the Checkout pill and basket, and the drawer markup is the simple one', async () => {
+test('the hamburger comes before the list it controls, and a skip link opens the main content', async () => {
+  const html = await renderLayout({ consoleAvailable: true });
+  const skip = html.indexOf('<a href="#main" class="skip-link">Skip to content</a>');
+  assert.ok(skip > 0 && skip < html.indexOf('<aside class="presenter-bar"'), 'the skip link is the first thing in the body');
+  assert.equal((html.match(/<main/g) || []).length, 1, 'one main landmark');
+  assert.match(html, /<main id="main">/);
+  const hamburger = html.indexOf('<button class="nav-hamburger"');
+  assert.ok(hamburger > 0 && hamburger < html.indexOf('<ul class="nav-links" id="site-nav">'), 'the button comes first in the DOM');
+});
+
+test('the header keeps one basket pill, with no Checkout pill and no checkout link', async () => {
   const html = await renderLayout();
-  assert.match(html, /<a href="\/checkout" class="btn btn-outline">Checkout<\/a>/);
-  assert.match(html, /<a href="\/cart" class="nav-cart" aria-label="Basket">/);
+  assert.doesNotMatch(html, /href="\/checkout"/);
+  assert.doesNotMatch(html, />Checkout</);
+  assert.match(html, /<a href="\/cart" class="btn btn-outline nav-cart">🛒 <span class="nav-cart-label">Basket<\/span>/);
+  assert.equal((html.match(/class="[^"]*nav-cart[" ]/g) || []).length, 1, 'one basket pill');
+  assert.doesNotMatch(html, /nav-cart-count/, 'no count with an empty basket');
+  const filled = await renderLayout({ cartCount: 2 });
+  assert.match(filled, /<span class="nav-cart-label">Basket<\/span> <span class="nav-cart-count">2<\/span><\/a>/);
+});
+
+test('the layout keeps the drawer markup simple, and loads the Braintree scripts', async () => {
+  const html = await renderLayout();
   assert.doesNotMatch(html, /narration-stage/);
   assert.match(html, /<ol class="narration-steps" id="narration-steps" aria-live="polite"><\/ol>/);
   assert.match(read('views/layouts/main.hbs'), /<script src="https:\/\/js\.braintreegateway\.com\/web\/3\.148\.0\/js\/local-payment\.min\.js" defer><\/script>/);
 });
 
-test('the header stylesheet folds the tools into the hamburger at 1100px and below, and keeps closed menus hidden', () => {
+test('the header stylesheet folds the tools into the hamburger at 959px and below, and keeps closed menus hidden', () => {
   const css = read('public/css/header-tools.css');
-  const media = css.slice(css.indexOf('@media (max-width: 1100px)'));
+  const media = css.slice(css.indexOf('@media (max-width: 959px)'));
+  assert.ok(css.includes('@media (max-width: 959px)'), 'the breakpoint is 959px');
+  assert.doesNotMatch(css, /max-width: 1100px/);
   assert.ok(media.length > 0, 'narrow rules exist');
-  assert.match(media, /\.nav-hamburger \{ display: flex; \}/);
+  assert.match(media, /\.nav-hamburger \{ display: flex;/);
   assert.match(media, /\.nav-links \{ display: none; \}/);
   assert.match(media, /\.nav-links\.is-open \{[\s\S]*position: absolute;[\s\S]*top: 100%;/);
   assert.match(css, /\.nav-tool-menu\[hidden\] \{ display: none; \}/);
-  // The layout loads the stylesheet after style.css, so its narrow rules win over the 600px breakpoint.
+  // The layout loads the stylesheet after style.css, so its narrow rules win over the older breakpoints.
   const layout = read('views/layouts/main.hbs');
   assert.ok(layout.indexOf('/css/style.css') < layout.indexOf('/css/header-tools.css'));
 });
 
-// A small fake DOM for the header script: enough selectors for the disclosures and the switcher.
+test('the basket keeps its word on screen above 767px, and only its icon and count show below', () => {
+  const css = read('public/css/header-tools.css');
+  const narrow = css.slice(css.indexOf('@media (max-width: 767px)'));
+  assert.match(narrow, /\.nav-cart-label \{[^}]*clip: rect\(0 0 0 0\);/, 'the label is visually hidden, so screen readers still hear Basket');
+  assert.doesNotMatch(css.slice(0, css.indexOf('@media (max-width: 767px)')), /\.nav-cart-label \{[^}]*clip/);
+});
+
+test('the Presenter label in the console menu is plain text, not a link', () => {
+  const css = read('public/css/header-tools.css');
+  assert.match(css, /\.nav-tool-heading \{/);
+  const layout = read('views/layouts/main.hbs');
+  assert.doesNotMatch(layout, /<a[^>]*>Presenter</);
+});
+
+test('the current shop section is underlined on Devices and Plans, and the 404 page is titled as such', async () => {
+  const devices = await (await fetch(`${base}/devices`)).text();
+  assert.match(devices, /<a href="\/devices" aria-current="page">Devices<\/a>/);
+  assert.doesNotMatch(devices, /<a href="\/plans" aria-current="page">/);
+  const plans = await (await fetch(`${base}/plans`)).text();
+  assert.match(plans, /<a href="\/plans" aria-current="page">Plans<\/a>/);
+  const detail = await (await fetch(`${base}/devices/iphone-16-pro`)).text();
+  assert.match(detail, /<a href="\/devices" aria-current="page">Devices<\/a>/);
+  const home = await (await fetch(`${base}/`)).text();
+  assert.doesNotMatch(home, /aria-current="page">(Devices|Plans)</);
+  const missing = await fetch(`${base}/no-such-page`);
+  const missingHtml = await missing.text();
+  assert.equal(missing.status, 404);
+  assert.match(missingHtml, /<title>Page not found \| Merchant &amp; Co\.<\/title>/);
+  assert.match(missingHtml, /<body[^>]* data-not-found>/);
+  assert.doesNotMatch(devices, /data-not-found/, 'only the 404 marks the body');
+});
+
+test('the drawer opens on the left on the device page and the basket, and on the right elsewhere', async () => {
+  const drawerSide = async pathname => {
+    const html = await (await fetch(`${base}${pathname}`)).text();
+    const aside = html.match(/<aside class="narration-drawer"[^>]*>/);
+    assert.ok(aside, `${pathname} renders the drawer`);
+    assert.match(aside[0], /data-drawer-side="[^"]*" hidden>/, 'data-drawer-side sits before hidden');
+    return aside[0].match(/data-drawer-side="([^"]*)"/)[1];
+  };
+  assert.equal(await drawerSide('/devices/iphone-16-pro'), 'left');
+  assert.equal(await drawerSide('/cart'), 'left');
+  assert.equal(await drawerSide('/devices'), 'right');
+  assert.equal(await drawerSide('/plans'), 'right');
+  assert.equal(await drawerSide('/no-such-page'), 'right');
+});
+
+// A small fake DOM for the header script: enough selectors for the disclosures, the switcher, the nav and the openers.
 function fakeNode(name = 'node') {
   const node = {
-    name, attributes: {}, dataset: {}, listeners: {}, children: [], classes: new Set(),
+    name, attributes: {}, dataset: {}, listeners: {}, children: [], classes: new Set(), selectors: [],
     hidden: false, disabled: false, checked: false, value: '', textContent: '',
     setAttribute(key, value) { this.attributes[key] = String(value); },
     getAttribute(key) { return Object.prototype.hasOwnProperty.call(this.attributes, key) ? this.attributes[key] : null; },
     addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); },
     classList: {
+      add(cls) { node.classes.add(cls); },
       toggle(cls, force) { if (force === undefined ? !node.classes.has(cls) : force) node.classes.add(cls); else node.classes.delete(cls); },
       contains: cls => node.classes.has(cls),
     },
     contains(target) { return target === node || node.children.some(child => child.contains(target)); },
+    closest(selector) { return node.selectors.includes(selector) ? node : null; },
     focus() { node.focused = true; },
   };
   return node;
 }
 
-// Builds the switcher and console disclosures the way main.hbs renders them.
+// Builds the switcher, the console disclosure and the narrow navigation the way main.hbs renders them.
 function buildHeader() {
   const persona = fakeNode('persona-group');
   persona.dataset = { current: 'guest', personaGroup: '' };
@@ -188,9 +272,16 @@ function buildHeader() {
   consoleGroup.children = [consoleToggle, consoleMenu];
   for (const toggle of [personaToggle, consoleToggle]) toggle.setAttribute('aria-expanded', 'false');
   const groups = [persona, consoleGroup];
+  // The narrow header: the hamburger shows below 960px, and the list it controls starts collapsed.
+  const hamburger = fakeNode('hamburger');
+  hamburger.computedDisplay = 'flex';
+  hamburger.setAttribute('aria-expanded', 'false');
+  const navLinks = fakeNode('nav-links');
   const lookup = {
     '[data-tool-group]': groups,
     '[data-persona-group]': persona,
+    '.nav-hamburger': hamburger,
+    '.nav-links': navLinks,
   };
   const groupQueries = {
     persona: { '[data-tool-toggle]': personaToggle, '[data-tool-menu]': personaMenu, '[data-persona-status]': personaStatus },
@@ -207,37 +298,59 @@ function buildHeader() {
   persona.querySelectorAll = selector => (selector === 'input[name="persona"]' ? inputs : []);
   consoleGroup.querySelector = selector => scoped(consoleGroup, selector);
   consoleGroup.querySelectorAll = () => [];
-  return { groups, persona, personaToggle, personaMenu, personaStatus, inputs, consoleGroup, consoleToggle, consoleMenu, lookup };
+  return { groups, persona, personaToggle, personaMenu, personaStatus, inputs, consoleGroup, consoleToggle, consoleMenu, hamburger, navLinks, lookup };
 }
 
-async function runHeaderScript({ responses = [], header = buildHeader() } = {}) {
+// Runs the header script in a fake browser. Options set the page path, the 404 marker, the storage and the openers.
+async function runHeaderScript({
+  responses = [], header = buildHeader(), pathname = '/devices/iphone-16-pro', search = '',
+  notFound = false, storage = 'working', openers = [],
+} = {}) {
   const documentListeners = {};
   const requests = [];
+  const stored = {};
   let reloads = 0;
   const focusless = fakeNode('outside');
+  const localStorage = {
+    setItem(key, value) {
+      if (storage === 'blocked') throw new Error('storage is blocked');
+      stored[key] = String(value);
+    },
+  };
   const document = {
-    querySelectorAll: selector => (selector === '[data-tool-group]' ? header.groups : (selector === 'input[name="persona"]' ? header.inputs : [])),
+    body: { hasAttribute: name => notFound && name === 'data-not-found' },
+    querySelectorAll: selector => {
+      if (selector === '[data-tool-group]') return header.groups;
+      if (selector === 'input[name="persona"]') return header.inputs;
+      if (selector === '[data-open-persona-menu]') return openers;
+      return [];
+    },
     querySelector: selector => header.lookup[selector] || null,
     addEventListener(type, handler) { (documentListeners[type] ||= []).push(handler); },
   };
   const context = {
     console, Promise, JSON, Error, String, Number, Array, Object, Set, Map,
     setTimeout, clearTimeout, document,
-    window: { location: { reload: () => { reloads += 1; } } },
     fetch: async (url, options) => {
       requests.push({ url, method: options.method, body: JSON.parse(options.body) });
       const next = responses.shift() || { ok: true, json: async () => ({}) };
       return next;
     },
   };
-  context.window.document = document;
+  context.window = {
+    name: '',
+    document,
+    location: { reload: () => { reloads += 1; }, pathname, search },
+    localStorage,
+    getComputedStyle: node => ({ display: node.computedDisplay || 'block' }),
+  };
   vm.createContext(context);
   vm.runInContext(read('public/scripts/header-tools.js'), context);
   const flush = async () => { for (let tick = 0; tick < 10; tick += 1) await new Promise(resolve => setImmediate(resolve)); };
   const clickOn = (node) => (documentListeners.click || []).forEach(handler => handler({ target: node }));
   const pressKey = key => (documentListeners.keydown || []).forEach(handler => handler({ key }));
   const tap = node => node.listeners.click.forEach(handler => handler({ currentTarget: node, target: node }));
-  return { header, requests, reloads: () => reloads, clickOn, pressKey, tap, flush, focusless };
+  return { header, requests, reloads: () => reloads, clickOn, pressKey, tap, flush, focusless, win: context.window, stored };
 }
 
 test('a header disclosure opens on its button, closes on a second press, and closes the other one', async () => {
@@ -317,4 +430,83 @@ test('a failed switch with no readable message falls back to a plain error', asy
   header.inputs[2].listeners.change.forEach(handler => handler({}));
   await flush();
   assert.equal(header.personaStatus.textContent, 'Could not switch customer. Please try again.');
+});
+
+test('the storefront names its tab and records the page, so the console can return to it', async () => {
+  const run = await runHeaderScript({ pathname: '/devices/iphone-16-pro', search: '?colour=blue' });
+  assert.equal(run.win.name, 'merchant-storefront');
+  assert.equal(run.stored['merchantCo.storefrontPath'], '/devices/iphone-16-pro?colour=blue');
+});
+
+test('the 404 page names the tab but is never recorded as the place to return to', async () => {
+  const run = await runHeaderScript({ notFound: true, pathname: '/no-such-page' });
+  assert.equal(run.win.name, 'merchant-storefront');
+  assert.equal(run.stored['merchantCo.storefrontPath'], undefined);
+});
+
+test('a blocked store does not stop the header from working', async () => {
+  const run = await runHeaderScript({ storage: 'blocked' });
+  assert.equal(run.win.name, 'merchant-storefront');
+  run.tap(run.header.personaToggle);
+  assert.equal(run.header.personaToggle.getAttribute('aria-expanded'), 'true');
+});
+
+test('remote viewers have no tool groups, but still name the tab and record the page', async () => {
+  const header = { ...buildHeader(), groups: [] };
+  const run = await runHeaderScript({ header, pathname: '/plans' });
+  assert.equal(run.win.name, 'merchant-storefront');
+  assert.equal(run.stored['merchantCo.storefrontPath'], '/plans');
+  assert.equal(run.requests.length, 0);
+});
+
+test('a Choose a customer button opens the switcher, opening the collapsed menu first and moving focus into it', async () => {
+  const opener = fakeNode('opener');
+  opener.selectors = ['[data-open-persona-menu]'];
+  const run = await runHeaderScript({ openers: [opener] });
+  const { header, tap, clickOn } = run;
+  tap(opener);
+  assert.equal(header.hamburger.getAttribute('aria-expanded'), 'true', 'the narrow menu opens');
+  assert.equal(header.navLinks.classes.has('is-open'), true);
+  assert.equal(header.personaToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(header.personaMenu.hidden, false);
+  assert.equal(header.inputs[0].focused, true, 'focus moves to the checked customer');
+  clickOn(opener);
+  assert.equal(header.personaMenu.hidden, false, 'the outside-click rule does not close the switcher the button just opened');
+});
+
+test('on wide screens the opener opens the switcher and leaves the hamburger alone', async () => {
+  const opener = fakeNode('opener');
+  opener.selectors = ['[data-open-persona-menu]'];
+  const header = buildHeader();
+  header.hamburger.computedDisplay = 'none';
+  const run = await runHeaderScript({ header, openers: [opener] });
+  run.tap(opener);
+  assert.equal(header.hamburger.getAttribute('aria-expanded'), 'false');
+  assert.equal(header.navLinks.classes.has('is-open'), false);
+  assert.equal(header.personaMenu.hidden, false);
+});
+
+test('from 960px the logo and the first link are 32px apart, and the right-hand tools sit 8px apart', () => {
+  const css = read('public/css/header-tools.css');
+  const wide = css.match(/@media \(min-width: 960px\) \{([\s\S]*?)\n\}/);
+  assert.ok(wide, 'a block for 960px and wider exists');
+  assert.match(wide[1], /\.nav-links \{ margin-left: 32px; \}/, 'the logo and Devices are 32px apart');
+  assert.match(wide[1], /\.nav-links > \.nav-tool-item \+ \.nav-tool-item \{ margin-left: -16px; \}/, 'the tools step in 16px from the 24px link gap, so they sit 8px apart');
+  assert.match(wide[1], /\.nav-actions \{ margin-left: 8px; \}/, 'the basket sits 8px after the customer pill');
+  const narrow = css.slice(css.indexOf('@media (max-width: 959px)'), css.indexOf('@media (min-width: 960px)'));
+  assert.ok(narrow.length > 0, 'the narrow block is found');
+  assert.doesNotMatch(narrow, /margin-left: (32px|8px|-16px)/, 'the hamburger layout below 960px takes none of these margins');
+});
+
+test('an open header menu draws above the What\'s happening drawer, and the drawer stays above the page and below the skip link', () => {
+  const style = read('public/css/style.css');
+  const narration = read('public/css/narration.css');
+  const headerCss = read('public/css/header-tools.css');
+  const navZ = Number(style.match(/\.nav \{[^}]*z-index: (\d+);/)[1]);
+  const drawerZ = Number(narration.match(/\.narration-drawer \{[^}]*z-index: (\d+);/)[1]);
+  const skipZ = Number(headerCss.match(/\.skip-link \{[^}]*z-index: (\d+);/)[1]);
+  assert.ok(navZ > drawerZ, 'the nav, and so its open menus, sit above the drawer');
+  assert.ok(drawerZ > 0, 'the drawer sits above the page content');
+  assert.ok(skipZ > navZ, 'the skip link stays on top of everything');
+  assert.match(narration, /\.narration-drawer \{[\s\S]*?top: 140px;/, 'the drawer starts below the nav, so its own header is never under the bar');
 });

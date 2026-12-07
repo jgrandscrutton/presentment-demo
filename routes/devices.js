@@ -9,19 +9,19 @@ router.get('/', (req, res) => {
 
   res.render('devices', {
     title: 'Devices',
-    devices: filtered.map(d => ({ ...d, monthlyPrice: d.storage[0].monthlyPrice, upfrontPrice: d.storage[0].upfrontPrice })),
+    devices: filtered.map(d => ({ ...d, upfrontPrice: d.storage[0].upfrontPrice })),
     activeCategory: category || 'all',
   });
 });
 
 router.get('/:id', (req, res) => {
   const device = devices.find(d => d.id === req.params.id);
-  if (!device) return res.status(404).render('404', { title: 'Not Found' });
+  if (!device) return res.status(404).render('404', { title: 'Page not found', notFound: true });
 
   const related = devices
     .filter(d => d.category === device.category && d.id !== device.id)
     .slice(0, 3)
-    .map(d => ({ ...d, monthlyPrice: d.storage[0].monthlyPrice, upfrontPrice: d.storage[0].upfrontPrice }));
+    .map(d => ({ ...d, upfrontPrice: d.storage[0].upfrontPrice }));
 
   const fullSpecsArray = Object.entries(device.fullSpecs).map(([label, value]) => ({ label, value }));
 
@@ -30,7 +30,6 @@ router.get('/:id', (req, res) => {
     title: device.displayName,
     device: {
       ...device,
-      monthlyPrice: device.storage[0].monthlyPrice,
       upfrontPrice: device.storage[0].upfrontPrice,
     },
     fullSpecsArray,

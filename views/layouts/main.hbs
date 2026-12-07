@@ -11,7 +11,8 @@
   <link rel="stylesheet" href="/css/header-tools.css">
   <script src="/scripts/console/common.js"></script>
 </head>
-<body{{#if buyerCountry}} data-buyer-country="{{buyerCountry}}"{{/if}}>
+<body{{#if buyerCountry}} data-buyer-country="{{buyerCountry}}"{{/if}}{{#if notFound}} data-not-found{{/if}}>
+  <a href="#main" class="skip-link">Skip to content</a>
   {{> console/presenter-bar narrationToggle=true}}
 
   <nav class="nav">
@@ -20,11 +21,30 @@
         <div class="logo-mark">M</div>
         <span style="color:var(--pp-navy)">Merchant<span style="color:var(--pp-blue)"> &amp; Co.</span></span>
       </a>
-      <ul class="nav-links">
-        <li><a href="/devices">Devices</a></li>
-        <li><a href="/plans">Plans</a></li>
+      <button class="nav-hamburger" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
+        <span></span><span></span><span></span>
+      </button>
+      <ul class="nav-links" id="site-nav">
+        <li><a href="/devices"{{#if (eq navCurrent 'devices')}} aria-current="page"{{/if}}>Devices</a></li>
+        <li><a href="/plans"{{#if (eq navCurrent 'plans')}} aria-current="page"{{/if}}>Plans</a></li>
         {{#if consoleAvailable}}
         <li class="nav-tool-item nav-tool-item--start">
+          <div class="nav-tool-group" data-tool-group>
+            <button type="button" class="btn btn-outline nav-tool-toggle" data-tool-toggle aria-expanded="false" aria-controls="console-menu">Merchant console <span class="nav-tool-caret" aria-hidden="true">▾</span></button>
+            <div class="nav-tool-menu" id="console-menu" data-tool-menu hidden>
+              <ul class="nav-tool-list">
+                <li><a class="nav-tool-link" href="/demo/payments" target="merchant-console">Run a payment<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+                <li><a class="nav-tool-link" href="/demo/log" target="merchant-console">Activity<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+                <li><a class="nav-tool-link" href="/demo/disputes" target="merchant-console">Disputes<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+                <li><a class="nav-tool-link" href="/demo/reports" target="merchant-console">Reports<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+                <li class="nav-tool-heading">Presenter</li>
+                <li><a class="nav-tool-link" href="/demo/preflight" target="merchant-console">Readiness check<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+                <li><a class="nav-tool-link" href="/demo/routes" target="merchant-console">Routing rules<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li class="nav-tool-item">
           <div class="nav-tool-group" data-tool-group data-persona-group data-current="{{#if persona.mode}}{{persona.mode}}{{else}}guest{{/if}}">
             <button type="button" class="btn btn-outline nav-tool-toggle" data-tool-toggle aria-expanded="false" aria-controls="persona-menu">
               <span class="nav-tool-icon" aria-hidden="true">👤</span>
@@ -52,48 +72,14 @@
           </div>
         </li>
         {{/if}}
-        {{#if consoleAvailable}}
-        <li class="nav-tool-item">
-          <div class="nav-tool-group" data-tool-group>
-            <button type="button" class="btn btn-outline nav-tool-toggle" data-tool-toggle aria-expanded="false" aria-controls="console-menu">Merchant console <span class="nav-tool-caret" aria-hidden="true">▾</span></button>
-            <div class="nav-tool-menu" id="console-menu" data-tool-menu hidden>
-              <ul class="nav-tool-list">
-                <li><a class="nav-tool-link" href="/demo/payments" target="_blank" rel="noopener">Routing examples<span class="nav-tool-sr"> (opens in a new tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/log" target="_blank" rel="noopener">Activity<span class="nav-tool-sr"> (opens in a new tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/disputes" target="_blank" rel="noopener">Disputes<span class="nav-tool-sr"> (opens in a new tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/reports" target="_blank" rel="noopener">Reports<span class="nav-tool-sr"> (opens in a new tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/preflight" target="_blank" rel="noopener">Readiness check<span class="nav-tool-sr"> (opens in a new tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/routes" target="_blank" rel="noopener">Routing rules<span class="nav-tool-sr"> (opens in a new tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-              </ul>
-            </div>
-          </div>
-        </li>
-        {{/if}}
       </ul>
       <div class="nav-actions">
-        <a href="/checkout" class="btn btn-outline">Checkout</a>
-        <a href="/cart" class="nav-cart" aria-label="Basket">
-          🛒
-          {{#if cartCount}}
-          <span class="nav-cart-count">{{cartCount}}</span>
-          {{/if}}
-        </a>
+        <a href="/cart" class="btn btn-outline nav-cart">🛒 <span class="nav-cart-label">Basket</span>{{#if cartCount}} <span class="nav-cart-count">{{cartCount}}</span>{{/if}}</a>
       </div>
-      <button class="nav-hamburger" aria-label="Menu" aria-expanded="false">
-        <span></span><span></span><span></span>
-      </button>
     </div>
   </nav>
 
-  {{#unless hidePayLaterStrip}}
-  <div class="paylater-strip" data-paylater-strip>
-    <div class="container">
-      <div data-paylater-site-message></div>
-    </div>
-  </div>
-  {{/unless}}
-
-  <aside class="narration-drawer" id="narration-drawer" data-detail="business" data-writable="false" aria-labelledby="narration-heading" hidden>
+  <aside class="narration-drawer" id="narration-drawer" data-detail="business" data-writable="false" aria-labelledby="narration-heading" data-drawer-side="{{drawerSide}}" hidden>
     <div class="narration-head">
       <h2 class="narration-heading" id="narration-heading" tabindex="-1">What's happening</h2>
       <button type="button" class="narration-close" data-narration-close>Close</button>
@@ -109,7 +95,9 @@
     <ol class="narration-steps" id="narration-steps" aria-live="polite"></ol>
   </aside>
 
+  <main id="main">
   {{{body}}}
+  </main>
 
   <footer class="footer">
     <div class="container">

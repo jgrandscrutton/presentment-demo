@@ -1,0 +1,52 @@
+{{!-- Order summary shared by the checkout steps. Takes cart, total, step, account, persona and shipping.
+     Lines, then Total, then the Pay Later slot under it, then contact and shipping with Change links. --}}
+<h2 class="cart-summary-title">Order summary</h2>
+{{#each cart}}
+<div class="co-summary-item">
+  <span class="co-summary-emoji">{{emoji}}</span>
+  <div class="co-summary-info">
+    <p class="co-summary-name">{{displayName}}</p>
+    {{#if size}}<p class="co-summary-meta">{{size}}{{#if colour}} · {{colour}}{{/if}} × {{quantity}}</p>{{/if}}
+  </div>
+  <span class="co-summary-price">{{itemTotal upfrontPrice quantity}}</span>
+</div>
+{{/each}}
+<div class="cart-summary-row">
+  <span>Subtotal</span><span>{{money total}}</span>
+</div>
+<div class="cart-summary-row">
+  <span>Delivery</span><span class="co-free">Free</span>
+</div>
+<div class="cart-summary-total">
+  <span>Total</span><span>{{money total}}</span>
+</div>
+<div data-paylater-message data-paylater-amount="{{total}}" data-paylater-placement="payment" data-paylater-layout="text"></div>
+
+{{#if account}}
+<div class="co-summary-block">
+  <div class="co-summary-head">
+    <p class="detail-label">Contact</p>
+    {{#if (gt step 1)}}
+    {{#if persona.signedIn}}
+    {{#if consoleAvailable}}<button type="button" class="co-change" data-open-persona-menu>Change</button>{{/if}}
+    {{else}}
+    <a href="/checkout" class="co-change">Change</a>
+    {{/if}}
+    {{/if}}
+  </div>
+  {{#if persona.signedIn}}<p>{{account.name}}</p>{{/if}}
+  <p>{{account.email}}</p>
+</div>
+{{/if}}
+
+{{#if (gt step 2)}}
+<div class="co-summary-block">
+  <div class="co-summary-head">
+    <p class="detail-label">Shipping to</p>
+    <a href="/checkout/shipping" class="co-change">Change</a>
+  </div>
+  <p>{{shipping.firstName}} {{shipping.lastName}}</p>
+  <p>{{shipping.line1}}{{#if shipping.line2}}, {{shipping.line2}}{{/if}}</p>
+  <p>{{shipping.city}}, {{shipping.postcode}}</p>
+</div>
+{{/if}}

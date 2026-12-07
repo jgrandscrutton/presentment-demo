@@ -252,3 +252,162 @@ test('the plan picker offers the contract lengths and starts on the rolling pric
   assert.match(plan, /id="plan-price">£20<\/span>/, 'the 1-month Standard price shows as £20');
   assert.match(plan, /data-price="19"/, 'the 12-month Standard price is £19');
 });
+
+// Handlebars escapes these in attribute and text output, so the raw catalogue strings need the same escaping to match the HTML.
+const escapeHtml = value => String(value)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+
+test('home features four devices from the catalogue, each a whole-card link with the upfront price and no monthly price', async () => {
+  const home = (await browser()('/')).text;
+  const featured = ['iphone-16-pro', 'samsung-s25-ultra', 'google-pixel-9-pro', 'nothing-phone-3'];
+  assert.match(home, /<h2 class="section-title">Featured devices<\/h2>/);
+  const cards = [...home.matchAll(/<a href="\/devices\/([^"]+)" class="product-card">([\s\S]*?)<\/a>/g)];
+  assert.deepEqual(cards.map(([, id]) => id), featured);
+  for (const [, id, body] of cards) {
+    const device = devices.find(item => item.id === id);
+    assert.ok(body.includes(`<p class="product-card-brand">${device.brand}</p>`), `${id} brand`);
+    assert.ok(body.includes(`<p class="product-card-name">${device.name}</p>`), `${id} name`);
+    assert.ok(body.includes(`>${formatMoney(device.storage[0].upfrontPrice)}</div>`), `${id} upfront price`);
+    assert.doesNotMatch(body, /\/mo|monthly|data-paylater/i, `${id} carries no monthly price or Pay Later message`);
+    if (device.badge) assert.ok(body.includes(`>${device.badge}</span>`), `${id} shows its data badge`);
+    else assert.doesNotMatch(body, /product-badge/, `${id} has no badge in the data`);
+  }
+  assert.doesNotMatch(home, /Best value/, 'the Nothing card no longer invents a badge');
+});
+
+test('the home hero badge quotes the cheapest fixed plan, and the home plan cards come from the plan data', async () => {
+  const home = (await browser()('/')).text;
+  const lowest = Math.min(...fixedPlans.map(plan => plan.baseMonthlyPrice));
+  assert.ok(shopperText(home).includes(`From ${formatMoney(lowest)} /month`), 'the hero badge reads From £8 /month');
+  assert.doesNotMatch(home, /£29/, 'the old hard-coded hero price is gone');
+  for (const plan of fixedPlans) {
+    assert.ok(home.includes(`<p class="plan-tagline">${escapeHtml(plan.tagline)}</p>`), `${plan.id} tagline`);
+    for (const feature of plan.features) assert.ok(home.includes(`<li>${escapeHtml(feature)}</li>`), `${plan.id} feature ${feature}`);
+    assert.ok(home.includes(`>Choose ${plan.name}</a>`), `${plan.id} button`);
+  }
+  assert.match(home, /<div class="plan-card featured">\s*<div class="plan-featured-tag">Most popular<\/div>/, 'the badged plan keeps the featured styling');
+});
+
+test('Pay Later appears once per page in its place: the home band, one line on /devices, and under the device price', async () => {
+  const request = browser();
+  const count = html => (html.match(/data-paylater-message/g) || []).length;
+
+  const home = (await request('/')).text;
+  assert.equal(count(home), 1, 'home has one slot');
+  assert.match(home, /<section class="paylater-banner" data-paylater-band>[\s\S]*?<div data-paylater-message data-paylater-placement="home" data-paylater-layout="flex"><\/div>/);
+  assert.doesNotMatch(home, /data-paylater-amount/, 'the home slot carries no amount');
+
+  const listing = (await request('/devices')).text;
+  assert.equal(count(listing), 1, 'the devices page has one slot');
+  assert.match(listing, /<div class="results-row">\s*<p[^>]*>Showing \d+ devices?<\/p>\s*<div data-paylater-message data-paylater-placement="category" data-paylater-layout="text"><\/div>\s*<\/div>/);
+  assert.doesNotMatch(listing.slice(listing.indexOf('class="product-grid"')), /data-paylater/, 'no slot inside the product cards');
+  assert.doesNotMatch(listing, /paylater-band/, 'the listing has no band');
+
+  const device = (await request('/devices/iphone-16-pro')).text;
+  assert.equal(count(device), 1, 'the device page has one slot');
+  assert.match(device, /<div class="detail-price-block">\s*<div class="detail-price"><span id="price-upfront">£1,199<\/span><\/div>\s*<div data-paylater-message data-paylater-amount="1199" data-paylater-placement="product" data-paylater-layout="text"><\/div>\s*<\/div>/);
+});
+
+test('plans and the plan pages carry no Pay Later message, and /basic carries none either', async () => {
+  const request = browser();
+  for (const pagePath of ['/plans', '/plans/basic', '/plans/autotopup', '/basic']) {
+    const html = (await request(pagePath)).text;
+    assert.doesNotMatch(html, /data-paylater/, `${pagePath} has no Pay Later`);
+  }
+});
+
+test('the device page keeps the colour and storage pickers in the info column, under the price and above Add to basket', async () => {
+  const html = (await browser()('/devices/iphone-16-pro')).text;
+  const visualAt = html.indexOf('class="detail-visual"');
+  const infoAt = html.indexOf('class="detail-info"');
+  const priceAt = html.indexOf('class="detail-price-block"');
+  const colourAt = html.indexOf('class="colour-pill');
+  const storageAt = html.indexOf('class="storage-pill');
+  const basketAt = html.indexOf('id="add-to-basket"');
+  assert.ok(visualAt > 0 && infoAt > visualAt, 'the image card comes before the info column');
+  assert.doesNotMatch(html.slice(visualAt, infoAt), /colour-pill|storage-pill/, 'the image card holds only the badge and emoji');
+  assert.ok(infoAt < priceAt && priceAt < colourAt && colourAt < storageAt && storageAt < basketAt, 'price, then colour, then storage, then Add to basket');
+  assert.match(html, /<p class="detail-label">Colour<\/p>/);
+  assert.match(html, /<p class="detail-label">Storage<\/p>/);
+});
+
+test('the basket feedback line sits straight under Add to basket, and the express area follows it', async () => {
+  const html = (await browser()('/devices/iphone-16-pro')).text;
+  assert.match(html, /<button id="add-to-basket"[^>]*>Add to basket<\/button>\s*<\/div>\s*<p id="basket-feedback" class="basket-feedback" role="status" hidden><\/p>\s*<div class="detail-paypal-actions">/);
+  assert.doesNotMatch(html, /id="basket-feedback" style=/, 'the old inline-styled feedback div is gone');
+  assert.match(html, /<div data-storefront-payment data-kind="device" data-device-id="iphone-16-pro">/);
+  assert.match(html, /<p class="express-checkout-label" data-express-label hidden>Express checkout<\/p>/);
+});
+
+test('the device page reduces the hero padding and tagline margin, and drops the trust strip', async () => {
+  for (const pagePath of ['/devices/iphone-16-pro', '/plans/basic', '/plans/autotopup']) {
+    const html = (await browser()(pagePath)).text;
+    assert.doesNotMatch(html, /class="detail-trust"/, pagePath);
+    assert.doesNotMatch(shopperText(html), /Secure checkout|Use on any device/, pagePath);
+  }
+  const device = (await browser()('/devices/iphone-16-pro')).text;
+  assert.match(device, /\.detail-hero \{ background: var\(--pp-white\); padding: 32px 0;/);
+  assert.match(device, /\.detail-tagline \{ color: var\(--pp-muted\); font-size: 1rem; margin-bottom: 16px;/);
+});
+
+test('related devices and other plans are whole-card links, like the listing cards', async () => {
+  const request = browser();
+  const device = (await request('/devices/iphone-16-pro')).text;
+  assert.doesNotMatch(device, /<div class="product-card">/, 'no inert product cards');
+  const related = device.slice(device.indexOf('You might also like'));
+  assert.ok((related.match(/<a href="\/devices\/[^"]+" class="product-card">/g) || []).length > 0, 'related devices are links');
+  assert.doesNotMatch(related, />View</, 'related devices have no View button');
+
+  const plan = (await request('/plans/basic')).text;
+  const others = plan.slice(plan.indexOf('Other plans'));
+  assert.doesNotMatch(others, /<div class="plan-card/, 'no inert plan cards');
+  assert.match(others, /<a href="\/plans\/[^"]+" class="plan-card/, 'other plans are links');
+});
+
+test('the contract selector sits under the price in the right column, and the image card keeps only the badge and icon', async () => {
+  const html = (await browser()('/plans/standard')).text;
+  const visualAt = html.indexOf('class="detail-visual"');
+  const infoAt = html.indexOf('class="detail-info"');
+  const priceAt = html.indexOf('class="detail-price-block"');
+  const contractAt = html.indexOf('class="contract-options"');
+  const paymentAt = html.indexOf('class="plan-signin-notice"');
+  assert.ok(visualAt > 0 && infoAt > visualAt);
+  assert.doesNotMatch(html.slice(visualAt, infoAt), /contract-pill|plan-name|Fixed cost/, 'the image card has no selector or label');
+  assert.ok(infoAt < priceAt && priceAt < contractAt && contractAt < paymentAt, 'price, then contract length, then the payment block');
+  assert.match(html, /<h1 class="detail-title">Standard plan<\/h1>/);
+  assert.match(html, /<title>Standard plan \| Merchant/);
+});
+
+test('a guest sees the sign-in notice in place of the plan payment block, and no card submit', async () => {
+  const request = browser();
+  for (const pagePath of ['/plans/basic', '/plans/autotopup', '/basic']) {
+    const html = (await request(pagePath)).text;
+    assert.match(html, /Plans save your payment method, so you need to be signed in\./, pagePath);
+    assert.doesNotMatch(html, /data-card-submit/, pagePath);
+    assert.doesNotMatch(html, /data-storefront-payment/, `${pagePath} has no payment container for a guest`);
+  }
+});
+
+test('the Choose a customer button renders only when the console is available, and carries the switcher opener', () => {
+  for (const relative of ['views/plan-detail.hbs', 'views/basic.hbs']) {
+    assert.match(read(relative), /\{\{#if consoleAvailable\}\}\s*<button type="button" class="btn btn-outline" data-open-persona-menu>Choose a customer<\/button>\s*\{\{\/if\}\}/, relative);
+  }
+});
+
+test('the card button defaults to Continue securely, and the plan page asks for Start plan', () => {
+  assert.match(read('views/partials/card-payment.hbs'), /data-card-submit disabled>\{\{#if submitLabel\}\}\{\{submitLabel\}\}\{\{else\}\}Continue securely\{\{\/if\}\}<\/button>/);
+  assert.match(read('views/plan-detail.hbs'), /\{\{> card-payment submitLabel="Start plan"\}\}/);
+});
+
+test('the catalogue pages use sentence case in their headings and titles', async () => {
+  const request = browser();
+  const listing = (await request('/devices')).text;
+  assert.match(listing, /<h1 style="[^"]*">All devices<\/h1>/);
+  assert.match(listing, /<title>Devices \| Merchant/);
+  const plans = (await request('/plans')).text;
+  assert.match(plans, /data-target="fixed-section">Fixed cost<\/button>/);
+  assert.match(plans, /data-target="payg-section">Pay as you go<\/button>/);
+  const payg = (await request('/plans/autotopup')).text;
+  assert.match(payg, /<h1 class="detail-title">Auto Top-up plan<\/h1>/);
+  assert.match(payg, /<p class="detail-label" style="margin-bottom:6px">\s*Pay as you go\s*<\/p>/);
+});

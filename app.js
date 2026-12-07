@@ -58,6 +58,9 @@ app.use((req, res, next) => {
   res.locals.cartCount = (req.session.cart || []).reduce((sum, item) => sum + item.quantity, 0);
   res.locals.buyerCountry = buyerCountryFor(braintreeEnvironment);
   res.locals.persona = personaSummary(req);
+  // Header and drawer placement for the shared layout (views/layouts/main.hbs).
+  res.locals.navCurrent = /^\/devices(\/|$)/.test(req.path) ? 'devices' : (/^\/plans(\/|$)/.test(req.path) ? 'plans' : '');
+  res.locals.drawerSide = /^\/(devices\/[^/]+|cart)\/?$/.test(req.path) ? 'left' : 'right';
   next();
 });
 
@@ -75,7 +78,7 @@ app.use('/api', apiRouter)
 // Unknown storefront pages get the storefront 404 inside the main layout (API paths keep their own JSON responses).
 app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();
-  res.status(404).render('404', { title: 'Not Found' });
+  res.status(404).render('404', { title: 'Page not found', notFound: true });
 });
 
 module.exports = app;

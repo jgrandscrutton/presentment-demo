@@ -1,35 +1,52 @@
-<section style="background:linear-gradient(135deg,var(--pp-navy) 0%,#0057B8 100%);color:#fff;padding:40px 0 32px">
+<section class="page-banner">
   <div class="container">
-    <h1 style="font-size:2rem;font-weight:800">Order Confirmed</h1>
+    <h1>Order confirmed</h1>
   </div>
 </section>
 
-<section class="section" style="padding:64px 0;text-align:center">
-  <div class="container" style="max-width:560px">
-    <div style="font-size:4rem;margin-bottom:16px">🎉</div>
-    <h2 style="font-size:1.8rem;font-weight:800;color:var(--pp-navy);margin-bottom:12px">Thank you for your order!</h2>
-    <p style="color:var(--pp-muted);margin-bottom:32px">{{#if order.isSetupOnly}}Your payment method has been saved. Future charges follow the billing terms you approved.{{else}}Your payment has been processed successfully.{{/if}}</p>
+<section class="section confirmation-section">
+  <div class="container confirmation-body">
+    <div class="confirmation-icon">🎉</div>
+    <p class="confirmation-lead">Thank you for your order. {{#if order.isSetupOnly}}Your payment method has been saved. Future charges follow the billing terms you approved.{{else}}Your payment has been processed successfully.{{/if}}</p>
     {{#if order.agreementId}}<p>Your plan status: <strong>{{order.billingStatus}}</strong>.</p>{{/if}}
-    {{#if order.localPayment}}<p style="color:var(--pp-muted);margin-bottom:24px">Charged in euros: {{euro order.localPayment.amount}} at a demo exchange rate of {{order.localPayment.rate}}. No real money moves.</p>{{/if}}
+    {{#if order.localPayment}}<p class="confirmation-note">Charged in euros: {{euro order.localPayment.amount}} at a demo exchange rate of {{order.localPayment.rate}}. No real money moves.</p>{{/if}}
 
-    <div style="background:#fff;border:1px solid #E0E8F0;border-radius:var(--radius);padding:28px;text-align:left;margin-bottom:32px">
+    <div class="confirmation-receipt">
       {{#if order.transactionId}}<p class="payment-receipt" data-audience="technical">Transaction: <strong>{{order.transactionId}}</strong></p>{{/if}}
-      <h3 style="font-size:1rem;font-weight:700;color:var(--pp-navy);margin-bottom:16px">Order summary</h3>
+      <h3 class="confirmation-receipt-title">Order summary</h3>
       {{#each order.cart}}
       <div class="co-summary-item">
         <span class="co-summary-emoji">{{emoji}}</span>
         <div class="co-summary-info">
           <p class="co-summary-name">{{displayName}}</p>
-          <p class="co-summary-meta">{{size}} · {{colour}} × {{quantity}}</p>
+          {{#if size}}<p class="co-summary-meta">{{size}}{{#if colour}} · {{colour}}{{/if}} × {{quantity}}</p>{{/if}}
         </div>
         <span class="co-summary-price">{{itemTotal upfrontPrice quantity}}</span>
       </div>
       {{/each}}
-      <div class="cart-summary-total" style="margin-top:16px">
-        <span>Total paid</span><span>{{money order.total}}</span>
+      <div class="cart-summary-total confirmation-total">
+        <span>Paid today</span><span>{{money order.total}}</span>
       </div>
     </div>
 
     <a href="/devices" class="btn btn-primary">Continue shopping</a>
   </div>
 </section>
+
+<style>
+  .confirmation-section { padding: 56px 0; text-align: center; }
+  .confirmation-body { max-width: 560px; }
+  .confirmation-icon { font-size: 4rem; margin-bottom: 16px; }
+  .confirmation-lead { color: var(--pp-muted); margin-bottom: 28px; }
+  .confirmation-note { color: var(--pp-muted); margin-bottom: 24px; }
+  .confirmation-receipt {
+    background: #fff;
+    border: 1px solid #E0E8F0;
+    border-radius: var(--radius);
+    padding: 28px;
+    text-align: left;
+    margin-bottom: 32px;
+  }
+  .confirmation-receipt-title { font-size: 1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 16px; }
+  .confirmation-total { margin-top: 16px; }
+</style>

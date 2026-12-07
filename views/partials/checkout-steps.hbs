@@ -1,0 +1,31 @@
+{{!-- Shared checkout banner: breadcrumb, title and steps. Takes step (1 to 3) and signedIn.
+     Guests see three steps. Signed-in customers skip the account step, so Account is shown done without a link. --}}
+<section class="page-banner">
+  <div class="container">
+    <p class="page-breadcrumb"><a href="/">Home</a> &rsaquo; <a href="/cart">Your basket</a> &rsaquo; Checkout</p>
+    <div class="checkout-head">
+      <h1>Checkout</h1>
+      <div class="co-steps">
+        {{#if (eq step 1)}}
+        <div class="co-step co-step--active"><span class="co-step-num">1</span> Account</div>
+        {{else}}
+        {{#if signedIn}}
+        <div class="co-step co-step--done"><span class="co-step-num">✓</span> Account</div>
+        {{else}}
+        <a href="/checkout" class="co-step co-step--done"><span class="co-step-num">✓</span> Account</a>
+        {{/if}}
+        {{/if}}
+        <div class="co-step-divider{{#if (gt step 1)}} co-step-divider--done{{/if}}"></div>
+        {{#if (eq step 2)}}
+        <div class="co-step co-step--active"><span class="co-step-num">2</span> Shipping</div>
+        {{else if (gt step 2)}}
+        <a href="/checkout/shipping" class="co-step co-step--done"><span class="co-step-num">✓</span> Shipping</a>
+        {{else}}
+        <div class="co-step"><span class="co-step-num">2</span> Shipping</div>
+        {{/if}}
+        <div class="co-step-divider{{#if (gt step 2)}} co-step-divider--done{{/if}}"></div>
+        <div class="co-step{{#if (eq step 3)}} co-step--active{{/if}}"><span class="co-step-num">3</span> Payment</div>
+      </div>
+    </div>
+  </div>
+</section>

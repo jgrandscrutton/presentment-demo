@@ -22,7 +22,7 @@ for (const selector of ['.colour-options', '.storage-options', '.contract-option
         const price = document.getElementById('price-upfront');
         if (price && button.dataset.upfront) {
           price.textContent = formatMoney(button.dataset.upfront);
-          document.querySelector('[data-paylater-message]')?.setAttribute('data-paylater-amount', button.dataset.upfront);
+          document.querySelector('.detail-price-block [data-paylater-message]')?.setAttribute('data-paylater-amount', button.dataset.upfront);
         }
         if (button.dataset.price) {
           document.getElementById('plan-price').textContent = formatMoney(button.dataset.price);
@@ -66,11 +66,15 @@ document.getElementById('add-to-basket')?.addEventListener('click', async event 
       link.appendChild(badge);
     }
     badge.textContent = result.cartCount;
-    feedback.textContent = 'Added to basket';
+    // Built from DOM nodes, so the link is never parsed as HTML.
+    const viewBasket = document.createElement('a');
+    viewBasket.href = '/cart';
+    viewBasket.textContent = 'View basket';
+    feedback.replaceChildren('Added to basket. ', viewBasket);
   } catch (error) {
     feedback.textContent = error.message;
   } finally {
-    feedback.style.display = 'block';
+    feedback.removeAttribute('hidden');
     button.disabled = false;
     button.textContent = 'Add to basket';
   }

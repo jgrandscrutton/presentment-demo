@@ -12,7 +12,7 @@ router.get('/', (req, res) => {
 
 router.get('/:id', (req, res) => {
   const plan = allPlans.find(p => p.id === req.params.id);
-  if (!plan) return res.status(404).render('404', { title: 'Not Found' });
+  if (!plan) return res.status(404).render('404', { title: 'Page not found', notFound: true });
 
   const related = allPlans
     .filter(p => p.type === plan.type && p.id !== plan.id)
@@ -29,7 +29,7 @@ router.get('/:id', (req, res) => {
 
   res.render('plan-detail', {
     storefrontPayment: true,
-    title: `${plan.name} Plan`,
+    title: `${plan.name} plan`,
     plan,
     contractPrices,
     related,

@@ -142,6 +142,9 @@
     for (var index = 0; index < buttons.length; index += 1) {
       buttons[index].setAttribute('aria-pressed', buttons[index].getAttribute('data-narration-detail') === choice ? 'true' : 'false');
     }
+    // The same choice switches the page's Business and Technical lines (common.js), so the shop and the drawer change together.
+    var shared = root.MerchantDemo;
+    if (shared && typeof shared.setAudience === 'function') shared.setAudience(doc, choice, root);
     return choice;
   }
 

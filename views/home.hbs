@@ -20,92 +20,41 @@
         <span class="badge-num">5G</span>Ready
       </div>
       <div class="hero-float-badge bot-right">
-        <span class="badge-num">£29</span>/month
+        <span class="badge-num">From {{money lowestMonthlyPrice}}</span> /month
       </div>
     </div>
   </div>
 </section>
 
-<section class="paylater-banner"><div class="container"><div data-paylater-message data-paylater-placement="home" data-paylater-layout="flex"></div></div></section>
+<section class="paylater-banner" data-paylater-band><div class="container"><div data-paylater-message data-paylater-placement="home" data-paylater-layout="flex"></div></div></section>
 
-{{!-- Featured Devices --}}
+{{!-- Featured devices --}}
 <section class="section">
   <div class="container">
-    <h2 class="section-title">Featured Devices</h2>
+    <h2 class="section-title">Featured devices</h2>
     <p class="section-subtitle">The latest smartphones, ready to pair with any Merchant &amp; Co. plan.</p>
     <div class="product-grid">
-
-      <a href="/devices/iphone-16-pro" class="product-card">
+      {{#each featuredDevices}}
+      <a href="/devices/{{id}}" class="product-card">
         <div class="product-card-image">
-          <span class="product-badge gold">New</span>
-          📱
+          {{#if badge}}
+            <span class="product-badge {{#if badgeGold}}gold{{/if}}">{{badge}}</span>
+          {{/if}}
+          {{emoji}}
         </div>
         <div class="product-card-body">
-          <p class="product-card-brand">Apple</p>
-          <p class="product-card-name">iPhone 16 Pro</p>
-          <p class="product-card-desc">A18 Pro chip, 48MP camera system, titanium design.</p>
+          <p class="product-card-brand">{{brand}}</p>
+          <p class="product-card-name">{{name}}</p>
+          <p class="product-card-desc">{{tagline}}</p>
           <div class="product-card-footer">
             <div>
-              <div class="product-price">£49<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or £1,199 upfront</div><div data-paylater-message data-paylater-amount="1199" data-paylater-placement="product"></div>
+              <div class="product-price-sub" style="margin-bottom:2px">From</div>
+              <div class="product-price">{{money upfrontPrice}}</div>
             </div>
           </div>
         </div>
       </a>
-
-      <a href="/devices/samsung-s25-ultra" class="product-card">
-        <div class="product-card-image">
-          <span class="product-badge">Popular</span>
-          📲
-        </div>
-        <div class="product-card-body">
-          <p class="product-card-brand">Samsung</p>
-          <p class="product-card-name">Galaxy S25 Ultra</p>
-          <p class="product-card-desc">200MP camera, built-in S Pen, 7 years of updates.</p>
-          <div class="product-card-footer">
-            <div>
-              <div class="product-price">£52<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or £1,249 upfront</div><div data-paylater-message data-paylater-amount="1249" data-paylater-placement="product"></div>
-            </div>
-          </div>
-        </div>
-      </a>
-
-      <a href="/devices/google-pixel-9-pro" class="product-card">
-        <div class="product-card-image">
-          📳
-        </div>
-        <div class="product-card-body">
-          <p class="product-card-brand">Google</p>
-          <p class="product-card-name">Pixel 9 Pro</p>
-          <p class="product-card-desc">Pure Android, Tensor G4, 7 years guaranteed updates.</p>
-          <div class="product-card-footer">
-            <div>
-              <div class="product-price">£39<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or £999 upfront</div><div data-paylater-message data-paylater-amount="999" data-paylater-placement="product"></div>
-            </div>
-          </div>
-        </div>
-      </a>
-
-      <a href="/devices/nothing-phone-3" class="product-card">
-        <div class="product-card-image">
-          <span class="product-badge gold">Best value</span>
-          📱
-        </div>
-        <div class="product-card-body">
-          <p class="product-card-brand">Nothing</p>
-          <p class="product-card-name">Phone (3)</p>
-          <p class="product-card-desc">Iconic Glyph interface, clean software, great cameras.</p>
-          <div class="product-card-footer">
-            <div>
-              <div class="product-price">£29<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or £699 upfront</div><div data-paylater-message data-paylater-amount="699" data-paylater-placement="product"></div>
-            </div>
-          </div>
-        </div>
-      </a>
-
+      {{/each}}
     </div>
     <div style="text-align:center;margin-top:36px">
       <a href="/devices" class="btn btn-outline">See all devices</a>
@@ -119,53 +68,21 @@
     <h2 class="section-title">Choose your plan</h2>
     <p class="section-subtitle">Flexible SIM-only plans. No hidden fees.</p>
     <div class="plans-grid">
-
-      <div class="plan-card">
-        <p class="plan-name">Basic</p>
-        <p class="plan-tagline">For light users</p>
-        <div class="plan-price">£8<span>/month</span></div>
+      {{#each fixedPlans}}
+      <div class="plan-card {{#if badge}}featured{{/if}}">
+        {{#if badge}}<div class="plan-featured-tag">{{badge}}</div>{{/if}}
+        <p class="plan-name">{{name}}</p>
+        <p class="plan-tagline">{{tagline}}</p>
+        <div class="plan-price">{{money baseMonthlyPrice}}<span>/month</span></div>
         <hr class="plan-divider">
         <ul class="plan-features">
-          <li>5GB Data</li>
-          <li>Unlimited calls & texts</li>
-          <li>5G ready</li>
-          <li>1-month rolling contract</li>
+          {{#each features}}
+          <li>{{this}}</li>
+          {{/each}}
         </ul>
-        <a href="/plans/basic" class="btn btn-outline" style="text-align:center">Choose Basic</a>
+        <a href="/plans/{{id}}" class="btn {{#if badge}}btn-primary{{else}}btn-outline{{/if}}" style="text-align:center">Choose {{name}}</a>
       </div>
-
-      <div class="plan-card featured">
-        <div class="plan-featured-tag">Most popular</div>
-        <p class="plan-name">Standard</p>
-        <p class="plan-tagline">For everyday use</p>
-        <div class="plan-price">£20<span>/month</span></div>
-        <hr class="plan-divider">
-        <ul class="plan-features">
-          <li>25GB Data</li>
-          <li>Unlimited calls & texts</li>
-          <li>5G ready</li>
-          <li>Roam in 30+ countries</li>
-          <li>1-month rolling contract</li>
-        </ul>
-        <a href="/plans/standard" class="btn btn-primary" style="text-align:center">Choose Standard</a>
-      </div>
-
-      <div class="plan-card">
-        <p class="plan-name">Unlimited</p>
-        <p class="plan-tagline">For power users</p>
-        <div class="plan-price">£35<span>/month</span></div>
-        <hr class="plan-divider">
-        <ul class="plan-features">
-          <li>Unlimited Data (priority)</li>
-          <li>Unlimited calls & texts</li>
-          <li>5G ready</li>
-          <li>Roam in 60+ countries</li>
-          <li>Personal hotspot</li>
-          <li>1-month rolling contract</li>
-        </ul>
-        <a href="/plans/unlimited" class="btn btn-outline" style="text-align:center">Choose Unlimited</a>
-      </div>
-
+      {{/each}}
     </div>
   </div>
 </section>

@@ -5,7 +5,7 @@ const { deviceItem, basketItems, total: basketTotal } = require('../services/sto
 
 router.get('/', (req, res) => {
   const cart = basketItems(req.session.cart);
-  res.render('cart', { title: 'Your Basket', cart, total: basketTotal(cart), isEmpty: cart.length === 0, storefrontPayment: cart.length > 0 });
+  res.render('cart', { title: 'Your basket', cart, total: basketTotal(cart), isEmpty: cart.length === 0, storefrontPayment: cart.length > 0 });
 });
 
 router.post('/add', (req, res) => {

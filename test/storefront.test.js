@@ -105,7 +105,7 @@ test('basket selections, quantity updates and checkout steps persist in the sess
   assert.equal((await request('/checkout')).location, '/cart');
   assert.equal((await request('/cart/add', { deviceId: device.id, storageIndex: 0 })).json().cartCount, 1);
   const basket = await request('/cart');
-  assert.match(basket.text, /Your Basket/);
+  assert.match(basket.text, /Your basket/);
   assert.match(basket.text, /data-storefront-payment/);
   assert.equal((await request('/checkout')).status, 200);
   assert.equal((await request('/checkout/account', { email: 'buyer@example.test' })).location, '/checkout/shipping');
@@ -114,6 +114,7 @@ test('basket selections, quantity updates and checkout steps persist in the sess
   assert.equal(payment.status, 200);
   assert.match(payment.text, /hosted-fields\.min\.js/);
   assert.match(payment.text, /three-d-secure\.min\.js/);
+  assert.ok(payment.text.indexOf('data-saved-methods') < payment.text.indexOf('data-card-form'), 'the express block comes before the card form');
   assert.doesNotMatch(payment.text, /paypalClientId/);
   assert.equal((await request('/checkout/payment', {})).status, 400);
   assert.equal((await request('/checkout/confirmation')).status, 302);
@@ -156,7 +157,7 @@ test('a declined payment keeps the basket and does not create a receipt', async 
   await request('/cart/add', { deviceId: device.id });
   const prepared = (await request('/api/storefront/quote', { kind: 'cart' })).json();
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'declined' })).status, 400);
-  assert.match((await request('/cart')).text, /Order Summary/);
+  assert.match((await request('/cart')).text, /Order summary/);
   assert.equal((await request('/checkout/confirmation')).status, 302);
 });
 
@@ -226,44 +227,49 @@ test('legacy billing pages redirect to the functional demo and retired payment e
   assert.equal((await request('/api/create-subscription', { nonce: 'anything' })).status, 410);
 });
 
-// Pay Later placements: one site-wide strip per page, home keeps its own banner, and no page shows two generic messages.
+// Pay Later: one message per page, in its planned place. Home has its banner, /devices one category line, the device page its price line,
+// and the basket and checkout payment their Total line. Plans, the account and shipping steps, confirmation, 404, basic and billing have none.
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const storefrontScript = fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'storefront-payment.js'), 'utf8');
-const STRIP_PAGES = ['/devices', `/devices/${device.id}`, '/plans', '/plans/basic', '/plans/variable', '/plans/autotopup', '/basic', '/billing', '/nope-not-a-page'];
+const storefrontPageScript = fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'storefront.js'), 'utf8');
+// Every opening tag that carries a Pay Later slot, and the placement each one names.
+const slotTags = text => text.match(/<[^>]*data-paylater-message[^>]*>/g) || [];
+const placementOf = tag => tag.match(/data-paylater-placement="([^"]+)"/)?.[1];
 
-test('every storefront page except home shows exactly one Pay Later strip, and home keeps only its banner', async () => {
+test('each storefront page carries its Pay Later message in its planned place, and no page has the site-wide strip', async () => {
   const request = browser();
-  for (const path of ['/', ...STRIP_PAGES]) {
+  const expected = {
+    '/': ['home'],
+    '/devices': ['category'],
+    [`/devices/${device.id}`]: ['product'],
+    '/plans': [], '/plans/basic': [], '/plans/variable': [], '/plans/autotopup': [],
+    '/basic': [], '/billing': [], '/nope-not-a-page': [],
+  };
+  for (const [path, placements] of Object.entries(expected)) {
     const page = await request(path);
-    const strips = page.text.match(/data-paylater-strip/g) || [];
-    if (path === '/') {
-      assert.equal(strips.length, 0, 'home has no strip');
-      assert.equal((page.text.match(/class="paylater-banner"/g) || []).length, 1, 'home keeps its banner');
-    } else {
-      assert.equal(strips.length, 1, `${path} has one strip`);
-      assert.match(page.text, /<div class="paylater-strip" data-paylater-strip>/, `${path} is reserved from load`);
-      assert.doesNotMatch(page.text, /data-paylater-strip hidden/, `${path} does not start hidden`);
-    }
+    assert.deepEqual(slotTags(page.text).map(placementOf), placements, `${path} message placements`);
+    assert.doesNotMatch(page.text, /paylater-strip|data-paylater-site-message/, `${path} has no strip`);
   }
+  assert.match((await request('/')).text, /<section class="paylater-banner" data-paylater-band>/, 'home keeps its banner band');
 });
 
-test('basket and checkout pages carry one strip plus their amount messages, and the empty basket has the strip alone', async () => {
+test('the basket and each checkout step carry one message under the Total, and the empty basket carries none', async () => {
   const request = browser();
   const empty = await request('/cart');
-  assert.equal((empty.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.deepEqual(slotTags(empty.text), [], 'the empty basket has no summary, so no message');
   assert.doesNotMatch(empty.text, /data-storefront-payment/);
   await request('/cart/add', { deviceId: device.id, storageIndex: 0 });
   const basket = await request('/cart');
-  assert.equal((basket.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.deepEqual(slotTags(basket.text).map(placementOf), ['cart']);
   assert.match(basket.text, /data-paylater-amount="\d+\.\d{2}"/);
   await request('/checkout/account', { email: 'buyer@example.test' });
-  const account = await request('/checkout');
-  assert.equal((account.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.deepEqual(slotTags((await request('/checkout')).text).map(placementOf), ['payment'], 'the account step has one message under the Total');
   await request('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
+  assert.deepEqual(slotTags((await request('/checkout/shipping')).text).map(placementOf), ['payment'], 'the shipping step has one message under the Total');
   const payment = await request('/checkout/payment');
-  assert.equal((payment.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.deepEqual(slotTags(payment.text).map(placementOf), ['payment']);
   assert.match(payment.text, /data-paylater-amount=/);
   assert.equal((await request('/checkout/shipping')).status, 200);
 });
@@ -318,16 +324,16 @@ test('the storefront body carries the buyer-country flag only in Sandbox', async
   assert.match(page.text, /<body data-buyer-country="GB">/, 'the storefront gateway is Sandbox');
 });
 
-test('the strip reveals only when PayPal renders a message into it', () => {
-  assert.match(storefrontScript, /if \(shown\) element\.closest\('\[data-paylater-strip\]'\)\?\.removeAttribute\('hidden'\);/);
+test('a message reveals its band only when PayPal renders a message into it', () => {
+  assert.match(storefrontScript, /if \(shown\) element\.closest\('\[data-paylater-band\]'\)\?\.removeAttribute\('hidden'\);/);
 });
 
-test('the strip message fills the shop container, so its text starts at the logo edge, and collapses when empty', () => {
+test('a message reserves its height while it is shown, and its band collapses with it when it is empty', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
-  assert.match(css, /\.paylater-strip \[data-paylater-site-message\] \{ width: 100%; \}/);
-  assert.match(css, /\.paylater-strip \{ min-height: 32px; padding: 4px 0;[^}]*text-align: left; \}/);
+  assert.ok(css.includes('[data-paylater-message]:not([hidden]) { min-height: 22px; }'), 'text messages reserve 22px');
+  assert.ok(css.includes('[data-paylater-band] [data-paylater-message]:not([hidden]) { aspect-ratio: 20 / 1; }'), 'the banner reserves a 20:1 frame');
   assert.match(css, /\[hidden\] \{ display: none !important; \}/);
-  assert.match(storefrontScript, /else \{ element\.replaceChildren\(\); element\.hidden = true; collapseStrip\(element\); \}/);
+  assert.match(storefrontScript, /else \{ element\.replaceChildren\(\); element\.hidden = true; collapseBand\(element\); \}/);
 });
 
 test('amount messages are rebuilt on amount change, never updated in place', () => {
@@ -336,11 +342,14 @@ test('amount messages are rebuilt on amount change, never updated in place', () 
   assert.match(storefrontScript, /messageAmounts\.get\(element\) !== element\.dataset\.paylaterAmount/);
 });
 
-test('the site-wide strip is not an amount message, so the device page amount is the first Pay Later message', async () => {
+test('the device page amount is the only Pay Later message, inside the price block that storefront.js updates', async () => {
   const page = await browser()(`/devices/${device.id}`);
-  const first = page.text.match(/<[^>]*data-paylater-message[^>]*>/)[0];
-  assert.match(first, /data-paylater-amount=/, 'storefront.js updates the first data-paylater-message');
-  assert.doesNotMatch(page.text, /data-paylater-message[^>]*data-paylater-site|data-paylater-site-message[^>]*data-paylater-message/);
+  const [first] = slotTags(page.text);
+  assert.match(first, /data-paylater-amount=/, 'the device message carries the amount');
+  assert.equal(placementOf(first), 'product');
+  const block = page.text.indexOf('class="detail-price-block"');
+  assert.ok(block !== -1 && block < page.text.indexOf(first), 'the message sits inside the price block');
+  assert.match(storefrontPageScript, /document\.querySelector\('\.detail-price-block \[data-paylater-message\]'\)/, 'storefront.js narrows its update to the price block');
 });
 
 test('every page has a storefront icon, so browsers stop requesting a missing favicon', async () => {
@@ -348,23 +357,23 @@ test('every page has a storefront icon, so browsers stop requesting a missing fa
   assert.match(page.text, /<link rel="icon" href="data:image\/svg\+xml,/);
 });
 
-test('the order confirmation page shows exactly one Pay Later strip', async () => {
+test('the order confirmation page shows no Pay Later message', async () => {
   const request = browser();
   await request('/cart/add', { deviceId: device.id });
   const prepared = (await request('/api/storefront/quote', { kind: 'cart' })).json();
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-approved' })).status, 200);
   const confirmation = await request('/checkout/confirmation');
   assert.equal(confirmation.status, 200);
-  assert.equal((confirmation.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.deepEqual(slotTags(confirmation.text), []);
 });
 
 // Runs the real storefront-payment.js message code against small DOM, observer and PayPal stubs (no PayPal call).
-function messageHarness({ render, close, noBraintree = false, noMessages = false } = {}) {
+function messageHarness({ render, close, noBraintree = false, noMessages = false, sdkFails = false, tokenFails = false } = {}) {
   const realSetTimeout = setTimeout;
   const flush = (ms = 40) => new Promise(resolve => realSetTimeout(resolve, ms));
   const observers = [], calls = [], closes = [];
-  // The strip is reserved from load, so it starts visible.
-  const strip = { hidden: false, removeAttribute(name) { if (name === 'hidden') this.hidden = false; } };
+  // The band starts visible, as the banner's markup has it, and is hidden only when its message does not show.
+  const band = { hidden: false, removeAttribute(name) { if (name === 'hidden') this.hidden = false; } };
   const body = { dataset: { buyerCountry: 'GB' } };
   const elements = [];
   const notify = target => { for (const observer of observers) if (!observer.disconnected && observer.target === target) observer.callback([{ target }]); };
@@ -390,11 +399,11 @@ function messageHarness({ render, close, noBraintree = false, noMessages = false
     // Waits longer than MESSAGE_WAIT_MS (8 seconds) are shortened to 200ms so the tests run quickly.
     setTimeout: (callback, ms) => realSetTimeout(callback, ms > 1000 ? 200 : ms),
     clearTimeout,
-    fetch: async () => ({ ok: true, json: async () => ({ clientToken: 'test-token' }) }),
+    fetch: async () => (tokenFails ? Promise.reject(new Error('offline')) : { ok: true, json: async () => ({ clientToken: 'test-token' }) }),
     document: {
       body,
       querySelector: () => null,
-      querySelectorAll: selector => (selector.includes('data-paylater-strip') ? [strip] : selector.includes('data-paylater') ? elements : []),
+      querySelectorAll: selector => (selector.includes('data-paylater') ? elements : []),
       // A small DOM node: enough for a message slot (dataset, children, isConnected, remove) and for status text.
       createElement: () => ({
         textContent: '', classList: { add() {}, remove() {} }, dataset: {}, children: [], parent: null,
@@ -403,13 +412,17 @@ function messageHarness({ render, close, noBraintree = false, noMessages = false
         remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; },
       }),
     },
-    braintree: { client: { create: async () => ({}) }, paypalCheckout: { create: async () => ({ loadPayPalSDK: async () => {} }) } },
+    braintree: { client: { create: async () => ({}) }, paypalCheckout: { create: async () => ({ loadPayPalSDK: async () => { if (sdkFails) throw new Error('SDK script failed'); } }) } },
   };
   if (noBraintree) delete sandbox.braintree;
   if (noMessages) delete paypal.Messages;
   sandbox.window = sandbox;
-  const element = ({ amount, inStrip = false }) => ({
-    dataset: amount === undefined ? {} : { paylaterAmount: amount },
+  const element = ({ amount, placement, layout, inBand = false }) => ({
+    dataset: {
+      ...(amount === undefined ? {} : { paylaterAmount: amount }),
+      ...(placement === undefined ? {} : { paylaterPlacement: placement }),
+      ...(layout === undefined ? {} : { paylaterLayout: layout }),
+    },
     hidden: false,
     children: [],
     get childElementCount() { return this.children.length; },
@@ -418,10 +431,10 @@ function messageHarness({ render, close, noBraintree = false, noMessages = false
       this.children.splice(0, this.children.length, ...nodes);
       for (const node of nodes) node.parent = this;
     },
-    closest: () => (inStrip ? strip : null),
+    closest: selector => (inBand && selector.includes('data-paylater-band') ? band : null),
   });
   return {
-    calls, closes, strip, insert,
+    calls, closes, band, insert,
     async start(descriptions) {
       elements.push(...descriptions.map(element));
       vm.runInNewContext(storefrontScript, sandbox);
@@ -475,49 +488,79 @@ test('a throwing close never blocks the new amount', async () => {
   assert.equal(message.hidden, false);
 });
 
-test('a message whose frame lands after render resolves is still shown, and reveals its strip', async () => {
+test('a message whose frame lands after render resolves is still shown, and reveals its band', async () => {
   const harness = messageHarness({ render: (target, insert) => { setTimeout(() => insert(target), 30); return Promise.resolve(); } });
-  const [message] = await harness.start([{ inStrip: true }]);
+  const [message] = await harness.start([{ inBand: true }]);
   await harness.flush(120);
   assert.equal(message.children.length, 1, 'PayPal inserted its frame late');
   assert.equal(message.hidden, false);
-  assert.equal(harness.strip.hidden, false, 'the strip reveals once a message is in it');
+  assert.equal(harness.band.hidden, false, 'the band reveals once a message is in it');
 });
 
-test('the strip stays reserved while PayPal is still rendering', async () => {
+test('the band stays reserved while PayPal is still rendering', async () => {
   const harness = messageHarness({ render: () => new Promise(() => {}) });
-  await harness.start([{ inStrip: true }]);
-  assert.equal(harness.strip.hidden, false, 'no collapse before PayPal has answered');
+  await harness.start([{ inBand: true }]);
+  assert.equal(harness.band.hidden, false, 'no collapse before PayPal has answered');
 });
 
-test('a message that never shows is hidden with no gap, and collapses the strip', async () => {
+test('a message that never shows is hidden with no gap, and collapses its band', async () => {
   const harness = messageHarness({ render: () => Promise.resolve() });
-  const [message] = await harness.start([{ inStrip: true }]);
+  const [message] = await harness.start([{ inBand: true }]);
   await harness.flush(400);
   assert.equal(message.children.length, 0);
   assert.equal(message.hidden, true);
-  assert.equal(harness.strip.hidden, true, 'the empty strip collapses');
+  assert.equal(harness.band.hidden, true, 'the empty band collapses');
 });
 
-test('a render that throws leaves the element empty and hidden, and collapses its strip', async () => {
+test('a render that throws leaves the element empty and hidden, and collapses its band', async () => {
   const harness = messageHarness({ render: () => Promise.reject(new Error('PayPal unavailable')) });
-  const [message] = await harness.start([{ amount: '699', inStrip: true }]);
+  const [message] = await harness.start([{ amount: '699', inBand: true }]);
   assert.equal(message.children.length, 0);
   assert.equal(message.hidden, true);
-  assert.equal(harness.strip.hidden, true);
+  assert.equal(harness.band.hidden, true);
 });
 
-test('a failed SDK load collapses the strip rather than leaving an empty band', async () => {
+test('a failed SDK load hides every message and collapses its band rather than leaving an empty band', async () => {
   const harness = messageHarness({ noBraintree: true });
-  await harness.start([{ inStrip: true }]);
-  assert.equal(harness.strip.hidden, true, 'no Braintree script, so no message can render');
+  const [message] = await harness.start([{ inBand: true }]);
+  assert.equal(message.hidden, true, 'no Braintree script, so no message can render');
+  assert.equal(harness.band.hidden, true);
   assert.equal(harness.calls.length, 0, 'PayPal Messages was never called');
 });
 
-test('a PayPal build without Messages collapses the strip', async () => {
+test('a PayPal SDK script that fails to load hides every message and collapses its band', async () => {
+  const harness = messageHarness({ sdkFails: true });
+  const [message] = await harness.start([{ amount: '1199', inBand: true }]);
+  assert.equal(message.hidden, true);
+  assert.equal(harness.band.hidden, true);
+  assert.equal(harness.calls.length, 0, 'PayPal Messages was never called');
+});
+
+test('a failed token fetch hides every message and collapses its band', async () => {
+  const harness = messageHarness({ tokenFails: true });
+  const [message] = await harness.start([{ amount: '1199', inBand: true }]);
+  assert.equal(message.hidden, true);
+  assert.equal(harness.band.hidden, true);
+  assert.equal(harness.calls.length, 0, 'no token, so no message is rendered');
+});
+
+test('a PayPal build without Messages hides every message and collapses its band', async () => {
   const harness = messageHarness({ noMessages: true });
-  await harness.start([{ inStrip: true }]);
-  assert.equal(harness.strip.hidden, true);
+  const [message] = await harness.start([{ inBand: true }]);
+  assert.equal(message.hidden, true);
+  assert.equal(harness.band.hidden, true);
+});
+
+test('a message takes its placement and layout from its own slot, with no container fallback', async () => {
+  const harness = messageHarness();
+  await harness.start([{ amount: '1199', placement: 'product', layout: 'text' }, { placement: 'home', layout: 'flex' }]);
+  assert.equal(harness.calls.length, 2);
+  assert.equal(harness.calls[0].placement, 'product');
+  assert.equal(harness.calls[0].style.layout, 'text');
+  assert.equal(harness.calls[1].placement, 'home');
+  assert.equal(harness.calls[1].style.layout, 'flex');
+  assert.equal(harness.calls[1].style.ratio, '20x1');
+  assert.doesNotMatch(storefrontScript, /ppStyleLayout|data-pp-style-layout|paylater-strip|collapseStrip|collapseStrips/, 'the container fallback and strip code are gone');
 });
 
 test('the shop nav, footer and presenter bar carry no billing links', async () => {
@@ -545,15 +588,12 @@ test('the storefront no longer serves the webhook activity page, and its files a
   }
 });
 
-test('the Pay Later strip sits in the shop container, reserved from load, with no hidden attribute in the markup', async () => {
-  const page = (await browser()('/devices')).text;
-  assert.match(page, /<div class="paylater-strip" data-paylater-strip>\s*<div class="container">\s*<div data-paylater-site-message><\/div>\s*<\/div>\s*<\/div>/);
-});
-
-test('the stylesheet has no dead tab, card-wrapper or PayPal v6 element rules, and keeps the panel border and empty-slot rules', () => {
+test('the stylesheet has no dead tab, card-wrapper, strip or PayPal v6 element rules, and keeps the panel border and empty-slot rules', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
-  for (const selector of ['.co-tab', '.form-check', '.card-input-wrap', '.card-icons', '.card-fields-container', '.card-field', '.card-fields-row', '.footer-bottom-links', 'paypal-message', 'paypal-pay-later-button', 'Promo strip']) {
-    assert.equal(css.includes(selector), false, selector);
+  // A class must end at a token boundary, so the live .card-field-number and .card-fields rules are not read as the dead .card-field.
+  for (const selector of ['.co-tab', '.form-check', '.card-input-wrap', '.card-icons', '.card-fields-container', '.card-field', '.card-fields-row', '.footer-bottom-links', 'paypal-message', 'paypal-pay-later-button', 'Promo strip', '.paylater-strip']) {
+    const dead = selector.startsWith('.') ? new RegExp(`${selector.replace(/\./g, '\\.')}(?![\\w-])`) : null;
+    assert.equal(dead ? dead.test(css) : css.includes(selector), false, selector);
   }
   assert.match(css, /\.co-panel \{\s*background: #fff;\s*border: 1px solid #E0E8F0;\s*border-radius: var\(--radius\);/);
   assert.match(css, /\[data-saved-methods\]:empty, \[data-express-wallets\]:empty, \[data-paypal-buttons\]:empty, \.payment-demo-note:empty \{ display: none; \}/);
@@ -566,8 +606,39 @@ test('the storefront client script uses bank wording and no developer copy', () 
   assert.match(storefrontScript, /PayPal could not complete checkout\. Wait a moment, then try again\./);
 });
 
-test('the devices list has no per-card Pay Later messages, because the site-wide strip covers it', async () => {
+test('the devices list has one Pay Later line in its results row, and no per-card messages', async () => {
   const page = await browser()('/devices');
-  assert.equal((page.text.match(/data-paylater-message/g) || []).length, 0);
-  assert.equal((page.text.match(/data-paylater-strip/g) || []).length, 1);
+  assert.deepEqual(slotTags(page.text).map(placementOf), ['category'], 'one category message');
+  assert.doesNotMatch(page.text, /data-paylater-band/, 'the count line has no collapsing band, so the count is never hidden');
+  assert.doesNotMatch(page.text, /paylater-strip/);
+});
+
+test('the shell layout carries no Pay Later markup, so each page supplies its own message', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'views', 'layouts', 'main.hbs'), 'utf8');
+  assert.doesNotMatch(layout, /paylater/i);
+});
+
+test('the basket feedback is built from DOM nodes, with a View basket link and no HTML from the server', () => {
+  assert.match(storefrontPageScript, /feedback\.replaceChildren\('Added to basket\. ', viewBasket\);/);
+  assert.match(storefrontPageScript, /viewBasket\.href = '\/cart';/);
+  assert.match(storefrontPageScript, /viewBasket\.textContent = 'View basket';/);
+  assert.match(storefrontPageScript, /feedback\.removeAttribute\('hidden'\);/);
+  assert.doesNotMatch(storefrontPageScript, /innerHTML/);
+});
+
+test('both storefront scripts parse as classic scripts', () => {
+  for (const source of [storefrontPageScript, storefrontScript]) assert.doesNotThrow(() => new vm.Script(source));
+});
+
+test('the PayPal buttons append every eligible target before any renders, and use a 45px height', () => {
+  assert.match(storefrontScript, /style: \{ layout: 'vertical', shape: 'pill', label: 'pay', height: 45 \}/);
+  assert.match(storefrontScript, /if \(buttons\.isEligible\(\)\) \{ const target = document\.createElement\('div'\); target\.className = 'paypal-target'; root\.appendChild\(target\); eligible\.push\(\{ source, buttons, target \}\); \}/);
+  assert.match(storefrontScript, /for \(const \{ source, buttons, target \} of eligible\) \{ await buttons\.render\(target\); shown\.push\(source\); \}/);
+});
+
+test('a plan card button names the first payment, and a saved card names its amount', () => {
+  assert.match(storefrontScript, /`Start plan · \$\{poundsLabel\(activeQuote\.amount\)\} today`/);
+  assert.match(storefrontScript, /: 'Start plan';/);
+  assert.match(storefrontScript, /`Pay \$\{poundsLabel\(amount\)\} with \$\{method\.label\}`/);
+  assert.match(storefrontScript, /`Use \$\{method\.label\} for this plan`/);
 });

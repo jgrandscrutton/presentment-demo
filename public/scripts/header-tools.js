@@ -1,6 +1,20 @@
 // Storefront header tools: the customer switcher (guest, first-time, returning) and the Merchant console menu.
-// Each tool is a disclosure: a button with aria-expanded that shows or hides its menu. The console links open in a new tab.
+// Each tool is a disclosure: a button with aria-expanded that shows or hides its menu. The console links open in the console tab.
+// Elements marked [data-open-persona-menu] open the customer switcher from elsewhere on the page.
 (function () {
+  // Tab reuse: the console's "← Storefront" button finds this tab by name and returns to the last storefront page.
+  // This runs before the early return below, because remote viewers have no tool groups.
+  window.name = 'merchant-storefront';
+  // The 404 page is not a place to return to, so it is never recorded.
+  const onNotFound = Boolean(document.body && document.body.hasAttribute('data-not-found'));
+  if (!onNotFound) {
+    try {
+      window.localStorage.setItem('merchantCo.storefrontPath', window.location.pathname + window.location.search);
+    } catch (error) {
+      // Blocked storage only means the console falls back to the home page.
+    }
+  }
+
   const groups = Array.from(document.querySelectorAll('[data-tool-group]'));
   if (!groups.length) return;
 
@@ -20,8 +34,14 @@
     });
   });
 
+  // An opener is outside the tool groups, but its click opens a menu, so the outside-click rule must skip it.
+  function isOpener(target) {
+    return Boolean(target && typeof target.closest === 'function' && target.closest('[data-open-persona-menu]'));
+  }
+
   // A click anywhere outside a tool closes it.
   document.addEventListener('click', event => {
+    if (isOpener(event.target)) return;
     groups.forEach(group => {
       if (!group.contains(event.target)) setOpen(group, false);
     });
@@ -79,5 +99,27 @@
 
   inputs.forEach(input => {
     input.addEventListener('change', () => { if (input.checked) switchPersona(input.value); });
+  });
+
+  // On narrow screens the switcher sits inside the hamburger menu, so open that first.
+  function openNavIfCollapsed() {
+    const button = document.querySelector('.nav-hamburger');
+    if (!button || button.getAttribute('aria-expanded') === 'true') return;
+    const style = window.getComputedStyle ? window.getComputedStyle(button) : null;
+    if (!style || style.display === 'none') return;
+    button.setAttribute('aria-expanded', 'true');
+    const links = document.querySelector('.nav-links');
+    if (links) links.classList.add('is-open');
+  }
+
+  document.querySelectorAll('[data-open-persona-menu]').forEach(opener => {
+    opener.addEventListener('click', event => {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      openNavIfCollapsed();
+      groups.forEach(other => { if (other !== persona) setOpen(other, false); });
+      setOpen(persona, true);
+      const focusTarget = inputs.find(input => input.checked) || inputs[0];
+      if (focusTarget) focusTarget.focus();
+    });
   });
 })();

@@ -218,7 +218,7 @@ test('the one-time option is gated by the page kind and the server flag, in one 
 });
 
 // The drawer script against a small fake DOM. Each call gets a fresh page; sessionStorage can be shared across pages.
-function drawerPage({ payment = false, storage = {}, pathname = '/cart', reducedMotion = false } = {}) {
+function drawerPage({ payment = false, storage = {}, pathname = '/cart', reducedMotion = false, demo } = {}) {
   const byId = {};
   const toggle = fakeElement();
   toggle.setAttribute('data-narration-toggle', '');
@@ -262,6 +262,7 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
   const context = {
     document, sessionStorage, Date, JSON, Array, String, Number, Math, Object, Error, console, location: { pathname },
     matchMedia: query => ({ matches: reducedMotion && query.includes('prefers-reduced-motion'), media: query }),
+    MerchantDemo: demo,
   };
   context.window = context;
   vm.createContext(context);
@@ -371,9 +372,12 @@ test('the drawer is a fixed overlay, so opening it cannot reflow the page', () =
   assert.doesNotMatch(css, /margin-(left|right)/);
 });
 
-test('the presenter bar toggle opens the drawer on storefront pages and does nothing on console pages', () => {
+test('the presenter bar toggle opens the drawer on storefront pages, and the script has no console path checks', () => {
   const script = read('routing-demo/public/scripts/console/presenter-bar.js');
-  const build = (pathname, { bar = true } = {}) => {
+  assert.doesNotMatch(script, /\/demo/, 'no branch on the console path');
+  assert.doesNotMatch(script, /pathname/, 'the bar does not look at the page path');
+  assert.doesNotMatch(script, /aria-current/, 'the bar marks no links as current');
+  const build = ({ bar = true } = {}) => {
     const toggleButton = fakeElement();
     const narration = fakeElement();
     let calls = 0;
@@ -387,7 +391,7 @@ test('the presenter bar toggle opens the drawer on storefront pages and does not
       documentElement: fakeElement(),
     };
     const context = {
-      document, location: { pathname }, console,
+      document, location: { pathname: '/devices/phone' }, console,
       MerchantDemo: { setPresenterBarHidden() {}, applyStoredState() {} },
       MerchantNarration: { toggle: () => { calls += 1; } },
     };
@@ -396,13 +400,10 @@ test('the presenter bar toggle opens the drawer on storefront pages and does not
     vm.runInContext(script, context);
     return { narration, click: () => narration.listeners.click && narration.listeners.click.forEach(handler => handler()), calls: () => calls };
   };
-  const shop = build('/devices/phone');
+  const shop = build();
   shop.click();
   assert.equal(shop.calls(), 1, 'the storefront toggle opens the drawer');
-  const consolePage = build('/demo/payments');
-  consolePage.click();
-  assert.equal(consolePage.calls(), 0, 'inert on console pages');
-  assert.doesNotThrow(() => build('/demo', { bar: false }), 'a page without the bar is untouched');
+  assert.doesNotThrow(() => build({ bar: false }), 'a page without the bar is untouched');
 });
 
 test('the presenter bar partial shows the What\'s happening toggle only when the storefront passes the flag', async () => {
@@ -445,31 +446,62 @@ test('the drawer sits below the presenter bar and the shop nav, and caps its hei
   assert.match(css, /\.presenter-bar-hidden \.narration-drawer \{\s*top: 104px;\s*\}/);
 });
 
-test('the Storefront link is current only when no other presenter bar link matches the page', () => {
-  const script = read('routing-demo/public/scripts/console/presenter-bar.js');
-  const linkFor = href => {
-    const attributes = {};
-    return { href, pathname: href, attributes,
-      getAttribute: name => (name === 'href' ? href : Object.prototype.hasOwnProperty.call(attributes, name) ? attributes[name] : null),
-      setAttribute: (name, value) => { attributes[name] = String(value); } };
-  };
-  const currentMarks = pathname => {
-    const links = ['/', '/demo', '/demo/payments'].map(linkFor);
-    const bar = { querySelector: () => fakeElement(), querySelectorAll: () => links };
-    const document = {
-      getElementById: id => (id === 'presenter-bar' ? bar : null),
-      querySelector: () => null,
-      documentElement: fakeElement(),
-    };
-    const context = { document, location: { pathname }, console, MerchantDemo: { setPresenterBarHidden() {}, applyStoredState() {} } };
-    context.window = context;
-    vm.createContext(context);
-    vm.runInContext(script, context);
-    return Object.fromEntries(links.map(link => [link.href, link.attributes['aria-current'] ?? null]));
-  };
-  assert.deepEqual(currentMarks('/devices/phone'), { '/': 'true', '/demo': null, '/demo/payments': null });
-  assert.deepEqual(currentMarks('/demo/payments'), { '/': null, '/demo': null, '/demo/payments': 'page' });
-  assert.equal(currentMarks('/')['/'], 'page');
+test('the presenter bar keeps its title and status, with no links and no current-page marking', () => {
+  const exphbs = require('express-handlebars');
+  const engine = exphbs.create({
+    extname: '.hbs',
+    defaultLayout: false,
+    partialsDir: [
+      path.join(ROOT, 'views', 'partials'),
+      { dir: path.join(ROOT, 'routing-demo', 'views', 'partials', 'console'), namespace: 'console' },
+    ],
+  });
+  return engine.getPartials().then(partials => {
+    for (const [name, partial] of Object.entries(partials)) engine.handlebars.registerPartial(name, partial);
+    const remote = engine.handlebars.compile('{{> console/presenter-bar narrationToggle=true}}')({ consoleAvailable: false });
+    const local = engine.handlebars.compile('{{> console/presenter-bar narrationToggle=true}}')({ consoleAvailable: true });
+    for (const html of [remote, local]) {
+      assert.match(html, /Merchant &amp; Co\. demo/);
+      assert.match(html, /Braintree Sandbox/);
+      assert.match(html, /What's happening/);
+      assert.match(html, /Hide bar/);
+      assert.doesNotMatch(html, /<a /, 'the bar has no links');
+      assert.doesNotMatch(html, /aria-current/);
+      assert.doesNotMatch(html, /presenter-bar-nav|presenter-bar-sep/);
+    }
+    assert.match(remote, /<span class="presenter-bar-note">The merchant console runs on the presenting computer\.<\/span>/);
+    assert.doesNotMatch(local, /presenting computer/, 'the note is for remote viewers only');
+    assert.doesNotMatch(local, /Storefront|Merchant console<\/a>/);
+  });
+});
+
+test('the drawer opens on the left when the page says so, and the default stays on the right', () => {
+  const css = read('public/css/narration.css');
+  assert.match(css, /\.narration-drawer\[data-drawer-side="left"\] \{\s*left: 16px;\s*right: auto;\s*\}/);
+  const layout = read('views/layouts/main.hbs');
+  assert.match(layout, /<aside class="narration-drawer" id="narration-drawer" data-detail="business" data-writable="false" aria-labelledby="narration-heading" data-drawer-side="\{\{drawerSide\}\}" hidden>/);
+  const base = css.match(/\.narration-drawer \{([^}]*)\}/)[1];
+  assert.match(base, /right: 16px;/, 'the base rule is unchanged');
+});
+
+test('choosing Business or Technical in the drawer also switches the page audience', () => {
+  const calls = [];
+  const demo = { setAudience: (doc, audience, target) => calls.push({ audience, hasDocument: Boolean(doc), target }) };
+  const page = drawerPage({ demo });
+  page.api.setDetail('technical');
+  assert.equal(calls.length >= 1, true);
+  const last = calls.at(-1);
+  assert.equal(last.audience, 'technical');
+  assert.equal(last.hasDocument, true);
+  assert.ok(last.target && last.target.MerchantNarration, 'the helper gets the window, where the drawer lives');
+  page.api.setDetail('business');
+  assert.equal(calls.at(-1).audience, 'business');
+});
+
+test('the drawer still works on a page without the shared helper', () => {
+  const page = drawerPage();
+  assert.doesNotThrow(() => page.api.setDetail('technical'));
+  assert.equal(page.drawer.getAttribute('data-detail'), 'technical');
 });
 
 test('a new step scrolls the open panel to the newest step, and a closed panel does not scroll', () => {

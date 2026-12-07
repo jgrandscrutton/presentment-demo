@@ -1,16 +1,8 @@
 <aside class="presenter-bar" id="presenter-bar" aria-label="Presenter bar">
   <span class="presenter-bar-title">Merchant &amp; Co. demo</span>
-  <nav class="presenter-bar-nav" aria-label="Demo sections">
-    <ul>
-      <li><a href="/">Storefront</a></li>
-      {{#if consoleAvailable}}
-      <li class="presenter-bar-sep" aria-hidden="true">·</li>
-      <li><a href="/demo/log">Merchant console</a></li>
-      {{else}}
-      <li><span class="presenter-bar-note">The merchant console runs on the presenting computer.</span></li>
-      {{/if}}
-    </ul>
-  </nav>
+  {{#unless consoleAvailable}}
+  <span class="presenter-bar-note">The merchant console runs on the presenting computer.</span>
+  {{/unless}}
   <span class="presenter-bar-sandbox"><span class="presenter-dot" aria-hidden="true"></span>Braintree Sandbox</span>
   {{#if narrationToggle}}
   <button type="button" class="presenter-narration-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">What's happening</button>

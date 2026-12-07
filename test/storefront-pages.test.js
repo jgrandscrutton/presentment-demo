@@ -99,22 +99,24 @@ test('the shipping country list offers the UK and Ireland only, and the server r
   assert.equal(accepted.status, 302);
 });
 
-test('the basket shows the PayPal area above Checkout, with the Pay Later message above the total', async () => {
+test('the basket summary runs Total, Pay Later, Checkout, then the express payments', async () => {
   const request = browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const cart = await request('/cart');
   assert.equal(cart.status, 200);
-  const paypalAt = cart.text.indexOf('data-paypal-buttons');
-  const checkoutAt = cart.text.indexOf('class="btn btn-primary cart-checkout"');
   const totalAt = cart.text.indexOf('class="cart-summary-total"');
   const payLaterAt = cart.text.indexOf('data-paylater-message data-paylater-amount=');
-  assert.ok(paypalAt > 0 && checkoutAt > 0 && totalAt > 0 && payLaterAt > 0);
-  assert.ok(paypalAt < checkoutAt, 'PayPal area sits above Checkout');
-  assert.ok(payLaterAt < totalAt, 'Pay Later message sits above the total');
+  const checkoutAt = cart.text.indexOf('class="btn btn-primary cart-checkout"');
+  const paypalAt = cart.text.indexOf('data-paypal-buttons');
+  assert.ok(totalAt > 0 && payLaterAt > 0 && checkoutAt > 0 && paypalAt > 0);
+  assert.ok(totalAt < payLaterAt, 'the Pay Later message sits under the total');
+  assert.ok(payLaterAt < checkoutAt, 'Checkout comes after the message');
+  assert.ok(checkoutAt < paypalAt, 'the PayPal area comes after Checkout, so it stays in the first view');
+  assert.match(cart.text, /data-paylater-placement="cart" data-paylater-layout="text"/);
   assert.ok(!/href="#"/.test(cart.text));
 });
 
-test('the basket puts the PayPal buttons before the wallet note, so the buttons stay in the 1280x720 first view', async () => {
+test('the basket puts the wallet note after the PayPal buttons, and the note is Technical-only', async () => {
   const request = browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const cart = await request('/cart');
@@ -122,8 +124,45 @@ test('the basket puts the PayPal buttons before the wallet note, so the buttons 
   const availabilityAt = cart.text.indexOf('data-wallet-availability');
   const checkoutAt = cart.text.indexOf('class="btn btn-primary cart-checkout"');
   assert.ok(paypalAt > 0 && availabilityAt > 0 && checkoutAt > 0);
-  assert.ok(paypalAt < availabilityAt, 'the PayPal buttons come before the long wallet note');
-  assert.ok(availabilityAt < checkoutAt, 'the wallet note stays above Checkout');
+  assert.ok(checkoutAt < paypalAt, 'Checkout comes before the PayPal buttons');
+  assert.ok(paypalAt < availabilityAt, 'the wallet note comes after the PayPal buttons');
+  assert.match(cart.text, /<p data-wallet-availability class="payment-demo-note" data-audience="technical">/);
+});
+
+test('the basket is titled Your basket, with Continue shopping as a text link under the items', async () => {
+  const request = browser();
+  await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
+  const cart = await request('/cart');
+  assert.match(cart.text, /<h1>Your basket<\/h1>/);
+  assert.match(cart.text, /<title>Your basket/);
+  assert.match(cart.text, /<p class="cart-continue"><a href="\/devices">&larr; Continue shopping<\/a><\/p>/);
+  assert.match(cart.text, /<h2 class="cart-summary-title">Order summary<\/h2>/);
+  assert.doesNotMatch(cart.text, /Your Basket|Order Summary/);
+});
+
+test('the checkout steps share one breadcrumb, and the Pay Later slot appears once per step, under the total', async () => {
+  const request = browser();
+  await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
+  await request('/checkout/account', null, { form: { email: 'shopper@example.test' } });
+  const account = await request('/checkout');
+  assert.equal(account.status, 200);
+  assert.match(account.text, /<p class="page-breadcrumb">/);
+  assert.doesNotMatch(account.text, /checkout-breadcrumb/);
+  assert.match(account.text, /<h2 class="co-section-title">Contact details<\/h2>/);
+  assert.equal((account.text.match(/data-paylater-message/g) || []).length, 1, 'one Pay Later slot on the account step');
+  assert.ok(account.text.indexOf('class="cart-summary-total"') < account.text.indexOf('data-paylater-placement="payment"'), 'the slot sits under the total');
+  await request('/checkout/shipping', null, { form: { firstName: 'Ada', lastName: 'Lovelace', line1: '1 Test Street', city: 'London', postcode: 'EC1A 1BB', country: 'GB' } });
+  const shipping = await request('/checkout/shipping');
+  assert.equal((shipping.text.match(/data-paylater-message/g) || []).length, 1, 'one Pay Later slot on the shipping step');
+  assert.match(shipping.text, /<a href="\/checkout" class="co-change">/, 'the guest contact has a Change link');
+  const payment = await request('/checkout/payment');
+  assert.equal((payment.text.match(/data-paylater-message/g) || []).length, 1, 'one Pay Later slot on the payment step');
+  assert.match(payment.text, /<h2 class="co-section-title">Express checkout<\/h2>/);
+  assert.match(payment.text, /<h2 class="co-section-title">Or pay by card<\/h2>/);
+  assert.match(payment.text, /<p class="detail-label">Shipping to<\/p>/);
+  assert.match(payment.text, /<a href="\/checkout\/shipping" class="co-change">Change<\/a>/);
+  assert.ok(payment.text.indexOf('>Express checkout<') < payment.text.indexOf('>Or pay by card<'), 'express payments come first');
+  assert.ok(payment.text.indexOf('>Or pay by card<') < payment.text.indexOf('data-local-payments'), 'pay by bank comes last');
 });
 
 test('the basket line subtotals add up to the displayed total, in pence', async () => {
@@ -191,9 +230,29 @@ test('no shopper page carries an unbacked delivery, returns or support offer', a
 // The confirmation page renders with a fixed order, so the Technical-only rule is tested without a payment.
 function renderConfirmation(order) {
   return new Promise((resolve, reject) => {
-    app.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order }, (error, html) => (error ? reject(error) : resolve(html)));
+    app.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order }, (error, html) => (error ? reject(error) : resolve(html)));
   });
 }
+
+test('the confirmation page has one heading, Order confirmed, and labels the total as paid today', async () => {
+  const html = await renderConfirmation({ transactionId: 'preview-txn-0002', total: 1199, cart: [] });
+  assert.match(html, /<h1>Order confirmed<\/h1>/);
+  assert.doesNotMatch(html, /Order Confirmed/);
+  assert.match(html, /Paid today/);
+  assert.doesNotMatch(html, /Total paid/);
+  assert.doesNotMatch(html, /Thank you for your order!<\/h2>/);
+  assert.match(html, /Thank you for your order\. Your payment has been processed successfully\./);
+  const template = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'views', 'checkout-confirmation.hbs'), 'utf8');
+  assert.doesNotMatch(template, /<h2/, 'the confirmation page has no second heading');
+});
+
+test('the confirmation shows size and colour only when the line has them', async () => {
+  const plan = await renderConfirmation({ total: '0.00', cart: [{ displayName: 'Basic plan', emoji: '📄', quantity: 1, upfrontPrice: 0 }] });
+  assert.match(plan, /Basic plan/);
+  assert.doesNotMatch(plan, /co-summary-meta/, 'a plan line has no size or colour meta');
+  const device = await renderConfirmation({ total: '1199.00', cart: [{ displayName: 'OnePlus 13', emoji: '📱', size: '256GB', colour: 'Black Eclipse', quantity: 1, upfrontPrice: 1199 }] });
+  assert.match(device, /<p class="co-summary-meta">256GB · Black Eclipse × 1<\/p>/);
+});
 
 test('the confirmation page hides the transaction ID in Business view and shows it only in Technical view', async () => {
   const html = await renderConfirmation({ transactionId: 'preview-txn-0001', total: 1199, cart: [] });
@@ -207,4 +266,56 @@ test('the confirmation page hides the transaction ID in Business view and shows 
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
   assert.ok(css.includes(rule), 'the storefront-wide rule in style.css hides the Technical-only line in Business view');
   assert.equal(html.includes(rule), false, 'the confirmation page does not repeat the rule');
+});
+
+const fs = require('node:fs');
+const path = require('node:path');
+const readFile = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+test('a failed payment setup or quote hides the billing terms and consent, so "Preparing" never stays on screen', () => {
+  const script = readFile('public/scripts/storefront-payment.js');
+  assert.match(script, /const showBillingRows = visible => \{ for \(const row of billingRows\(\)\) row\.hidden = !visible; \};/);
+  assert.match(script, /catch \(error\) \{ feedback\.textContent = error\.message; collapseAll\(\); showBillingRows\(false\);/, 'the page setup failure hides the rows');
+  assert.match(script, /if \(version === quoteVersion\) \{ feedback\.textContent = error\.message; showBillingRows\(false\); \}/, 'a failed quote hides them too');
+  assert.match(script, /showBillingRows\(true\);/, 'a ready quote shows them again');
+  assert.match(script, /const sources = recurring \? \[paypal\.FUNDING\.PAYPAL\] : \[paypal\.FUNDING\.PAYPAL, paypal\.FUNDING\.PAYLATER\];/, 'the funding-source line stays byte-identical');
+});
+
+test('the device and plan cards stay in view at desktop widths, and release when the columns stack', () => {
+  for (const file of ['views/device-detail.hbs', 'views/plan-detail.hbs']) {
+    const view = readFile(file);
+    assert.match(view, /\.detail-visual \{[^}]*position: sticky;[^}]*top: 84px;[^}]*align-self: start;/, `${file}: the card is sticky, below the nav, and not stretched`);
+    const stacked = view.slice(view.indexOf('@media (max-width: 860px)'));
+    assert.match(stacked, /\.detail-visual \{ position: relative; top: auto; \}/, `${file}: the card scrolls with the page when the columns stack`);
+  }
+});
+
+test('the basket shows a unit price only for more than one, as "each", and the line total always', async () => {
+  const request = browser();
+  await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
+  const single = await request('/cart');
+  assert.doesNotMatch(single.text, /class="cart-item-price"/, 'one item shows only its line total');
+  const size = single.text.match(/name="size" value="([^"]*)"/)[1];
+  const colour = single.text.match(/name="colour" value="([^"]*)"/)[1];
+  await request('/cart/update', { deviceId: 'iphone-16-pro', size, colour, quantity: 2 });
+  const pair = await request('/cart');
+  assert.match(pair.text, /class="cart-item-price">[^<]+ each<\/p>/, 'two or more show the unit price as each');
+  assert.match(pair.text, /class="cart-item-subtotal">[^<]+<\/div>/, 'the line total stays');
+});
+
+test('the basket express label sits 12px above the first PayPal button, and the shared spacing is unchanged', () => {
+  const cart = readFile('views/cart.hbs');
+  assert.match(cart, /\.cart-express \.express-checkout-label \{ margin: 0; \}/);
+  assert.match(cart, /\.cart-express \[data-paypal-buttons\] > div:first-child \{ margin-top: 0; \}/);
+  const css = readFile('public/css/style.css');
+  assert.match(css, /\.express-checkout-label \{[^}]*margin: 0 0 8px; \}/, 'the shared label rule, used on the device page, is unchanged');
+  assert.match(css, /\[data-paypal-buttons\] > div \{ margin-top: 10px; \}/, 'the shared button spacing, used elsewhere, is unchanged');
+});
+
+test('the home Pay Later band is slim: 10px or less of vertical padding around the 20/1 message', () => {
+  const css = readFile('public/css/style.css');
+  const band = css.match(/\.paylater-banner \{ padding: ([\d.]+)px 0; background: #f5f7ff; \}/);
+  assert.ok(band, 'the band keeps one padding rule');
+  assert.ok(Number(band[1]) <= 10, `band padding ${band[1]}px is more than 10px`);
+  assert.match(css, /\[data-paylater-band\] \[data-paylater-message\]:not\(\[hidden\]\) \{ aspect-ratio: 20 \/ 1; \}/, 'the message still reserves its 20/1 height');
 });

@@ -1,5 +1,5 @@
 /*
- * Storefront presenter bar: hide/show toggle and current-page marker.
+ * Storefront presenter bar: hide/show toggle and the What's happening drawer toggle.
  * The remembered state is applied earlier by common.js, so this script only
  * wires the controls. Classic script, no modules.
  */
@@ -44,29 +44,12 @@
     });
   }
 
-  // "What's happening" exists only on storefront pages (the layout passes the flag). It opens the shared drawer, and is inert on console pages.
+  // "What's happening" is rendered only on storefront pages (the layout passes the flag). It opens the shared drawer.
   var narration = bar.querySelector('[data-narration-toggle]');
-  if (narration && window.location.pathname.indexOf('/demo') !== 0) {
+  if (narration) {
     narration.addEventListener('click', function () {
       if (window.MerchantNarration) window.MerchantNarration.toggle();
     });
-  }
-
-  // The storefront link is current on every shop page, not only on "/", but only when no other bar link matches the page.
-  var links = bar.querySelectorAll('a[href]');
-  var inConsole = window.location.pathname.indexOf('/demo') === 0;
-  var matches = 0;
-  var index;
-  for (index = 0; index < links.length; index += 1) {
-    if (links[index].pathname === window.location.pathname) matches += 1;
-  }
-  for (index = 0; index < links.length; index += 1) {
-    var link = links[index];
-    if (link.pathname === window.location.pathname) {
-      link.setAttribute('aria-current', 'page');
-    } else if (link.getAttribute('href') === '/' && !inConsole && matches === 0) {
-      link.setAttribute('aria-current', 'true');
-    }
   }
 
   sync();
