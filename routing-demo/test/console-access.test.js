@@ -159,8 +159,12 @@ test('a LAN HOST refusal names the fix instead of pointing at localhost', async 
     const page = await request('/demo/log', { headers: { host: '192.168.1.20:3000', accept: 'text/html' } });
     assert.equal(page.status, 403);
     const text = page.text.replaceAll('&#x3D;', '=');
-    assert.match(text, /HOST=0\.0\.0\.0/);
-    assert.match(text, /http:\/\/localhost on the presenting computer/);
+    assert.match(text, /<p class="error-message">The console only opens on the presenting computer\. Open it there\./);
+    const technical = text.match(/<p class="error-message" data-audience="technical">[^<]*HOST=0\.0\.0\.0[^<]*<\/p>/);
+    assert.ok(technical, 'the HOST instruction sits in the Technical-only paragraph');
+    const business = text.replace(technical[0], '');
+    assert.doesNotMatch(business, /HOST/, 'Business view names no environment variable');
+    assert.doesNotMatch(text, /http:\/\/localhost/, 'the refusal page names no localhost URL');
 
     const api = await request('/api/demo/transactions', { headers: { host: '192.168.1.20:3000' } });
     assert.equal(api.status, 403);
@@ -190,6 +194,7 @@ test('a refused console page is a branded page with no console links, and the AP
     assert.equal(page.status, 403);
     assert.match(page.type, /text\/html/);
     assert.match(page.text, /runs on the presenting computer/);
+    assert.match(page.text, /<p class="error-message">Open it there\. The storefront is still available here\.<\/p>/, 'the message does not repeat the heading');
     assert.match(page.text, /href="\/"/, 'the storefront link is kept');
     assert.doesNotMatch(page.text, /href="\/demo/, 'no console navigation that would refuse again');
 

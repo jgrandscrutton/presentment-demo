@@ -586,13 +586,22 @@ test('browser dispute UI polls without reload, preserves drafts, and uses textCo
   assert.match(script, /window\.confirm/);
   assert.match(view, /aria-live="polite"/);
   assert.match(view, /Chargebacks on this demo's sales\. Accept them or send evidence from here\.</);
+  assert.match(script, /Sample only\. It was made for this demo and does not exist in Braintree, so it cannot be checked or actioned\./);
+  assert.doesNotMatch(script, /Sample only\. It was signed locally/, 'business copy names no SDK detail');
+  assert.match(script, /The sample was not recorded\. Try again\./);
+  assert.doesNotMatch(script, /sample was signed/, 'the failure copy names no SDK step');
   // One page-level live region for action outcomes. The card status line stays non-live.
   assert.match(view, /<p id="dispute-action-status"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.doesNotMatch(view, /<div id="dispute-list"[^>]*aria-live/);
   const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'disputes.css'), 'utf8');
   assert.doesNotMatch(css, /dispute-tool-status\[data-state="(?:success|error)"\]::before/);
   // The empty state's run link is rendered from the request-time preset, never a literal id.
-  assert.match(view, /<a class="primary-link" href="\{\{chargebackPreset\.href\}\}">Run a chargeback dispute<\/a>/);
+  assert.match(view, /<a class="secondary-link" href="\{\{chargebackPreset\.href\}\}">Run a chargeback dispute<\/a>/);
+  assert.match(view, /No disputes yet\. After a chargeback payment, come back and check again, or send a sample\./);
+  assert.doesNotMatch(view, /the link below/, 'the run control is styled as a button, so the copy does not call it a link');
+  assert.match(view, /No disputes yet\. Check again once one arrives, or send a sample\./, 'the no-route branch');
+  assert.doesNotMatch(view, /Run a chargeback dispute from this console/, 'the sentence does not restate the link');
+  assert.doesNotMatch(view, /Check after a sale/);
   assert.match(view, /No dispute test route in this Sandbox\./);
   assert.doesNotMatch(view, /gbp-dispute|usd-dispute|eur-dispute/);
 });
@@ -644,4 +653,15 @@ test('with no dispute test route, or no readable catalogue, the page has no run 
   assert.equal(unreadable.status, 200, 'the page still renders without a catalogue list');
   assert.equal(unreadable.body.chargebackPreset, null);
   assert.equal(unreadable.body.saleTitlesJson, '{}');
+});
+
+test('the dispute card reads Accept, then Add text evidence, then Finalise, and Activity is a tertiary link after the actions', () => {
+  const script = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'demo-disputes.js'), 'utf8');
+  const accept = script.indexOf('buttons.append(accept);');
+  const evidence = script.indexOf('buttons.append(evidence);');
+  const finalize = script.indexOf('buttons.append(finalize);');
+  assert.ok(accept > 0, 'Accept is appended first');
+  assert.ok(accept < evidence && evidence < finalize, 'the evidence disclosure sits between Accept and Finalise');
+  assert.match(script, /node\('a', 'tertiary-link', 'Open this payment in Activity'\)/);
+  assert.doesNotMatch(script, /node\('a', 'secondary-link', 'Open this payment in Activity'\)/);
 });

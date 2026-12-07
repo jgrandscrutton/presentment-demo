@@ -29,7 +29,7 @@
           <input type="hidden" name="_csrf" value="{{csrfToken}}">
           <label for="presenter-passcode">Presenter passcode</label>
           <input id="presenter-passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
-          <button class="primary-button" type="submit">Open routing rules</button>
+          <button class="primary-button" type="submit">Unlock routing rules</button>
         </form>
         <p class="route-technical-note" data-audience="technical">The passcode is never shown in the browser or stored with the routing rules. The tool can assign active Sandbox merchant accounts to one-time and recurring routes. It cannot accept credentials, create merchant accounts or change account capabilities.</p>
       {{else}}
@@ -41,7 +41,6 @@
             <span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE</code> in the local environment, then restart the demo. No default passcode exists.</span>
           </div>
         </div>
-        <a class="secondary-link route-next" href="/demo/preflight">Open the readiness check</a>
       {{/if}}
     </main>
   {{else}}
@@ -55,7 +54,7 @@
           <span class="route-session">Signed in for up to 8 hours</span>
           <form action="/demo/routes/logout" method="post">
             <input type="hidden" name="_csrf" value="{{csrfToken}}">
-            <button class="secondary-button" type="submit">Lock controls</button>
+            <button class="secondary-button" type="submit">Lock routing rules</button>
           </form>
         </div>
       </section>
@@ -141,7 +140,7 @@
             <span class="status-icon" aria-hidden="true">!</span>
             <div>
               <strong>No active currencies yet</strong>
-              <span>Refresh the readiness check before editing the routing rules.</span>
+              <span>Refresh the <a href="/demo/preflight">readiness check</a> before editing the routing rules.</span>
             </div>
           </div>
         {{/if}}
@@ -150,7 +149,7 @@
           <span class="status-icon" aria-hidden="true">!</span>
           <div>
             <strong>Editing is unavailable</strong>
-            <span>Open the readiness check and refresh the merchant account details first.</span>
+            <span>Open the <a href="/demo/preflight">readiness check</a> and refresh the merchant account details first.</span>
           </div>
         </div>
       {{/if}}

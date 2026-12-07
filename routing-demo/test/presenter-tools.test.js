@@ -242,5 +242,6 @@ test('the readiness check has a Reset demo section that is wired to the local re
   const view = read('views', 'demo-preflight.hbs');
   assert.match(view, /id="reset-demo"/);
   assert.match(view, /id="presenter-reset-button"[^>]*data-reset-endpoint="\/demo\/log\/reset"/);
-  assert.match(view, /href="\/demo\/routes"/);
+  assert.match(view, /href="\/demo\/routes#restore"/);
+  assert.doesNotMatch(view, /Open routing rules/);
 });

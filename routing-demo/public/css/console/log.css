@@ -364,20 +364,6 @@ details[open] .log-chevron {
 }
 
 /* Empty state: the shared message with one action. */
-.log-shell .empty-state a[href="/demo/payments"] {
-  align-items: center;
-  background: var(--color-accent);
-  border-radius: var(--radius-sm);
-  color: var(--color-on-accent);
-  display: inline-flex;
-  font-size: var(--text-md);
-  font-weight: 600;
-  justify-self: start;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  text-decoration: none;
-}
-
 .log-shell .empty-state p {
   margin: 0 0 var(--space-2);
 }

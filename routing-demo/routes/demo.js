@@ -27,7 +27,6 @@ const {
 const { resolveRoute } = require('../lib/routing/resolve-route');
 const { lowValueExemptionLimitFor } = require('../lib/three-d-secure');
 const { assertSandboxConfiguration } = require('../lib/braintree/config');
-const { ALSO_AVAILABLE } = require('../presentation/story');
 
 const RUNNER_PATH = '/demo/payments';
 const LOG_PATH = '/demo/log';
@@ -237,7 +236,6 @@ function baseViewModel(state) {
     leadScenarios: [],
     morePresets: [],
     morePaymentTypesOpen: false,
-    alsoAvailable: ALSO_AVAILABLE.map((entry) => ({ ...entry })),
     recurringModels: Object.entries(RECURRING_MODEL_LABELS).map(([value, label]) => ({
       value,
       label,

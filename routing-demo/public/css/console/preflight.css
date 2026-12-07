@@ -232,10 +232,6 @@
   color: var(--color-danger);
 }
 
-.preflight-reset > .secondary-button {
-  margin-top: var(--space-1);
-}
-
 #reset-demo code {
   overflow-wrap: anywhere;
 }

@@ -7,12 +7,19 @@
 
 const path = require('node:path');
 const exphbs = require('express-handlebars');
+const { ALSO_AVAILABLE } = require('./presentation/story');
 
 const VIEWS_DIRECTORY = path.join(__dirname, 'views');
 const CONSOLE_BRAND = 'Merchant & Co.';
 
 function consoleTitle(title) {
   return String(title || '').trim();
+}
+
+// The presenter notes sit in every console page's footer, including the error
+// pages, which get no res.locals. The partial reads them through this helper.
+function alsoAvailableEntries() {
+  return ALSO_AVAILABLE.map((entry) => ({ ...entry }));
 }
 
 /**
@@ -29,6 +36,7 @@ function createViewEngine() {
       eq: (a, b) => a === b,
       gt: (a, b) => a > b,
       consoleTitle,
+      alsoAvailableEntries,
     },
   });
 }
@@ -36,6 +44,7 @@ function createViewEngine() {
 module.exports = {
   CONSOLE_BRAND,
   VIEWS_DIRECTORY,
+  alsoAvailableEntries,
   consoleTitle,
   createViewEngine,
 };

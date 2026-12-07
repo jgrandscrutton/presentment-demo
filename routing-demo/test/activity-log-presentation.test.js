@@ -15,7 +15,7 @@ const {
 
 const template = createViewEngine();
 const ROOT = path.join(__dirname, '..');
-const SAMPLE_LABEL = 'Sample (signed locally by the Braintree SDK)';
+const SAMPLE_LABEL = 'Sample (made for this demo)';
 
 function account(overrides = {}) {
   return {
@@ -307,6 +307,8 @@ test('sample webhooks are labelled as sample, never operable, and never linked t
   const real = byId.get('real-hook');
 
   assert.equal(sample.eventTypeLabel, SAMPLE_LABEL);
+  assert.doesNotMatch(sample.operationReason, /signed locally|Braintree SDK/, 'business copy names no SDK detail');
+  assert.match(sample.operationReason, /made for this demo only and do not exist in Braintree/);
   assert.equal(sample.canOperate, false);
   assert.equal(sample.controlPanelUrl, null);
   assert.equal(sample.scenarioLabel, 'Subscription went past due');
@@ -407,7 +409,7 @@ test('the empty state links to Run a payment and keeps the no-match heading', as
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   assert.match(html, /<strong>No payments yet<\/strong>/);
-  assert.match(html, /<a href="\/demo\/payments">Run a payment<\/a>/);
+  assert.match(html, /<a class="primary-link" href="\/demo\/payments">Run a payment<\/a>/);
   assert.match(html, /1 route decision hidden in this view\./);
   assert.match(html, /<a href="\/demo\/log\?view=all">Show all events<\/a>/);
   assert.doesNotMatch(html, /No events match these filters/);
@@ -439,10 +441,14 @@ test('a filter that hides every payment says so, and the route-only message stay
   assert.doesNotMatch(html, /No payments yet/);
 });
 
-test('the Activity page links to the reports page from its head', async () => {
+test('the Activity lead names Reports as the place for storefront sales, with no separate Open reports link', async () => {
   const model = buildDemoLogViewModel({ service: catalogService(), store: storeWith([]) });
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
-  assert.match(html, /<a class="tertiary-link" href="\/demo\/reports">Open reports<\/a>/);
+  assert.doesNotMatch(html, /Open reports/);
+  assert.match(
+    html,
+    /<p class="page-lead">Payments run from this console, with proof of where each went\. Storefront sales show in <a href="\/demo\/reports">Reports<\/a>\.<\/p>/
+  );
 });
 
 test('rows stay newest first and no row is open until a presenter or deep link opens it', async () => {
@@ -617,11 +623,14 @@ test('the account check is green only for a matched account on a payment that di
   assert.equal(rows.get('not-matched').verificationTone, 'failed');
 });
 
-test('an empty store says No activity yet, and a filter that hides everything says so', async () => {
+test('an empty store hides the filters and count, and a filter that hides everything keeps them', async () => {
   const empty = buildDemoLogViewModel({ service: catalogService(), store: storeWith([]) });
   const emptyHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), empty);
-  assert.match(emptyHtml, /<strong>No activity yet<\/strong>/);
-  assert.match(emptyHtml, /Run a payment to see it here\./);
+  assert.match(emptyHtml, /<strong>No payments yet<\/strong>/);
+  assert.match(emptyHtml, /Payments you run from this console appear here\./);
+  assert.match(emptyHtml, /<a class="primary-link" href="\/demo\/payments">Run a payment<\/a>/);
+  assert.doesNotMatch(emptyHtml, /class="log-filters"/);
+  assert.doesNotMatch(emptyHtml, /Showing 0 of 0 events/);
   assert.doesNotMatch(emptyHtml, /No events match these filters/);
 
   // Only a route decision is recorded, and the default view hides it.
@@ -633,6 +642,7 @@ test('an empty store says No activity yet, and a filter that hides everything sa
   assert.equal(filteredOut.nothingRecorded, false);
   const filteredHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), filteredOut);
   assert.match(filteredHtml, /<strong>No payments yet<\/strong>/);
+  assert.match(filteredHtml, /class="log-filters"/);
   assert.doesNotMatch(filteredHtml, /No activity yet/);
 });
 

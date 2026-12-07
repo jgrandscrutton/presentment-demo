@@ -506,7 +506,7 @@ test('transaction log template escapes values and has no reset control', async (
   );
 
   assert.match(html, /Transaction activity/);
-  assert.match(html, /Every payment, with proof of where it went\./);
+  assert.match(html, /Payments run from this console, with proof of where each went\. Storefront sales show in <a href="\/demo\/reports">Reports<\/a>\./);
   assert.match(html, /3D Secure/);
   assert.match(html, /data-event-id="transaction-current"/);
   assert.match(html, /Checking live Braintree status/);
@@ -712,8 +712,10 @@ test('the empty state says nothing is recorded only when the store is empty', as
   const empty = buildDemoLogViewModel({ service: catalogService(), store: storeWith([]) });
   assert.equal(empty.nothingRecorded, true);
   const emptyHtml = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), empty);
-  assert.match(emptyHtml, /No activity yet/);
-  assert.match(emptyHtml, /Run a payment to see it here\./);
+  assert.match(emptyHtml, /<strong>No payments yet<\/strong>/);
+  assert.match(emptyHtml, /Payments you run from this console appear here\./);
+  assert.doesNotMatch(emptyHtml, /No activity yet/);
+  assert.doesNotMatch(emptyHtml, /class="log-filters"/);
   assert.doesNotMatch(emptyHtml, /No events match these filters/);
 
   const filteredOut = buildDemoLogViewModel({

@@ -496,7 +496,7 @@
       'p',
       'action-status',
       isSample
-        ? 'Sample only. It was signed locally for this demo, so it cannot be checked or actioned.'
+        ? 'Sample only. It was made for this demo and does not exist in Braintree, so it cannot be checked or actioned.'
         : canAct
           ? 'Checking live Braintree dispute status…'
           : 'Not linked to a sale made in this demo, so it is read-only.'
@@ -505,10 +505,9 @@
     // Not live: outcomes are announced by #dispute-action-status. Focusable so focus
     // has somewhere to land when the action control it was on is disabled.
     status.setAttribute('tabindex', '-1');
-    actions.append(status);
-
     // Only a linked real sale can be opened in Activity, and only once its id is known.
     const saleEventId = dispute.linked && !isSample ? dispute.saleEventId : null;
+    // Reading and tab order: Accept dispute, Add text evidence, then Finalise evidence.
     const buttons = node('div', 'action-buttons');
     if (canAct) {
       const accept = node('button', 'secondary-button', 'Accept dispute');
@@ -517,13 +516,7 @@
       accept.dataset.focusKey = 'accept';
       describedBy(accept);
       accept.addEventListener('click', () => performAction(card, 'accept'));
-      const finalize = node('button', 'secondary-button', 'Finalise evidence');
-      finalize.type = 'button';
-      finalize.dataset.disputeAction = 'finalize';
-      finalize.dataset.focusKey = 'finalize';
-      describedBy(finalize);
-      finalize.addEventListener('click', () => performAction(card, 'finalize'));
-      buttons.append(accept, finalize);
+      buttons.append(accept);
 
       const evidence = node('details', 'dispute-evidence');
       // Shown by syncEvidence only where Braintree allows evidence.
@@ -553,17 +546,26 @@
       submitEvidence.addEventListener('click', () => performAction(card, 'evidence'));
       evidenceForm.append(evidenceLabel, textarea, note, submitEvidence);
       evidence.append(evidenceToggle, evidenceForm);
+      buttons.append(evidence);
 
-      actions.append(evidence);
+      const finalize = node('button', 'secondary-button', 'Finalise evidence');
+      finalize.type = 'button';
+      finalize.dataset.disputeAction = 'finalize';
+      finalize.dataset.focusKey = 'finalize';
+      describedBy(finalize);
+      finalize.addEventListener('click', () => performAction(card, 'finalize'));
+      buttons.append(finalize);
     }
+
+    if (buttons.children.length > 0) actions.append(buttons);
+    actions.append(status);
 
     if (saleEventId) {
-      const saleLink = node('a', 'secondary-link', 'Open this payment in Activity');
+      const saleLink = node('a', 'tertiary-link', 'Open this payment in Activity');
       saleLink.dataset.disputeSaleLink = '';
       saleLink.href = `/demo/log#event-${encodeURIComponent(saleEventId)}`;
-      buttons.append(saleLink);
+      actions.append(saleLink);
     }
-    if (buttons.children.length > 0) actions.insertBefore(buttons, status);
 
     const technical = node('dl', 'dispute-technical');
     technical.setAttribute('data-audience', 'technical');
@@ -793,7 +795,7 @@
         sampleStatus,
         payload.recorded
           ? `Recorded: ${label}. It is marked as a sample.`
-          : 'The sample was signed but not recorded. Try again.',
+          : 'The sample was not recorded. Try again.',
         payload.recorded ? 'success' : 'error'
       );
       await refreshActivity();

@@ -10,7 +10,7 @@
     </section>
 
     <section class="runner-section" id="runner" aria-labelledby="runner-title">
-      <h2 id="runner-title" class="visually-hidden">Run a payment</h2>
+      <h2 id="runner-title" class="visually-hidden">Choose a payment</h2>
       {{#unless catalogAvailable}}
         <div class="catalog-unavailable" role="alert">
           <div>
@@ -25,10 +25,6 @@
 
       {{#if scenarios.length}}
         <div class="surface scenario-picker">
-          <div class="scenario-picker-heading">
-            <h3>Choose a payment</h3>
-            <p>Start with these. Each fills in safe test values.</p>
-          </div>
           <div class="scenario-presets scenario-presets--lead" role="group" aria-label="Lead payment presets">
             {{#each leadScenarios}}
               {{> runner/preset-button}}
@@ -36,7 +32,7 @@
           </div>
           {{#if morePresets.length}}
             <details class="more-payment-types"{{#if morePaymentTypesOpen}} open{{/if}}>
-              <summary>More payment types <small>{{morePresets.length}} more, including the bank check and disputes</small></summary>
+              <summary>More payment types <small>{{morePresets.length}} more, such as disputes. Each fills in safe test values.</small></summary>
               <div class="scenario-presets" role="group" aria-label="More payment presets">
                 {{#each morePresets}}
               {{> runner/preset-button}}
@@ -152,7 +148,7 @@
               </div>
               <div class="recurring-option-grid">
                 <label>
-                  <span>Who runs the schedule</span>
+                  <span>Billing schedule</span>
                   <select id="recurring-model" name="recurringModel" aria-describedby="recurring-availability" {{#unless catalogAvailable}}disabled{{/unless}}>
                     {{#each recurringModels}}
                       <option value="{{value}}"{{#if (eq value ../initialRecurringModel)}} selected{{/if}}>{{label}}</option>
@@ -200,22 +196,6 @@
               </span>
             </div>
 
-            <fieldset id="card-fields" class="card-fields is-disabled" disabled>
-              <legend>Card details</legend>
-              <div class="hosted-field-group hosted-field-wide">
-                <span id="card-number-label" class="hosted-field-label">Card number</span>
-                <div id="card-number" class="hosted-field" role="group" aria-labelledby="card-number-label"></div>
-              </div>
-              <div class="hosted-field-group">
-                <span id="expiration-date-label" class="hosted-field-label">Expiry</span>
-                <div id="expiration-date" class="hosted-field" role="group" aria-labelledby="expiration-date-label"></div>
-              </div>
-              <div class="hosted-field-group">
-                <span id="cvv-label" class="hosted-field-label">Security code</span>
-                <div id="cvv" class="hosted-field" role="group" aria-labelledby="cvv-label"></div>
-              </div>
-            </fieldset>
-
             <section id="three-d-secure-panel" class="three-d-secure-panel" aria-labelledby="three-d-secure-title" hidden>
               <div class="three-d-secure-heading">
                 <h4 id="three-d-secure-title">3D Secure 2 bank check</h4>
@@ -249,42 +229,60 @@
               <p id="three-d-secure-raw-status" class="three-d-secure-raw-status" data-audience="technical" hidden>Braintree status: <code id="three-d-secure-raw-status-code"></code></p>
             </section>
 
+            <fieldset id="card-fields" class="card-fields is-disabled" disabled>
+              <legend>Card details</legend>
+              <p class="sandbox-card-hint" id="sandbox-card-hint" hidden>
+                Test card <code id="standard-card-number">4111 1111 1111 1111</code>, any future expiry, any 3-digit security code.
+                <button id="copy-standard-card" class="copy-card-button" type="button">Copy card number</button>
+              </p>
+              <p class="sandbox-card-hint" id="dispute-card-hint" hidden>
+                Dispute test card <code id="dispute-card-number">4023 8984 9398 8028</code>, any future expiry, any 3-digit security code. Braintree settles the sale and then opens a Sandbox dispute.
+                <button id="copy-dispute-card" class="copy-card-button" type="button">Copy card number</button>
+              </p>
+              <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+              <div class="hosted-field-group hosted-field-wide">
+                <span id="card-number-label" class="hosted-field-label">Card number</span>
+                <div id="card-number" class="hosted-field" role="group" aria-labelledby="card-number-label"></div>
+              </div>
+              <div class="hosted-field-group">
+                <span id="expiration-date-label" class="hosted-field-label">Expiry</span>
+                <div id="expiration-date" class="hosted-field" role="group" aria-labelledby="expiration-date-label"></div>
+              </div>
+              <div class="hosted-field-group">
+                <span id="cvv-label" class="hosted-field-label">Security code</span>
+                <div id="cvv" class="hosted-field" role="group" aria-labelledby="cvv-label"></div>
+              </div>
+            </fieldset>
+
             <section id="paypal-fields" class="paypal-fields" aria-labelledby="paypal-fields-title" hidden>
               <h4 id="paypal-fields-title">Pay with PayPal Sandbox</h4>
               <p id="paypal-flow-copy" class="paypal-flow-copy">Approve the payment in the PayPal window. PayPal sign-in details never reach Merchant &amp; Co.</p>
-              <div id="paypal-button" class="paypal-button" aria-live="polite"></div>
-              <div id="paypal-paylater-button" class="paypal-button paypal-paylater-button" hidden></div>
-              <div id="paypal-messages" class="paypal-messages" hidden></div>
               <p class="paypal-sandbox-hint">Use a PayPal Sandbox buyer account. Closing the PayPal window is safe, and you can try again.</p>
             </section>
 
-            <p class="sandbox-card-hint" id="sandbox-card-hint" hidden>
-              Test card <code id="standard-card-number">4111 1111 1111 1111</code>, any future expiry, any 3-digit security code.
-              <button id="copy-standard-card" class="copy-card-button" type="button">Copy card number</button>
-            </p>
-            <p class="sandbox-card-hint" id="dispute-card-hint" hidden>
-              Dispute test card <code id="dispute-card-number">4023 8984 9398 8028</code>, any future expiry, any 3-digit security code. Braintree settles the sale and then opens a Sandbox dispute.
-              <button id="copy-dispute-card" class="copy-card-button" type="button">Copy card number</button>
-            </p>
-            <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
             <div class="checkout-actionbar">
-            <div id="checkout-status" class="checkout-status" role="status" aria-live="polite" tabindex="-1">
-              {{#if catalogAvailable}}Checking where this payment goes…{{else}}Braintree isn't reachable. Try again to re-enable payments.{{/if}}
-            </div>
+              <div id="checkout-status" class="checkout-status" role="status" aria-live="polite" tabindex="-1">
+                {{#if catalogAvailable}}Checking where this payment goes…{{else}}Braintree isn't reachable. Try again to re-enable payments.{{/if}}
+              </div>
 
-            <div class="checkout-actions">
-              <button id="preview-route" class="secondary-button" type="button" {{#unless catalogAvailable}}disabled{{/unless}}>Check where it goes</button>
-              <button id="run-payment" class="primary-button" type="submit" disabled>
-                <span id="run-payment-label">Run the test payment</span>
-              </button>
-            </div>
+              <div class="checkout-actions">
+                <div id="paypal-actions" class="paypal-actions" hidden>
+                  <div id="paypal-button" class="paypal-button" aria-live="polite"></div>
+                  <div id="paypal-paylater-button" class="paypal-button paypal-paylater-button" hidden></div>
+                  <div id="paypal-messages" class="paypal-messages" hidden></div>
+                </div>
+                <button id="preview-route" class="secondary-button" type="button" hidden {{#unless catalogAvailable}}disabled{{/unless}}>Check again</button>
+                <button id="run-payment" class="primary-button" type="submit" disabled>
+                  <span id="run-payment-label">Run the test payment</span>
+                </button>
+              </div>
             </div>
           </form>
 
           <section id="recurring-actions" class="recurring-actions" aria-labelledby="recurring-actions-title" hidden>
             <h4 id="recurring-actions-title">What next with this saved payment method?</h4>
             <p id="recurring-action-status" role="status" aria-live="polite"></p>
-            <p class="recurring-next"><a id="recurring-next-link" href="{{homePresetHref}}" hidden>Run a payment</a></p>
+            <p class="recurring-next"><a id="recurring-next-link" href="{{homePresetHref}}" hidden>Run the approved purchase</a></p>
             <div class="recurring-action-buttons">
               <button id="run-next-cycle" class="primary-button" type="button">Run next billing cycle</button>
               <button id="run-vault-one-time" class="secondary-button" type="button">Charge a one-time payment with this card</button>
@@ -320,12 +318,6 @@
           </p>
           <p id="route-reason-detail" class="route-reason-detail" data-audience="technical" hidden></p>
 
-          <div id="next-step" class="next-step" hidden>
-            <p id="next-step-copy"></p>
-            <a id="next-step-link" class="next-step-link" href="/demo/log">Open this payment in Activity</a>
-            <a id="next-step-secondary-link" class="next-step-link next-step-secondary" href="/demo/log" hidden>Open this payment in Activity</a>
-          </div>
-
           <p id="proof-placeholder" class="proof-placeholder">Braintree's answer appears here after you pay.</p>
 
           <div class="verification-card status" id="verification-card" hidden>
@@ -348,6 +340,15 @@
             <p id="expected-returned-summary" class="expected-returned-summary" role="status"></p>
           </section>
 
+          <div id="next-step" class="next-step" hidden>
+            <p id="next-step-copy"></p>
+            <a id="next-step-link" class="tertiary-link next-step-link" href="/demo/log">Open this payment in Activity</a>
+            <a id="next-step-secondary-link" class="tertiary-link next-step-link next-step-secondary" href="/demo/log" hidden></a>
+            <a id="control-panel-link" class="tertiary-link control-panel-link" href="https://sandbox.braintreegateway.com/" target="_blank" rel="noopener noreferrer" hidden>
+              <span id="control-panel-link-label">Open in the Braintree Sandbox Control Panel</span> <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+
           <dl id="three-d-secure-proof" class="proof-list" data-audience="technical" hidden>
             <div><dt>Bank check policy</dt><dd id="three-d-secure-policy-proof">—</dd></div>
             <div id="three-d-secure-result-rows" class="proof-result-rows" hidden>
@@ -363,7 +364,7 @@
 
           <dl id="recurring-proof" class="proof-list" hidden>
             <div><dt>Billing</dt><dd id="recurring-model-proof">—</dd></div>
-            <div><dt>Sent to Braintree as</dt><dd id="transaction-source-proof">—</dd></div>
+            <div><dt>Charge type</dt><dd id="transaction-source-proof">—</dd></div>
             <div data-audience="technical"><dt>Technical value</dt><dd><code id="transaction-source-code">—</code></dd></div>
           </dl>
 
@@ -397,9 +398,6 @@
             <pre id="result-json">No payment has been sent.</pre>
           </details>
 
-          <a id="control-panel-link" class="control-panel-link" href="https://sandbox.braintreegateway.com/" target="_blank" rel="noopener noreferrer" hidden>
-            <span id="control-panel-link-label">Open in the Braintree Sandbox Control Panel</span> <span aria-hidden="true">↗</span>
-          </a>
         </section>
       </div>
 
@@ -410,76 +408,6 @@
         </div>
         <ol id="narration-steps" class="narration-steps" aria-labelledby="narration-title"></ol>
       </section>
-    </section>
-
-    <section class="presenter-notes" id="presenter-notes" aria-labelledby="presenter-notes-title" tabindex="-1" hidden>
-      <div class="presenter-notes-heading">
-        <h2 id="presenter-notes-title">Presenter notes</h2>
-        <button id="presenter-notes-close" class="secondary-button" type="button">Close notes</button>
-      </div>
-      <p class="presenter-notes-intro">Test values for the Braintree Sandbox only. They are not real cards or credentials. The full list is in the Sandbox test data guide.</p>
-
-      <div class="presenter-notes-section">
-        <h3>Running order</h3>
-        <p>The four lead presets come first, in this order. Everything else is under More payment types.</p>
-        <ol class="presenter-notes-list">
-          <li>The home one-time purchase: the approved payment.</li>
-          <li>PayPal: the PayPal purchase. PayPal decides whether Pay Later is offered.</li>
-          <li>Recurring billing: the schedule you run from this server.</li>
-          <li>Bank decline: the simulated decline.</li>
-        </ol>
-        <p>Under More payment types: the bank check (if this Sandbox has a bank check route), authorise now and capture later, the chargeback dispute, the no merchant account preset, the Braintree Subscription, and other currencies.</p>
-        <p>PayPal outcomes and the Braintree rejection: use Simulate the result. PayPal shows it in Business view; for a card, switch to Technical view first.</p>
-        <p>Optional, and it leaves this console: the storefront's billing models are linked from the presenter bar (Billing models and Billing).</p>
-      </div>
-
-      <div class="presenter-notes-section">
-        <h3>Not shown live</h3>
-        <ul class="presenter-notes-list">
-          {{#each alsoAvailable}}
-            <li><strong>{{name}}</strong>: {{availability}}. {{reason}}</li>
-          {{/each}}
-        </ul>
-      </div>
-
-      <div class="presenter-notes-section">
-        <h3>Test cards</h3>
-        <table class="presenter-notes-table">
-          <thead><tr><th scope="col">Use</th><th scope="col">Card number</th><th scope="col">Expiry</th></tr></thead>
-          <tbody>
-            <tr><td>Standard payment</td><td><code>4111 1111 1111 1111</code></td><td>Any future date</td></tr>
-            <tr><td>Bank check: no challenge</td><td><code>4000 0000 0000 2701</code></td><td>01/29</td></tr>
-            <tr><td>Bank check: challenge</td><td><code>4000 0000 0000 2503</code></td><td>01/29</td></tr>
-            <tr><td>Bank check: fails without a challenge</td><td><code>4000 0000 0000 2925</code></td><td>01/29</td></tr>
-            <tr><td>Bank check: fails after a challenge</td><td><code>4000 0000 0000 2370</code></td><td>01/29</td></tr>
-            <tr><td>Dispute</td><td><code>4023 8984 9398 8028</code></td><td>Any future date</td></tr>
-          </tbody>
-        </table>
-        <p>Any 3-digit security code works with every card.</p>
-      </div>
-
-      <div class="presenter-notes-section">
-        <h3>Bank check challenge</h3>
-        <p>The console does not say what to enter in the bank's challenge window. Follow the Sandbox page as it appears.</p>
-        <p>For <strong>No challenge</strong> on a bank-check route, type <code>4000 0000 0000 2701</code>. A standard card such as <code>4111 1111 1111 1111</code> can trigger a challenge on that route.</p>
-        <p>If a Sandbox page asks for a code, enter <code>1234</code>.</p>
-        <p>The card you type decides the bank check, not the choice above it. If you choose <strong>Fails</strong> but Braintree authenticates the card, the console stops and asks for the failure test card. No payment request is sent.</p>
-      </div>
-
-      <div class="presenter-notes-section">
-        <h3>PayPal Sandbox buyer</h3>
-        <p>Sign in with a PayPal Sandbox buyer account. Each payment needs a fresh approval, so do not reuse an earlier one. Closing the PayPal window returns you to this page.</p>
-      </div>
-
-      <div class="presenter-notes-section">
-        <h3>Dispute evidence</h3>
-        <p>Run the dispute preset, then open <a href="/demo/disputes">Disputes</a>. Accept the dispute, or enter <code>compelling_evidence</code> or <code>losing_evidence</code> as the evidence text and finalise it. Evidence text is limited to 4,000 characters.</p>
-      </div>
-
-      <div class="presenter-notes-section">
-        <h3>Trigger amounts</h3>
-        <p>The decline results fill in a fixed Sandbox trigger amount for the currency they use. Do not change it. These are test triggers, not converted prices.</p>
-      </div>
     </section>
 
   </main>

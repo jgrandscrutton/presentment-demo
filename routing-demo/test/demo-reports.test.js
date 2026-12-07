@@ -460,22 +460,35 @@ async function startReportsApp(t, { transactions = [] } = {}) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('the reports head links to the activity log as a quiet secondary link', async (t) => {
+test('the reports head has no activity-log link, and its lead says storefront sales are included', async (t) => {
   const base = await startReportsApp(t);
   const page = await fetch(`${base}/demo/reports?window=24h`);
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /<a class="tertiary-link" href="\/demo\/log">Open the activity log<\/a>/);
+  assert.doesNotMatch(html, /Open the activity log/);
+  assert.match(html, /Includes storefront sales\./);
 });
 
-test('an empty 24-hour window renders one empty state with the run and 7-day links, and no table', async (t) => {
+test('the time window is a two-link switch in the page head, with the active window marked and no submit button', async (t) => {
+  const base = await startReportsApp(t);
+  const page = await fetch(`${base}/demo/reports?window=7d`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<nav class="window-switch" aria-label="Show payments from">/);
+  assert.match(html, /<a href="\/demo\/reports\?window=24h">Last 24 hours<\/a>/);
+  assert.match(html, /<a href="\/demo\/reports\?window=7d" aria-current="true">Last 7 days<\/a>/);
+  assert.doesNotMatch(html, /Update report/);
+  assert.doesNotMatch(html, /<select name="window">/);
+});
+
+test('an empty 24-hour window renders one empty state with the run link, and no table', async (t) => {
   const base = await startReportsApp(t);
   const page = await fetch(`${base}/demo/reports?window=24h`);
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /<strong id="empty-title">No payments in the last 24 hours<\/strong>/);
-  assert.match(html, /<a class="primary-button" href="\/demo\/payments">Run a payment<\/a>/);
-  assert.match(html, /<a class="secondary-link" href="\/demo\/reports\?window=7d">Show last 7 days<\/a>/);
+  assert.match(html, /<a class="primary-link" href="\/demo\/payments">Run a payment<\/a>/);
+  assert.doesNotMatch(html, /Show last 7 days/);
   assert.doesNotMatch(html, /reports-figure-value/);
   assert.doesNotMatch(html, /class="data-table reports-table"/);
   assert.match(html, /Settlement batches for 1 December 2026/);

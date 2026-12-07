@@ -1,0 +1,69 @@
+<aside id="presenter-notes" class="presenter-notes" aria-labelledby="presenter-notes-title" tabindex="-1" hidden>
+  <div class="presenter-notes-heading">
+    <h2 id="presenter-notes-title">Presenter notes</h2>
+    <button id="presenter-notes-close" class="secondary-button" type="button">Close notes</button>
+  </div>
+  <p class="presenter-notes-intro">Test values for the Braintree Sandbox only. They are not real cards or credentials. The full list is in the Sandbox test data guide.</p>
+
+  <div class="presenter-notes-section">
+    <h3>Running order</h3>
+    <p>The lead presets come first, in this order. Everything else is under More payment types. This Sandbox may have fewer than four: a lead that has no preset is left out, and the ones after it move up.</p>
+    <ol class="presenter-notes-list">
+      <li>The home one-time purchase: the approved payment.</li>
+      <li>The bank check: the card challenge, with the 3D Secure picker.</li>
+      <li>PayPal: the PayPal purchase. PayPal decides whether Pay Later is offered.</li>
+      <li>Recurring billing: the schedule you run from this server.</li>
+    </ol>
+    <p>With no bank check route, bank decline takes the fourth lead slot and the others move up one place. With no PayPal route, the PayPal item is left out and recurring billing moves up. With neither a bank check nor PayPal, the lead presets are the home purchase, recurring billing and bank decline, in that order.</p>
+    <p>Under More payment types: bank decline (the simulated decline), authorise now and capture later, the chargeback dispute, the no merchant account preset, the Braintree Subscription, and other currencies.</p>
+    <p>PayPal outcomes and the Braintree rejection: use Simulate the result. PayPal shows it in Business view; for a card, switch to Technical view first.</p>
+  </div>
+
+  <div class="presenter-notes-section">
+    <h3>Also available</h3>
+    <ul class="presenter-notes-list">
+      {{#each (alsoAvailableEntries)}}
+        <li><strong>{{name}}</strong>: {{availability}}. {{reason}}</li>
+      {{/each}}
+    </ul>
+  </div>
+
+  <div class="presenter-notes-section">
+    <h3>Test cards</h3>
+    <table class="presenter-notes-table">
+      <thead><tr><th scope="col">Use</th><th scope="col">Card number</th><th scope="col">Expiry</th></tr></thead>
+      <tbody>
+        <tr data-audience="technical"><td>Standard payment</td><td>The standard card on Run a payment</td><td>Any future date</td></tr>
+        <tr data-audience="technical"><td>Bank check: no challenge</td><td><code>4000 0000 0000 2701</code></td><td>01/29</td></tr>
+        <tr data-audience="technical"><td>Bank check: challenge</td><td><code>4000 0000 0000 2503</code></td><td>01/29</td></tr>
+        <tr data-audience="technical"><td>Bank check: fails without a challenge</td><td><code>4000 0000 0000 2925</code></td><td>01/29</td></tr>
+        <tr data-audience="technical"><td>Bank check: fails after a challenge</td><td><code>4000 0000 0000 2370</code></td><td>01/29</td></tr>
+        <tr data-audience="technical"><td>Dispute</td><td><code>4023 8984 9398 8028</code></td><td>Any future date</td></tr>
+      </tbody>
+    </table>
+    <p>Any 3-digit security code works with every card.</p>
+  </div>
+
+  <div class="presenter-notes-section">
+    <h3>Bank check challenge</h3>
+    <p>The console does not say what to enter in the bank's challenge window. Follow the Sandbox page as it appears.</p>
+    <p data-audience="technical">For <strong>No challenge</strong> on a bank-check route, type <code>4000 0000 0000 2701</code>. The standard card on Run a payment can trigger a challenge on that route.</p>
+    <p>If a Sandbox page asks for a code, enter <code>1234</code>.</p>
+    <p>The card you type decides the bank check, not the choice above it. If you choose <strong>Fails</strong> but Braintree authenticates the card, the console stops and asks for the failure test card. No payment request is sent.</p>
+  </div>
+
+  <div class="presenter-notes-section">
+    <h3>PayPal Sandbox buyer</h3>
+    <p>Sign in with a PayPal Sandbox buyer account. Each payment needs a fresh approval, so do not reuse an earlier one. Closing the PayPal window returns you to this page.</p>
+  </div>
+
+  <div class="presenter-notes-section">
+    <h3>Dispute evidence</h3>
+    <p>Run the dispute preset, then open <a href="/demo/disputes">Disputes</a>. Accept the dispute, or add evidence text and finalise it. <span data-audience="technical">The evidence text can be <code>compelling_evidence</code> or <code>losing_evidence</code>.</span> Evidence text is limited to 4,000 characters.</p>
+  </div>
+
+  <div class="presenter-notes-section">
+    <h3>Trigger amounts</h3>
+    <p>The decline results fill in a fixed Sandbox trigger amount for the currency they use. Do not change it. These are test triggers, not converted prices.</p>
+  </div>
+</aside>

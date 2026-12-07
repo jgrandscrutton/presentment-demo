@@ -6,18 +6,11 @@
     <section class="page-head" aria-labelledby="page-title">
       <div class="page-head-text">
         <h1 id="page-title">Reports</h1>
-        <p class="page-lead">Recent payment attempts on each merchant account, in the currency each was made in.</p>
-        <p><a class="tertiary-link" href="/demo/log">Open the activity log</a></p>
+        <p class="page-lead">Recent payment attempts on each merchant account, in the currency each was made in. Includes storefront sales.</p>
       </div>
-      <form class="page-actions reports-filter" action="/demo/reports" method="get">
-        <label class="field">
-          <span class="label">Show payments from</span>
-          <select name="window">
-            {{#each windowOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
-        </label>
-        <button class="secondary-button" type="submit">Update report</button>
-      </form>
+      <nav class="window-switch" aria-label="Show payments from">
+        {{#each windowOptions}}<a href="/demo/reports?window={{value}}"{{#if selected}} aria-current="true"{{/if}}>{{label}}</a>{{/each}}
+      </nav>
     </section>
 
     {{#unless catalogAvailable}}
@@ -118,8 +111,7 @@
         <strong id="empty-title">No payments {{#if (eq windowKey "7d")}}in the last 7 days{{else}}in the last 24 hours{{/if}}</strong>
         <p>Payments appear here once they are taken in this demo.</p>
         <p class="reports-actions">
-          <a class="primary-button" href="/demo/payments">Run a payment</a>
-          {{#if (eq windowKey "24h")}}<a class="secondary-link" href="/demo/reports?window=7d">Show last 7 days</a>{{/if}}
+          <a class="primary-link" href="/demo/payments">Run a payment</a>
         </p>
       </section>
     {{/if}}

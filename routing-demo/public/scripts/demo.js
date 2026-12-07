@@ -90,6 +90,7 @@
     threeDSecureRawStatus: document.querySelector('#three-d-secure-raw-status'),
     threeDSecureRawStatusCode: document.querySelector('#three-d-secure-raw-status-code'),
     paypalFields: document.querySelector('#paypal-fields'),
+    paypalActions: document.querySelector('#paypal-actions'),
     paypalButton: document.querySelector('#paypal-button'),
     paypalPaylaterButton: document.querySelector('#paypal-paylater-button'),
     paypalMessages: document.querySelector('#paypal-messages'),
@@ -148,8 +149,6 @@
     transactionSourceCode: document.querySelector('#transaction-source-code'),
     controlPanelLink: document.querySelector('#control-panel-link'),
     controlPanelLinkLabel: document.querySelector('#control-panel-link-label'),
-    presenterNotes: document.querySelector('#presenter-notes'),
-    presenterNotesClose: document.querySelector('#presenter-notes-close'),
   };
 
   const catalogAvailableAtLoad = document.body?.dataset.catalogAvailable === 'true';
@@ -161,8 +160,8 @@
   const recurringModelLabels = MerchantLabels.RECURRING_MODEL_LABELS;
 
   const transactionSourceLabels = {
-    recurring_first: 'First payment of a recurring series (customer present)',
-    recurring: 'Repeat recurring charge (merchant-initiated)',
+    recurring_first: 'First payment of a recurring series, with the customer present',
+    recurring: 'Repeat recurring charge, without the customer present',
     one_time_from_vault: 'One-off charge using the saved card',
   };
 
@@ -237,6 +236,8 @@
   let previewGeneration = 0;
   let paymentRunning = false;
   let freshPreviewRequired = false;
+  // The last route check failed, so "Check again" stays available.
+  let previewFailed = false;
   let catalogUnavailable = !catalogAvailableAtLoad;
   let currentRecurringEventId = null;
   let recurringActionRunning = false;
@@ -522,7 +523,7 @@
       Array.isArray(actual.account?.paymentMethods) && actual.account.paymentMethods.includes(method);
     if (matches) return true;
 
-    freshPreviewRequired = true;
+    setFreshPreviewRequired(true);
     setPaymentSetupAvailability(false);
     setInspectorState('Check again', 'blocked');
     setCheckoutStatus(
@@ -596,6 +597,17 @@
       elements.checkoutStatus.append(detail);
     }
     elements.checkoutStatus.dataset.state = state;
+  }
+
+  // "Check again" is shown only when a fresh check is required or the last check failed.
+  function syncPreviewButton() {
+    if (!elements.previewButton) return;
+    elements.previewButton.hidden = catalogUnavailable || !(freshPreviewRequired || previewFailed);
+  }
+
+  function setFreshPreviewRequired(required) {
+    freshPreviewRequired = required;
+    syncPreviewButton();
   }
 
   function updatePresetAvailability(disabled = catalogUnavailable || paymentRunning) {
@@ -678,7 +690,10 @@
     elements.cardFields.classList.toggle('is-disabled', !cardReady);
     if (elements.paypalFields) {
       elements.paypalFields.hidden = !paypalSelected;
-      elements.paypalFields.classList.toggle(
+    }
+    if (elements.paypalActions) {
+      elements.paypalActions.hidden = !paypalSelected;
+      elements.paypalActions.classList.toggle(
         'is-disabled',
         paypalSelected && !paymentActionAvailable
       );
@@ -702,6 +717,7 @@
     elements.runButton.hidden = paypalSelected;
     elements.runButton.disabled =
       !paymentActionAvailable;
+    syncPreviewButton();
     updateThreeDSecurePresentation();
     updatePresetAvailability();
   }
@@ -958,7 +974,7 @@
 
     previewGeneration += 1;
     catalogUnavailable = true;
-    freshPreviewRequired = false;
+    setFreshPreviewRequired(false);
     if (document.body?.dataset) {
       document.body.dataset.catalogAvailable = 'false';
     }
@@ -1195,9 +1211,32 @@
   }
 
   function resetNextStep() {
-    if (elements.nextStep) elements.nextStep.hidden = true;
     if (elements.nextStepCopy) elements.nextStepCopy.textContent = '';
     if (elements.nextStepSecondaryLink) elements.nextStepSecondaryLink.hidden = true;
+    syncNextStepVisibility();
+  }
+
+  // The Control Panel link sits inside the next-step box, so the box stays open
+  // for that link even when there is no next-step copy.
+  function syncNextStepVisibility() {
+    if (!elements.nextStep) return;
+    const hasCopy = Boolean(elements.nextStepCopy?.textContent);
+    const hasControlPanelLink = Boolean(
+      elements.controlPanelLink && !elements.controlPanelLink.hidden
+    );
+    elements.nextStep.hidden = !hasCopy && !hasControlPanelLink;
+  }
+
+  // A result arrives below the form: when the proof panel's top has scrolled
+  // above the viewport, bring it back to the top (instant for reduced motion).
+  function revealInspectorIfAbove() {
+    const panel = document.querySelector('.inspector-panel');
+    if (!panel || typeof panel.getBoundingClientRect !== 'function') return;
+    if (panel.getBoundingClientRect().top >= 0) return;
+    if (typeof panel.scrollIntoView !== 'function') return;
+    const reduceMotion = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    panel.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
   }
 
   // The runner's home one-time preset: where a failed result sends the presenter.
@@ -1882,6 +1921,7 @@
           : 'Open this payment in the Braintree Sandbox Control Panel';
       }
       elements.controlPanelLink.hidden = false;
+      syncNextStepVisibility();
     }
   }
 
@@ -1990,6 +2030,7 @@
     renderNarration(payload.narration);
 
     renderControlPanelLink(payload);
+    revealInspectorIfAbove();
 
     const auditWarning = payload.audit?.persisted === false
       ? payload.audit.warning || 'This payment reached Braintree, but this demo could not save its record.'
@@ -2008,7 +2049,7 @@
           : `${paymentMethodLabels[payload.request?.paymentMethod] || 'Payment'} confirmed. Braintree processed it on the account we planned.`;
 
       if (auditWarning) {
-        freshPreviewRequired = true;
+        setFreshPreviewRequired(true);
         setInspectorState('Processed, not saved', 'preview');
         setCheckoutStatus(auditWarning, 'warning');
       } else {
@@ -2035,7 +2076,7 @@
       payload.error?.code === 'THREE_D_SECURE_REQUIRED' ||
       payload.error?.code === 'THREE_D_SECURE_AUTHENTICATION_FAILED'
     ) {
-      freshPreviewRequired = false;
+      setFreshPreviewRequired(false);
       setThreeDSecureStatus('Bank check stopped the payment.', 'failed');
       setInspectorState('Bank check stopped', 'blocked');
       setCheckoutStatus(
@@ -2052,7 +2093,7 @@
       payload.error?.code === 'PAYMENT_METHOD_VERIFICATION_FAILED' ||
       payload.error?.code === 'THREE_D_SECURE_VERIFICATION_FAILED'
     ) {
-      freshPreviewRequired = true;
+      setFreshPreviewRequired(true);
       setInspectorState(
         payload.error?.code === 'THREE_D_SECURE_VERIFICATION_FAILED'
           ? 'Mismatch: bank check'
@@ -2070,7 +2111,7 @@
     }
 
     if (payload.error?.code === 'UNEXPECTED_DEMO_OUTCOME') {
-      freshPreviewRequired = true;
+      setFreshPreviewRequired(true);
       setInspectorState('Different from the plan', 'blocked');
       // The server sentence uses the same outcome labels as the rest of the runner.
       setCheckoutStatus(
@@ -2097,7 +2138,7 @@
       outcomeUncertain || payload.error?.code === 'BRAINTREE_REQUEST_FAILED';
 
     if (auditWarning || gatewayOutcomeRequiresReview) {
-      freshPreviewRequired = !failedBeforeGateway;
+      setFreshPreviewRequired(!failedBeforeGateway);
       setInspectorState(
         gatewayOutcomeRequiresReview ? 'Result unknown' : 'Not completed, not saved',
         'blocked'
@@ -2280,6 +2321,7 @@
     renderExpectedReturned(payload);
     renderNarration(payload.narration);
     renderControlPanelLink(payload);
+    revealInspectorIfAbove();
 
     const model = payload?.recurringModel ||
       elements.recurringModel?.value || 'merchant_managed';
@@ -2324,7 +2366,7 @@
           'success'
         );
       } else {
-        freshPreviewRequired = true;
+        setFreshPreviewRequired(true);
         elements.recurringActions.hidden = true;
         setInspectorState('Processed, not saved', 'preview');
         setCheckoutStatus(
@@ -2343,7 +2385,7 @@
       payload?.error?.code === 'THREE_D_SECURE_REQUIRED' ||
       payload?.error?.code === 'THREE_D_SECURE_AUTHENTICATION_FAILED'
     ) {
-      freshPreviewRequired = false;
+      setFreshPreviewRequired(false);
       setThreeDSecureStatus('Bank check stopped the card being saved.', 'failed');
       setInspectorState('Bank check stopped', 'blocked');
       setCheckoutStatus(message, 'blocked', payload?.error?.technicalDetail);
@@ -2355,7 +2397,7 @@
       payload?.error?.code === 'ROUTE_VERIFICATION_FAILED' ||
       payload?.error?.code === 'BRAINTREE_REQUEST_FAILED';
     if (retryUnsafe) {
-      freshPreviewRequired = true;
+      setFreshPreviewRequired(true);
       setInspectorState('Result unknown', 'blocked');
       setCheckoutStatus(
         `${message} Do not retry until you have checked the Braintree Sandbox Control Panel, then check the payment again.`,
@@ -2542,7 +2584,7 @@
         : error.message;
       setInspectorState('Not completed', 'blocked');
       if (mutatesGateway && !retrySafe) {
-        freshPreviewRequired = true;
+        setFreshPreviewRequired(true);
         setCheckoutStatus(elements.recurringActionStatus.textContent, 'warning');
         return;
       }
@@ -3007,7 +3049,7 @@
       threeDSecureInstance = pendingThreeDSecure;
       pendingHostedFields = null;
       pendingThreeDSecure = null;
-      freshPreviewRequired = false;
+      setFreshPreviewRequired(false);
       updateRunButtonLabel();
       setPaymentSetupAvailability(true);
       if (threeDSecureInstance) {
@@ -3162,7 +3204,7 @@
         flow: configuration.flow,
         payLater: rendered.some((entry) => entry.optional),
       };
-      freshPreviewRequired = false;
+      setFreshPreviewRequired(false);
       setPaymentSetupAvailability(true);
       if (elements.paypalFlowCopy) {
         const outcome = elements.expectedOutcome.value;
@@ -3227,11 +3269,15 @@
       }
 
       renderDecision(response.data);
+      previewFailed = false;
+      syncPreviewButton();
       await schedulePaymentMethodPreparation(response.data, generation);
     } catch (error) {
       if (generation !== previewGeneration) {
         return;
       }
+      previewFailed = true;
+      syncPreviewButton();
       await schedulePaymentMethodTeardown();
       setInspectorState('Unavailable', 'blocked');
       setCheckoutStatus(
@@ -3621,7 +3667,7 @@
   function handleClientPaymentError(error, submittedIntent, gatewayRequestStarted) {
     const submittedRecurring = submittedIntent?.paymentType === 'recurring';
     if (gatewayRequestStarted) {
-      freshPreviewRequired = true;
+      setFreshPreviewRequired(true);
       setInspectorState('Result unknown', 'blocked');
       setCheckoutStatus(
         submittedRecurring
@@ -3865,59 +3911,6 @@
   bindCopyButton(elements.copyStandardCardButton, () => elements.standardCardNumber);
   bindCopyButton(elements.copyDisputeCardButton, () => elements.disputeCardNumber);
   bindCopyButton(elements.copyThreeDSecureCardButton, () => elements.threeDSecureCardNumber);
-
-  // Presenter notes open from the Presenter menu (#presenter-notes) and close
-  // from their own button or the Escape key. Closing clears the hash, so the
-  // menu link opens them again, and focus goes back to whatever opened them.
-  let presenterNotesOpener = null;
-
-  function openPresenterNotes(opener = null) {
-    if (!elements.presenterNotes) return;
-    presenterNotesOpener = opener || (document.activeElement ?? null);
-    elements.presenterNotes.hidden = false;
-    if (typeof elements.presenterNotes.focus === 'function') {
-      elements.presenterNotes.focus();
-    }
-  }
-
-  function closePresenterNotes() {
-    if (!elements.presenterNotes) return;
-    elements.presenterNotes.hidden = true;
-    if (
-      window.location?.hash === '#presenter-notes' &&
-      typeof window.history?.replaceState === 'function'
-    ) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
-    const opener = presenterNotesOpener;
-    presenterNotesOpener = null;
-    if (opener && typeof opener.focus === 'function') opener.focus();
-  }
-
-  function syncPresenterNotesWithHash() {
-    if (window.location?.hash === '#presenter-notes') openPresenterNotes();
-  }
-
-  elements.presenterNotesClose?.addEventListener('click', closePresenterNotes);
-  if (typeof document.addEventListener === 'function') {
-    // The menu link works on every visit, including after the notes were
-    // closed and the hash cleared, because a same-page hash link does nothing.
-    document.addEventListener('click', (event) => {
-      const link = event.target?.closest?.('a[href$="#presenter-notes"]');
-      if (!link || !elements.presenterNotes || link.pathname !== window.location.pathname) return;
-      event.preventDefault();
-      openPresenterNotes(link);
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && elements.presenterNotes && !elements.presenterNotes.hidden) {
-        closePresenterNotes();
-      }
-    });
-  }
-  if (typeof window.addEventListener === 'function') {
-    window.addEventListener('hashchange', syncPresenterNotesWithHash);
-  }
-  syncPresenterNotesWithHash();
 
   // The routing proof stays beside the form only while the whole panel fits
   // the viewport (the 96px allows the header and margins). A taller panel stays

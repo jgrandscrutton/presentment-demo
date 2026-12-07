@@ -44,10 +44,6 @@
   max-width: 64ch;
 }
 
-.route-next {
-  margin-top: var(--space-3);
-}
-
 /* ---- Messages: the shared notice, with its glyph beside the text ---- */
 
 .route-message {

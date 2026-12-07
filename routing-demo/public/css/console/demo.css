@@ -34,27 +34,6 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.scenario-picker-heading {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-0-5) var(--space-2);
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-}
-
-.scenario-picker-heading h3 {
-  font-size: var(--text-lg);
-  line-height: 28px;
-}
-
-.scenario-picker-heading p {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: 0;
-}
-
 .scenario-presets {
   display: grid;
   gap: var(--space-1);
@@ -717,6 +696,12 @@
   margin: var(--space-2) 0 0;
 }
 
+/* The test-card hints and their copy status sit under the Card details legend, above the fields. */
+.card-fields > .sandbox-card-hint,
+.card-fields > .copy-status {
+  grid-column: 1 / -1;
+}
+
 .three-d-secure-card-copy code,
 .sandbox-card-hint code {
   color: var(--color-text);
@@ -764,10 +749,6 @@
   margin-top: var(--space-1);
 }
 
-.paypal-fields.is-disabled .paypal-button {
-  opacity: 0.5;
-}
-
 .paypal-messages {
   margin-top: var(--space-1);
   color: var(--color-text-muted);
@@ -812,6 +793,7 @@
 }
 
 .checkout-actions {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
@@ -823,19 +805,62 @@
   min-width: 200px;
 }
 
-/* Status and the two buttons stay on screen while the form scrolls (1024px and up). */
-.checkout-actionbar {
-  background: var(--color-surface);
+/* PayPal's two buttons and the Pay Later message sit in the bar for the PayPal
+   preset. Two 150px buttons share a row; a narrower bar stacks them. */
+.paypal-actions {
   display: grid;
+  flex: 0 0 308px;
   gap: var(--space-1);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  min-width: 150px;
+}
+
+.paypal-actions .paypal-button {
+  margin-top: 0;
+}
+
+.paypal-actions .paypal-messages {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+#paypal-actions.is-disabled .paypal-button {
+  opacity: 0.5;
+}
+
+/* Status and the actions stay on screen while the form scrolls. Narrow screens
+   stack them; 1024px and up put them on one row under a 1px top border. */
+.checkout-actionbar {
+  align-items: center;
+  background: var(--color-surface);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.checkout-actionbar .checkout-status {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
 @media (min-width: 1024px) {
   .checkout-actionbar {
+    border-top: 1px solid var(--color-border);
     bottom: 0;
-    padding-bottom: var(--space-1);
+    padding: var(--space-1) 0;
     position: sticky;
     z-index: 2;
+  }
+
+  .checkout-actionbar .checkout-status {
+    flex: 1 1 200px;
+    margin-top: 0;
+    padding: 6px 12px;
+  }
+
+  .checkout-actionbar .checkout-actions {
+    margin-left: auto;
+    margin-top: 0;
   }
 }
 
@@ -955,19 +980,6 @@
   font-size: var(--text-sm);
   line-height: 20px;
   margin: 0 0 var(--space-1);
-}
-
-.next-step-link {
-  align-items: center;
-  color: var(--color-accent);
-  display: inline-flex;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  min-height: 44px;
-}
-
-.next-step-link[hidden] {
-  display: none;
 }
 
 .next-step-secondary {
@@ -1197,185 +1209,9 @@
   padding-left: var(--space-3);
 }
 
-.control-panel-link {
-  align-items: center;
-  color: var(--color-accent);
-  display: inline-flex;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  margin-top: var(--space-2);
-  min-height: 44px;
-}
-
-/* ---- Registry: a quiet, closed disclosure at the bottom ---- */
-
-.registry-section {
-  margin-top: var(--space-5);
-}
-
-.registry-details {
-  border-top: 1px solid var(--color-border);
-}
-
-.registry-details > summary {
-  align-items: center;
-  cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-0-5) var(--space-2);
-  list-style: none;
-  min-height: 56px;
-  padding: var(--space-1) 0;
-}
-
-.registry-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.registry-details > summary h2 {
-  font-size: var(--text-lg);
-  line-height: 28px;
-}
-
-.registry-count {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  margin-right: auto;
-}
-
-.registry-details > summary::after {
-  color: var(--color-accent);
-  content: "Show";
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.registry-details[open] > summary::after {
-  content: "Hide";
-}
-
-.registry-body {
-  padding-bottom: var(--space-3);
-}
-
-.registry-actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-}
-
 .refresh-status:not(:empty) {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-}
-
-.routing-demo .catalog-metadata {
-  border: 0;
-  border-radius: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  margin: var(--space-2) 0 0;
-}
-
-.routing-demo .catalog-metadata > div {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.routing-demo .catalog-metadata dt,
-.routing-demo .catalog-metadata dd {
-  font-size: var(--text-sm);
-  margin: 0;
-}
-
-.routing-demo .catalog-metadata dt {
-  color: var(--color-text-muted);
-}
-
-.routing-demo .catalog-metadata dd {
-  color: var(--color-text);
-}
-
-.catalog-warnings {
-  margin-top: var(--space-2);
-}
-
-.catalog-warnings h3 {
-  font-size: var(--text-md);
-  margin-bottom: var(--space-0-5);
-}
-
-.catalog-warnings ul {
-  font-size: var(--text-sm);
-  margin: 0;
-  padding-left: var(--space-3);
-}
-
-.routing-demo .account-grid {
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  margin-top: var(--space-2);
-}
-
-.routing-demo .account-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: none;
-  display: grid;
-  align-content: start;
-  gap: var(--space-1);
-  padding: var(--space-2);
-}
-
-.account-title-row {
-  align-items: flex-start;
-  display: flex;
-  gap: var(--space-1);
-  justify-content: space-between;
-}
-
-.routing-demo .account-label {
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 24px;
-  margin: 0;
-}
-
-.currency-mark {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  margin-left: var(--space-0-5);
-}
-
-.routing-demo .account-card h3 {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  margin: 0;
-}
-
-.routing-demo .account-card h3 code {
-  font-size: var(--text-xs);
-}
-
-.routing-demo .account-status {
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
-.account-status.status-active .status-glyph {
-  color: var(--color-success);
-}
-
-.account-status.status-pending .status-glyph,
-.account-status.status-suspended .status-glyph {
-  color: var(--color-warning);
 }
 
 .checkout-status-technical {
@@ -1390,93 +1226,6 @@
 #checkout-status:focus-visible {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
-}
-
-.routing-demo .default-pill {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  margin: 0;
-}
-
-.routing-demo .default-note {
-  color: var(--color-text-muted);
-  display: block;
-  font-weight: 400;
-}
-
-.routing-demo .account-purpose {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: 0;
-}
-
-.routing-demo .assignment-state {
-  color: var(--color-text);
-  font-size: var(--text-sm);
-}
-
-.routing-demo .account-meta {
-  display: grid;
-  font-size: var(--text-sm);
-  gap: var(--space-0-5);
-  margin: var(--space-1) 0 0;
-}
-
-.routing-demo .account-meta > div {
-  display: grid;
-  gap: var(--space-1);
-  grid-template-columns: 128px minmax(0, 1fr);
-}
-
-.routing-demo .account-meta dt {
-  color: var(--color-text-muted);
-  margin: 0;
-}
-
-.routing-demo .account-meta dd {
-  margin: 0;
-}
-
-.routing-demo .type-pill {
-  font-size: var(--text-sm);
-}
-
-.routing-demo .type-pill small {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.routing-demo .type-pill + .type-pill::before,
-.routing-demo .payment-method-pill + .payment-method-pill::before {
-  content: ", ";
-}
-
-.routing-demo .account-policy-value {
-  font-weight: 600;
-}
-
-.routing-demo .policy-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: var(--space-2) 0 0;
-}
-
-.routing-demo .policy-note strong {
-  color: var(--color-text);
-}
-
-.empty-registry {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  margin-top: var(--space-2);
-}
-
-.empty-registry strong {
-  color: var(--color-text);
-  display: block;
-  font-size: var(--text-md);
 }
 
 .catalog-unavailable {
@@ -1504,70 +1253,6 @@
   margin: 0;
 }
 
-/* ---- Presenter notes: opened from the header menu ---- */
-
-.presenter-notes {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  margin-top: var(--space-5);
-  padding: var(--space-3);
-}
-
-.presenter-notes-heading {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  justify-content: space-between;
-}
-
-.presenter-notes-heading h2 {
-  font-size: var(--text-lg);
-  line-height: 28px;
-}
-
-.presenter-notes-intro,
-.presenter-notes-section p {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: var(--space-1) 0 0;
-}
-
-.presenter-notes-section {
-  margin-top: var(--space-3);
-}
-
-.presenter-notes-section h3 {
-  font-size: var(--text-md);
-}
-
-.presenter-notes-table {
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-  margin-top: var(--space-1);
-  width: 100%;
-}
-
-.presenter-notes-table th,
-.presenter-notes-table td {
-  border-bottom: 1px solid var(--color-border);
-  padding: var(--space-1) var(--space-1) var(--space-1) 0;
-  text-align: left;
-}
-
-.presenter-notes-table th {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.presenter-notes-table code {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
 /* ---- Wide screens: checkout and proof side by side; the proof stays in view ---- */
 
 @media (min-width: 1024px) {
@@ -1582,6 +1267,11 @@
     position: sticky;
     top: calc(var(--header-height) + var(--space-2));
   }
+}
+
+/* A result that arrives scrolls the proof into view below the sticky header. */
+.inspector-panel {
+  scroll-margin-top: calc(var(--header-height) + var(--space-2));
 }
 
 @media (min-width: 1280px) {
@@ -1664,7 +1354,8 @@
     justify-content: stretch;
   }
 
-  .checkout-actions > button {
+  .checkout-actions > button,
+  .paypal-actions {
     flex: 1 1 100%;
   }
 
@@ -1675,10 +1366,6 @@
   .routing-demo .account-meta > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-  }
-
-  .presenter-notes {
-    padding: var(--space-2);
   }
 }
 

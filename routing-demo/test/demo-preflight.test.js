@@ -517,8 +517,9 @@ test('the Reset demo section is wired to the local reset endpoint with a visible
   assert.match(html, /data-reset-endpoint="\/demo\/log\/reset"/);
   assert.match(html, /data-reset-confirmation="clear-local-demo-events"/);
   assert.match(html, /data-reset-scope="local_event_store"/);
-  assert.match(html, /<a class="secondary-button" href="\/demo\/routes">/);
-  assert.match(visible, /Sign in there with the presenter passcode first/);
+  assert.match(html, /Routing changes stay until you <a href="\/demo\/routes#restore">restore starting routing<\/a> \(sign in with the presenter passcode first\)\./);
+  assert.doesNotMatch(html, /<a class="secondary-button" href="\/demo\/routes">/);
+  assert.match(visible, /restore starting routing\s+\(sign in with the presenter passcode first\)/);
   assert.match(html, /<script src="\/scripts\/presenter-reset\.js"><\/script>/);
   assert.match(html, /<code>X-Demo-Reset-Confirmation: clear-local-demo-events<\/code>/);
 });
