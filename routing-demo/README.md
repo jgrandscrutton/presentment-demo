@@ -38,10 +38,10 @@ Pages (the labels below are the same in the top navigation and on each page):
 
 | URL | Purpose |
 | --- | --- |
-| `/demo` | Redirects (302) to `/demo/log`. The old "Start here" hub is retired. `/demo?preset=<id>` still redirects to `/demo/payments?preset=<id>` |
-| `/demo/payments` | Runner ("Run a payment"): the four lead presets, then a collapsed "More payment types"; payment fields, "Check where it goes", decision trace, proof, "How this payment ran" (after a run), inspector, account registry, presenter notes |
-| `/demo/log` | Activity: redacted event log with filters and the local reset ("Clear activity history") |
-| `/demo/disputes` | Disputes: "Check for disputes now", "Send sample notification", dispute inbox (polls the activity feed every 5 seconds) |
+| `/demo` | Redirects (302) to `/demo/log` (Activity). `/demo?preset=<id>` still redirects to `/demo/payments?preset=<id>` |
+| `/demo/payments` | Runner ("Run a payment"): the four lead presets (home purchase, bank check, PayPal, recurring), then a collapsed "More payment types"; payment fields, decision trace, proof, "How this payment ran" (after a run), inspector, presenter notes (opened from the Presenter menu on every console page) |
+| `/demo/log` | Activity: redacted event log with filters. The local reset ("Clear activity history") is on the Readiness check |
+| `/demo/disputes` | Disputes: "Check for disputes now", "Send a sample notification" (a collapsed form with the "Send sample" button), dispute inbox (polls the activity feed every 5 seconds) |
 | `/demo/reports` | Reports: read-only payment totals and settlement batches for "Last 24 hours" or "Last 7 days" |
 | `/demo/preflight` | Readiness check: read-only status, "Refresh merchant account details", and "Reset demo" (`#reset-demo`) |
 | `/demo/routes` | Routing rules: presenter route editor, passcode-protected |
@@ -67,10 +67,10 @@ Console API (all JSON, under `/api/demo`):
 Other endpoints used by the pages:
 
 - `GET /demo/payments`: the runner. Accepts `?preset=<scenario id>` to open with a preset selected.
-- `GET /demo/log`: filters are query parameters from the log form (`view`, `gateway`, `currency`, `account`). `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" and the Activity page's "Clear activity history" both call this endpoint.
+- `GET /demo/log`: filters are query parameters from the log form (`view`, `gateway`, `currency`, `account`). `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" calls this endpoint.
 - `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). A sale settled today appears in the batch for the next settlement date, so it may not show yet. Order IDs are shown only in the Technical view.
 - `POST /demo/disputes/check`: Disputes API check of up to 10 recent verified sales (one check at a time; a second request returns `409 DISPUTE_CHECK_IN_PROGRESS`).
-- `POST /demo/disputes/sample-webhook`: body `kind` (`dispute_opened`, `dispute_won`, `dispute_lost`, `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`). Signed locally, recorded with `sample: true`, read-only.
+- `POST /demo/disputes/sample-webhook`: body `kind` (`dispute_opened`, `dispute_won`, `dispute_lost`, `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`). Signed locally, recorded with `sample: true`, read-only. The Disputes page offers only the first three.
 - `GET /demo/disputes/:eventId/status` and `POST /demo/disputes/:eventId/actions/:action`, where action is `accept`, `evidence` or `finalize`. Accept and finalize need explicit confirmation.
 - `POST /demo/preflight/refresh`: read-only discovery of merchant accounts and plans.
 - `GET /demo/routes` (passcode form when signed out), `POST /demo/routes/login`, `/logout`, `/save`, `/restore`. Login and save/restore are CSRF-protected. Without `DEMO_PRESENTER_PASSCODE`, the page answers 503 "Routing rules are switched off".
@@ -142,7 +142,7 @@ Start-up banner (`describeConsoleAccess`), by `HOST`:
 
 With `ROUTING_DEMO_ALLOW_REMOTE=true` the console is also listed at the network address, and the banner warns that devices on your network can use it when they open it by IP address or by this computer's name. Other names are refused.
 
-The storefront's **Merchant console** header menu and its presenter bar show console links only to a viewer on this computer. Anyone else (a tunnel or LAN visitor) sees no console menu, and the presenter bar shows the note "The merchant console runs on the presenting computer." instead.
+The storefront's **Merchant console** header menu shows only to a viewer on this computer. The presenter bar has no console links. Anyone else (a tunnel or LAN visitor) sees no console menu, and the presenter bar shows the note "The merchant console runs on the presenting computer." instead.
 
 Start-up validation: a non-Sandbox `BRAINTREE_ENVIRONMENT` leaves the console in its "gateway unavailable" state (it does not stop the process). Missing or bad Sandbox credentials are rejected by `server.js` before the app starts. Discovery failures leave the console unavailable, so presenters can still open diagnostics.
 
@@ -383,7 +383,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 
 | File | Responsibility |
 | --- | --- |
-| `story.js` | Exports `ALSO_AVAILABLE`: the products this demo does not show live, with their status. The runner's presenter notes use it. The Start here stops and walkthrough were removed with the hub |
+| `story.js` | Exports `ALSO_AVAILABLE`: the products this demo does not show live, with their status. The presenter notes panel, which every console page opens from the Presenter menu, uses it |
 | `narration.js` | "How this payment ran": a pure function that turns a returned payment result, its route and the audience into `narration.steps` (`key`, `kind`, `business`, `technical`). Attached to the one-time and recurring first-payment responses only |
 
 ### Library (`lib/`)
@@ -399,7 +399,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 | `catalog/service.js`, `runtime.js`, `build-catalog.js` | The merchant-account catalog: discovery, the stored snapshot, and building it from Braintree's response. Refresh failure clears the catalog |
 | `catalog/policy.js`, `policy-writer.js`, `validate-catalog.js` | The routing overlay: reading, writing (with the presenter baseline) and validating it |
 | `routing/resolve-route.js` | Turns currency and payment type into one merchant account, with a plain-English reason and a decision trace. No default fallback |
-| `demo/scenarios.js` | Builds the runner's presets from the catalog, including the trigger-amount, dispute and fraud presets |
+| `demo/scenarios.js` | Builds the runner's presets from the catalog, including the trigger-amount and dispute presets |
 | `payments/one-time-payment.js` | The one-time payment flow: route, sale, verify the returned account, currency and instrument |
 | `payments/nonce.js`, `payment-method.js`, `payment-types.js`, `route-requests.js`, `device-data.js` | Nonce inspection and payment-method proof; route-preview requests; device-data sanity checks |
 | `payments/one-time-observation.js` | Maps a sale result to the outcome label shown to the presenter |

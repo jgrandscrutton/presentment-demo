@@ -1,6 +1,6 @@
 # Merchant & Co. Braintree sales demo
 
-A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. The storefront carries the demo, and an account manager presents it to a merchant. A header switcher shows it as a guest, a first-time customer or a returning customer. The shopper storefront takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages on its pages, and pay by bank (iDEAL and Bancontact) where the Sandbox allows it. It shows Braintree features along the shopper's path: express checkout, Hosted Fields with 3D Secure, saved cards for a returning customer, and a developer panel that narrates each step. The merchant console is the back office. A **Merchant console** menu in the storefront header opens its pages in a new tab: routing examples, Activity (capture, refund, void), Disputes, Reports, the Readiness check and Routing rules. It also shows how a payment is routed to the right merchant account, with proof from Braintree.
+A Braintree Sandbox demonstration for "Merchant & Co.", a sample mobile retailer that sells in GBP. The storefront carries the demo, and an account manager presents it to a merchant. A header customer switcher shows it as a guest, a first-time customer or a returning customer. The shopper storefront takes card, Apple Pay, Google Pay and PayPal payments through Braintree, with PayPal Pay Later messages and buttons where PayPal offers them, and pay by bank (iDEAL and Bancontact) where the Sandbox allows it. It shows Braintree features along the shopper's path: express checkout, Hosted Fields with 3D Secure, saved cards for a returning customer, and a **What's happening** drawer that lists each step of a payment. The merchant console is the back office. A **Merchant console** menu in the storefront header opens its pages in a new tab: Run a payment, Activity (capture, refund, void), Disputes and Reports, then Presenter, with the Readiness check and Routing rules. It also shows how a payment is routed to the right merchant account, with proof from Braintree.
 
 Everything here runs against the Braintree Sandbox. No real money moves, and the demo is not a production integration.
 
@@ -30,10 +30,10 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
 | URL | What it is |
 | --- | --- |
 | `http://localhost:3000/` | Shopper storefront (Merchant & Co.) |
-| `http://localhost:3000/demo` | Redirects to **Activity**. The old **Start here** hub is retired |
+| `http://localhost:3000/demo` | Redirects to **Activity** |
 | `http://localhost:3000/demo/payments` | **Run a payment**: the runner, with presets, proof and presenter notes |
 | `http://localhost:3000/demo/log` | **Activity**: the redacted local record of every payment and action made from the console |
-| `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send sample notification" |
+| `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send a sample notification" |
 | `http://localhost:3000/demo/reports` | **Reports**: payments across every account (read-only) |
 | `http://localhost:3000/demo/preflight` | **Readiness check** (includes **Reset demo**) |
 | `http://localhost:3000/demo/routes` | **Routing rules** (presenter passcode) |
@@ -66,9 +66,9 @@ The verify commands do not delete what they create. Check the Sandbox Control Pa
 
 ## Documentation
 
-- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the customer switcher (guest, first-time and returning customer), the storefront journey (product, basket, checkout, confirmation), the bank check cards, the merchant console menu, pay by bank, the "What's happening" developer panel, the returning PayPal customer set-up and recovery tips.
+- [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the customer switcher (guest, first-time and returning customer), the storefront journey (product, basket, checkout, confirmation), the bank check cards, the merchant console menu, pay by bank, the "What's happening" drawer, the returning PayPal customer set-up and recovery tips.
 - [docs/demo-scripts/10-minute-business-demo.md](docs/demo-scripts/10-minute-business-demo.md): timed script for a business audience, following the storefront journey and then the back office (times are estimates until a timed rehearsal).
-- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, with the Braintree methods named in the developer panel, and the request and response in Routing examples.
+- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, with the Braintree methods named in the **What's happening** drawer (Technical view), and the request and response in **Run a payment**.
 - [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
 - [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.
 - [docs/sandbox-test-data.md](docs/sandbox-test-data.md): test cards, trigger amounts and test values.

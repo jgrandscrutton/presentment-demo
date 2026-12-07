@@ -34,9 +34,9 @@ Use this when you need Apple Pay on a device.
 2. Start your tunnel from an HTTPS address to the main app port (`PORT`, default `3000`). Do not use the webhook port.
 3. Register the exact domain in the Sandbox Control Panel (see below).
 4. On the device, open the storefront at the tunnel address in Safari, and go to checkout.
-5. Keep the console on the presenting Mac. Open it from the **Merchant console** menu in the header, on `http://localhost:3000`, in a second tab. Its links open in new tabs.
+5. Keep the console on the presenting Mac. Open it from the **Merchant console** menu in the header, on `http://localhost:3000`, in a second tab. Its menu links open in the console tab, and repeat clicks reuse it.
    - Do not open the console through the tunnel address. A tunnel that sends forwarding headers (ngrok and cloudflared do) gets a 403 page: "The merchant console runs on the presenting computer."
-   - On the tunnel address the presenter bar shows **Storefront** and the note "The merchant console runs on the presenting computer." The header has no **Merchant console** menu.
+   - On the tunnel address the presenter bar shows the note "The merchant console runs on the presenting computer." instead of a console link. The header has no **Merchant console** menu.
 
 Use a tunnel that sends forwarding headers, and never tunnel the console's port. A relay that adds no forwarding headers and keeps a `localhost` Host can look like the presenting computer, so the console would not refuse it.
 
