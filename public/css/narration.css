@@ -57,6 +57,12 @@
   top: 104px;
 }
 
+/* Pages whose payment controls are in the right column (device page, basket) open the drawer on the left. */
+.narration-drawer[data-drawer-side="left"] {
+  left: 16px;
+  right: auto;
+}
+
 .narration-drawer[hidden] {
   display: none;
 }

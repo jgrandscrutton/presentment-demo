@@ -4,7 +4,7 @@
     <p style="font-size:0.8rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin-bottom:10px">
       <a href="/" style="color:inherit">Home</a> &rsaquo; Devices
     </p>
-    <h1 style="font-size:2.4rem;font-weight:800;margin-bottom:10px">All Devices</h1>
+    <h1 style="font-size:2.4rem;font-weight:800;margin-bottom:10px">All devices</h1>
     <p style="opacity:0.8;font-size:1.05rem">Find your perfect phone. Filter by category or browse the full range.</p>
   </div>
 </section>
@@ -36,7 +36,10 @@
 <section class="section">
   <div class="container">
     {{#if devices.length}}
-    <p style="color:var(--pp-muted);font-size:0.875rem;margin-bottom:24px">Showing {{devices.length}} device{{#if (gt devices.length 1)}}s{{/if}}</p>
+    <div class="results-row">
+      <p style="color:var(--pp-muted);font-size:0.875rem">Showing {{devices.length}} device{{#if (gt devices.length 1)}}s{{/if}}</p>
+      <div data-paylater-message data-paylater-placement="category" data-paylater-layout="text"></div>
+    </div>
     <div class="product-grid">
       {{#each devices}}
       <a href="/devices/{{id}}" class="product-card">
@@ -88,4 +91,12 @@
   }
   .filter-pill:hover  { border-color: var(--pp-blue); color: var(--pp-blue); }
   .filter-pill.active { background: var(--pp-navy); border-color: var(--pp-navy); color: #fff; }
+  .results-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 24px;
+  }
 </style>

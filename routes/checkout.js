@@ -10,19 +10,20 @@ function getCartSummary(req) {
   return { cart, total, isEmpty: cart.length === 0 };
 }
 
-// Step 1: Account
+// Step 1: Account. Signed-in customers already have an account and an address, so they go straight to payment.
 router.get('/', (req, res) => {
   const { cart, total, isEmpty } = getCartSummary(req);
   if (isEmpty) return res.redirect('/cart');
   prepareSignedInCheckout(req);
-  res.render('checkout-account', { title: 'Checkout', cart, total, persona: personaSummary(req) });
+  if (personaSummary(req).signedIn) return res.redirect('/checkout/payment');
+  res.render('checkout-account', { title: 'Checkout', cart, total, persona: personaSummary(req), account: req.session.checkoutAccount });
 });
 
 router.post('/account', (req, res) => {
   // A signed-in shopper continues with the account they are signed in to, so no email is typed.
   if (personaSummary(req).signedIn) {
     prepareSignedInCheckout(req);
-    return res.redirect('/checkout/shipping');
+    return res.redirect('/checkout/payment');
   }
   const { email } = req.body;
   if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).send('Enter a valid email address.');
@@ -37,7 +38,7 @@ router.get('/shipping', (req, res) => {
   prepareSignedInCheckout(req);
   if (!req.session.checkoutAccount) return res.redirect('/checkout');
   const shipping = req.session.checkoutShipping || {};
-  res.render('checkout-shipping', { title: 'Shipping | Checkout', cart, total, shipping });
+  res.render('checkout-shipping', { title: 'Shipping | Checkout', cart, total, shipping, persona: personaSummary(req), account: req.session.checkoutAccount });
 });
 
 router.post('/shipping', (req, res) => {
@@ -58,7 +59,7 @@ router.get('/payment', (req, res) => {
   prepareSignedInCheckout(req);
   if (!req.session.checkoutShipping) return res.redirect('/checkout/shipping');
   const shipping = req.session.checkoutShipping || {};
-  res.render('checkout-payment', { title: 'Payment | Checkout', cart, total, shipping, storefrontPayment: true, persona: personaView(req, billing) });
+  res.render('checkout-payment', { title: 'Payment | Checkout', cart, total, shipping, storefrontPayment: true, persona: personaView(req, billing), account: req.session.checkoutAccount });
 });
 
 router.post('/payment', (req, res) => {
@@ -70,7 +71,7 @@ router.get('/confirmation', (req, res) => {
   const order = req.session.lastOrder;
   if (!order) return res.redirect('/');
   const agreement = order.agreementId ? store.get('agreement', order.agreementId, req.session.billingOwner) : undefined;
-  res.render('checkout-confirmation', { title: 'Order Confirmed | Checkout', order: { ...order, ...(agreement ? { billingStatus: agreement.status } : {}) } });
+  res.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order: { ...order, ...(agreement ? { billingStatus: agreement.status } : {}) } });
 });
 
 module.exports = router;

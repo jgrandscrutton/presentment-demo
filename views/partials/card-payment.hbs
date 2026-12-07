@@ -7,6 +7,6 @@
       <div class="form-group"><label class="form-label" for="card-cvv">Security code</label><div class="hosted-card-field" id="card-cvv"></div></div>
     </div>
     <p data-card-feedback class="payment-feedback" role="status" aria-live="polite"></p>
-    <button type="submit" class="btn btn-primary" data-card-submit disabled>Continue securely</button>
+    <button type="submit" class="btn btn-primary" data-card-submit disabled>{{#if submitLabel}}{{submitLabel}}{{else}}Continue securely{{/if}}</button>
   </form>
 </details>

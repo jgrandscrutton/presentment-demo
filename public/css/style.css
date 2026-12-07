@@ -66,7 +66,8 @@ img { display: block; max-width: 100%; }
   border-bottom: 1px solid #E0E8F0;
   position: sticky;
   top: 0;
-  z-index: 100;
+  /* Above the "What's happening" drawer (110), so an open header menu draws over it. The drawer sits at 140px, below the bar, so the nav never covers its header. */
+  z-index: 120;
   box-shadow: 0 2px 8px rgba(46,45,168,0.06);
 }
 
@@ -135,7 +136,7 @@ img { display: block; max-width: 100%; }
 .hero {
   background: linear-gradient(135deg, var(--pp-navy) 0%, #5A48C8 60%, var(--pp-blue) 100%);
   color: var(--pp-white);
-  padding: 80px 0 60px;
+  padding: 56px 0 40px;
   overflow: hidden;
   position: relative;
 }
@@ -199,8 +200,8 @@ img { display: block; max-width: 100%; }
 }
 
 .hero-phone-mockup {
-  width: 220px;
-  height: 420px;
+  width: 189px;
+  height: 360px;
   background: rgba(255,255,255,0.1);
   border: 2px solid rgba(255,255,255,0.25);
   border-radius: 36px;
@@ -441,8 +442,6 @@ img { display: block; max-width: 100%; }
 @media (max-width: 600px) {
   .hero h1 { font-size: 2.1rem; }
   .section-title { font-size: 1.5rem; }
-  .nav-links, .nav-actions .btn { display: none; }
-  .nav-hamburger { display: flex; }
   .trust-bar-inner { grid-template-columns: 1fr 1fr; }
   .footer-grid { grid-template-columns: 1fr; }
   .footer-bottom { flex-direction: column; text-align: center; }
@@ -588,7 +587,7 @@ img { display: block; max-width: 100%; }
   border-radius: var(--radius);
   padding: 28px;
   position: sticky;
-  top: 90px;
+  top: 84px;
 }
 .co-summary-item {
   display: flex;
@@ -602,12 +601,6 @@ img { display: block; max-width: 100%; }
 .co-summary-name { font-size: 0.9rem; font-weight: 700; color: var(--pp-navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .co-summary-meta { font-size: 0.78rem; color: var(--pp-muted); }
 .co-summary-price { font-size: 0.9rem; font-weight: 700; color: var(--pp-navy); white-space: nowrap; }
-
-.co-ship-summary {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #E0E8F0;
-}
 
 @media (max-width: 860px) {
   .co-layout { grid-template-columns: 1fr; }
@@ -651,11 +644,7 @@ img { display: block; max-width: 100%; }
 .demo-billing-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
 .card-payment-panel { margin: 24px 0; }
 .card-payment-panel summary { cursor: pointer; font-weight: 600; color: var(--pp-navy); padding: 12px 0; }
-.paylater-banner { padding: 20px 0; background: #f5f7ff; }
-/* Site-wide Pay Later strip under the nav. Its height is reserved from load, so the page does not move when PayPal's message arrives. It collapses only when PayPal renders nothing or the SDK fails. */
-.paylater-strip { min-height: 32px; padding: 4px 0; background: var(--pp-white); border-bottom: 1px solid #E0E8F0; text-align: left; }
-/* The message fills the shop container, so its text starts at the logo's edge and PayPal lays it out on one line. */
-.paylater-strip [data-paylater-site-message] { width: 100%; }
+.paylater-banner { padding: 8px 0; background: #f5f7ff; }
 .express-wallets > * { width: 100%; min-height: 44px; }
 .apple-pay-button { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; background: #000; color: #fff; border: 0; border-radius: 24px; min-height: 44px; cursor: pointer; }
 [data-saved-methods] .form-input { margin: 12px 0; }
@@ -683,24 +672,90 @@ html:not([data-audience="technical"]) [data-audience="technical"] { display: non
 .cart-summary-title { font-size: 1.1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 20px; }
 .cart-summary-row { display: flex; justify-content: space-between; gap: 16px; font-size: 0.9rem; color: var(--pp-muted); padding: 8px 0; border-bottom: 1px solid #F0F4F8; }
 .cart-summary-total { display: flex; justify-content: space-between; gap: 16px; font-size: 1.1rem; font-weight: 800; color: var(--pp-navy); padding-top: 16px; }
-.checkout-breadcrumb { font-size: 0.875rem; margin-bottom: 10px; }
 .btn:disabled, button:disabled { cursor: wait; opacity: 0.6; }
 [data-paypal-buttons] > div { margin-top: 10px; }
 /* Express checkout label and Pay by bank buttons. Same pills, borders and navy as the device page. */
 .express-checkout-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pp-muted); margin: 0 0 8px; }
 .local-method-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
 .local-method-options .btn { flex: 1 1 180px; min-height: 44px; }
-@media (max-width: 768px) {
-  .nav-links.is-open {
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 100%;
-    padding: 24px;
-    background: #fff;
-    box-shadow: var(--shadow);
-  }
-  .nav-actions > .btn { display: none; }
+
+/* ── Shared pieces (basket, checkout, confirmation, devices) ──────────────── */
+/* Slim banner: breadcrumb and title in about 90px. Same gradient as before. */
+.page-banner {
+  background: linear-gradient(135deg, var(--pp-navy) 0%, #0057B8 100%);
+  color: #fff;
+  padding: 14px 0 16px;
+}
+.page-banner h1 { font-size: 1.6rem; font-weight: 800; line-height: 1.2; margin: 0; }
+.page-breadcrumb {
+  font-size: 0.8rem; font-weight: 600; line-height: 1.5;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  opacity: 0.6; margin-bottom: 4px;
+}
+.page-breadcrumb a { color: inherit; }
+.checkout-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
+.checkout-head h1 { font-size: 1.6rem; font-weight: 800; line-height: 1.2; }
+.checkout-section { padding: 16px 0 40px; }
+.basket-section { padding: 20px 0 40px; }
+.co-intro { color: var(--pp-muted); font-size: 0.9rem; margin-bottom: 20px; }
+.co-continue { width: 100%; margin-top: 8px; }
+.co-optional { font-weight: 400; color: var(--pp-muted); }
+.co-free { color: #2E7D32; font-weight: 600; }
+
+/* Summary blocks under Total: contact and shipping, each with a Change link. */
+.co-summary-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid #E0E8F0; font-size: 0.9rem; }
+.co-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.co-summary-head .detail-label { margin-bottom: 6px; }
+.co-change {
+  background: none; border: 0; padding: 0; font: inherit;
+  font-size: 0.85rem; font-weight: 600; color: var(--pp-navy);
+  text-decoration: underline; cursor: pointer;
+}
+
+/* Small uppercase label, as on the device and plan pages. */
+.detail-label {
+  font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--pp-muted); margin-bottom: 8px;
+}
+
+/* Basket feedback after Add to basket: the success colour and the note's soft green panel. */
+.basket-feedback {
+  font-size: 0.875rem; font-weight: 600; color: #2E7D32;
+  background: #F0FAF4; border: 1px solid #C8E6C9; border-radius: 8px;
+  padding: 8px 12px; margin: 8px 0 0;
+}
+.basket-feedback a { color: var(--pp-navy); text-decoration: underline; margin-left: 6px; }
+
+/* Results line on /devices: count on the left, Pay Later message on the right, wrapping on narrow screens. */
+.results-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 20px; }
+
+/* Pay Later slots reserve their height, so buttons do not jump when PayPal answers. */
+[data-paylater-message]:not([hidden]) { min-height: 22px; }
+[data-paylater-band] [data-paylater-message]:not([hidden]) { aspect-ratio: 20 / 1; }
+
+/* Express row: a saved card, PayPal and Pay Later, then the wallets. Side by side once the block is 480px or wider. */
+.express-block { container-type: inline-size; }
+@container (min-width: 480px) {
+  [data-paypal-buttons] { display: flex; align-items: stretch; gap: 10px; }
+  [data-paypal-buttons] > div { flex: 1 1 0; min-width: 0; margin-top: 0; }
+}
+
+/* Checkout panels: a little tighter so Place order stays in the first view at 1280x720. */
+.checkout-section .co-panel { padding: 18px 22px; }
+.checkout-section .co-panel + .co-panel { margin-top: 16px; }
+.checkout-section .co-section-title { margin-bottom: 12px; }
+.checkout-section .co-secure-note { margin-top: 10px; padding: 6px 12px; }
+.checkout-section .co-btn-row { margin-top: 14px; }
+.checkout-section .billing-consent { margin: 8px 0; }
+.checkout-section [data-saved-methods] .btn { margin-bottom: 12px; }
+
+/* Card number, expiry and security code: one row from 1024px, stacked below 481px. */
+.card-field-number { grid-column: 1 / -1; }
+.card-fields { grid-template-columns: 1fr 1fr; }
+@media (min-width: 1024px) {
+  .card-fields { grid-template-columns: 2fr 1fr 1fr; }
+  .card-field-number { grid-column: auto; }
+}
+@media (max-width: 480px) {
+  .card-fields { grid-template-columns: 1fr; }
 }

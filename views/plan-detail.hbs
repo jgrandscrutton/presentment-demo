@@ -11,21 +11,49 @@
 <section class="detail-hero">
   <div class="container detail-hero-inner">
 
-    {{!-- Left: configurator panel --}}
+    {{!-- Left: badge and icon only. The choices sit under the price on the right. --}}
     <div class="detail-visual">
       {{#if plan.badge}}
       <div class="detail-badge {{#if plan.badgeGold}}gold{{/if}}">{{plan.badge}}</div>
       {{/if}}
 
       <div class="plan-detail-icon">{{plan.emoji}}</div>
-      <p class="plan-name" style="font-size:1.4rem;margin-bottom:4px">{{plan.name}}</p>
-      <p class="detail-label" style="margin-bottom:24px">
-        {{#if (eq plan.type 'fixed')}}Fixed Cost Plan{{else}}Pay As You Go{{/if}}
-      </p>
+    </div>
 
-      {{!-- Fixed: contract length selector --}}
+    {{!-- Right: info + price + choices + CTA --}}
+    <div class="detail-info">
+      <p class="detail-label" style="margin-bottom:6px">
+        {{#if (eq plan.type 'fixed')}}Fixed cost{{else}}Pay as you go{{/if}}
+      </p>
+      <h1 class="detail-title">{{plan.name}} plan</h1>
+      <p class="detail-tagline">{{plan.tagline}}</p>
+
+      <div class="detail-price-block">
+        {{#if contractPrices}}
+          <div style="font-size:0.8rem;color:var(--pp-muted);margin-bottom:4px">Monthly price</div>
+          <div class="detail-price"><span id="plan-price">{{money contractPrices.[0].effectiveMonthlyPrice}}</span><span class="price-unit">/month</span></div>
+          <div id="discount-badge" style="display:none;margin-top:10px">
+            <span class="saving-badge"></span>
+          </div>
+          <div id="contract-summary" style="font-size:0.8rem;color:var(--pp-muted);margin-top:8px">1-month rolling</div>
+        {{else if (eq plan.subType 'variable')}}
+          <div class="detail-price" style="font-size:1.6rem">Usage-based billing</div>
+          <p style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">No fixed monthly charge. You're billed for what you use.</p>
+          <label class="form-label" for="monthly-limit">Monthly spending limit (£)</label>
+          <input class="form-input" id="monthly-limit" data-monthly-limit type="number" min="1" max="10000" step="0.01" value="{{plan.typicalMonthlyAmount}}">
+        {{else}}
+          <div style="font-size:0.8rem;color:var(--pp-muted);margin-bottom:4px">Initial top-up</div>
+          <div class="detail-price"><span id="topup-display">{{money plan.defaultTopUp}}</span></div>
+          <div id="config-summary" style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">
+            Auto top-ups of <span id="summary-amount">{{money plan.defaultTopUp}}</span>
+            when balance falls below <span id="summary-threshold">{{money plan.defaultThreshold}}</span>
+          </div>
+        {{/if}}
+      </div>
+
+      {{!-- Fixed: contract length selector, directly under the price it changes --}}
       {{#if contractPrices}}
-      <div style="width:100%;text-align:left">
+      <div class="detail-options">
         <p class="detail-label">Contract length</p>
         <div class="contract-options">
           {{#each contractPrices}}
@@ -56,14 +84,14 @@
 
       {{!-- PAYG Auto Top-up: amount + threshold selectors --}}
       {{#if (eq plan.subType 'autotopup')}}
-      <div style="width:100%;text-align:left">
+      <div class="detail-options">
         <p class="detail-label">Initial top-up amount</p>
         <div class="topup-options">
           {{#each plan.topUpAmounts}}
           <button class="topup-pill {{#if (eq this ../plan.defaultTopUp)}}active{{/if}}" data-amount="{{this}}">{{money this}}</button>
           {{/each}}
         </div>
-        <p class="detail-label" style="margin-top:20px">Auto top-up when balance drops below</p>
+        <p class="detail-label" style="margin-top:12px">Auto top-up when balance drops below</p>
         <div class="threshold-options">
           {{#each plan.thresholds}}
           <button class="threshold-pill {{#if (eq this ../plan.defaultThreshold)}}active{{/if}}" data-threshold="{{this}}">{{money this}}</button>
@@ -72,56 +100,27 @@
       </div>
       {{/if}}
 
-    </div>
-
-    {{!-- Right: info + price + CTA --}}
-    <div class="detail-info">
-      <p class="detail-label" style="margin-bottom:6px">
-        {{#if (eq plan.type 'fixed')}}Fixed Cost{{else}}Pay As You Go{{/if}}
-      </p>
-      <h1 class="detail-title">{{plan.name}} Plan</h1>
-      <p class="detail-tagline">{{plan.tagline}}</p>
-
-      <div class="detail-price-block">
-        {{#if contractPrices}}
-          <div style="font-size:0.8rem;color:var(--pp-muted);margin-bottom:4px">Monthly price</div>
-          <div class="detail-price"><span id="plan-price">{{money contractPrices.[0].effectiveMonthlyPrice}}</span><span class="price-unit">/month</span></div>
-          <div id="discount-badge" style="display:none;margin-top:10px">
-            <span class="saving-badge"></span>
-          </div>
-          <div id="contract-summary" style="font-size:0.8rem;color:var(--pp-muted);margin-top:8px">1-month rolling</div>
-        {{else if (eq plan.subType 'variable')}}
-          <div class="detail-price" style="font-size:1.6rem">Usage-based billing</div>
-          <p style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">No fixed monthly charge. You're billed for what you use.</p>
-          <label class="form-label" for="monthly-limit">Monthly spending limit (£)</label>
-          <input class="form-input" id="monthly-limit" data-monthly-limit type="number" min="1" max="10000" step="0.01" value="{{plan.typicalMonthlyAmount}}">
-        {{else}}
-          <div style="font-size:0.8rem;color:var(--pp-muted);margin-bottom:4px">Initial top-up</div>
-          <div class="detail-price"><span id="topup-display">{{money plan.defaultTopUp}}</span></div>
-          <div id="config-summary" style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">
-            Auto top-ups of <span id="summary-amount">{{money plan.defaultTopUp}}</span>
-            when balance falls below <span id="summary-threshold">{{money plan.defaultThreshold}}</span>
-          </div>
-        {{/if}}
-      </div>
-
-
-       <div class="detail-paypal-actions">
+      {{#if persona.signedIn}}
+      <div class="detail-paypal-actions">
         <div data-storefront-payment data-kind="plan" data-plan-id="{{plan.id}}">
           <p class="billing-consent-copy" data-billing-terms>Preparing the billing terms…</p>
           <label class="billing-consent"><input type="checkbox" data-billing-consent> I authorise saving my payment method and the future charges described above.</label>
           <div data-saved-methods></div>
           <div data-paypal-buttons></div>
-          {{> card-payment}}
+          {{> card-payment submitLabel="Start plan"}}
           <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
         </div>
       </div>
+      {{else}}
+      <div class="plan-signin-notice">
+        <p>Plans save your payment method, so you need to be signed in.</p>
+        {{#if consoleAvailable}}
+        <button type="button" class="btn btn-outline" data-open-persona-menu>Choose a customer</button>
+        {{/if}}
+      </div>
+      {{/if}}
 
       <p class="payment-demo-note">Test payments only. No real money is taken.</p>
-      <div class="detail-trust">
-        <span>🔒 Secure checkout</span>
-        <span>📱 Use on any device</span>
-      </div>
 
       <div class="detail-highlights">
         <p class="detail-label" style="margin-bottom:10px">What's included</p>
@@ -201,7 +200,7 @@
   </div>
 </section>
 
-{{!-- Related plans --}}
+{{!-- Other plans: the same cards as /plans --}}
 {{#if related.length}}
 <section class="section" style="background:var(--pp-gray);padding:56px 0">
   <div class="container">
@@ -209,19 +208,25 @@
     <p style="color:var(--pp-muted);margin-bottom:28px">Compare with similar options</p>
     <div class="plans-grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
       {{#each related}}
-      <div class="plan-card">
-        <div style="font-size:2.4rem;margin-bottom:12px">{{emoji}}</div>
+      <a href="/plans/{{id}}" class="plan-card {{#if badge}}featured{{/if}}">
+        {{#if badge}}<div class="plan-featured-tag {{#if badgeGold}}gold-tag{{/if}}">{{badge}}</div>{{/if}}
+        <div style="font-size:3rem;margin-bottom:16px">{{emoji}}</div>
         <p class="plan-name">{{name}}</p>
         <p class="plan-tagline">{{tagline}}</p>
         {{#if baseMonthlyPrice}}
         <div class="plan-price">{{money baseMonthlyPrice}}<span>/month</span></div>
         <p style="font-size:0.75rem;color:var(--pp-muted);margin-top:4px">from, on 1-month rolling</p>
         {{else}}
-        <div class="plan-price" style="font-size:1.3rem;line-height:1.3">Usage-based</div>
+        <div class="plan-price" style="font-size:1.5rem;line-height:1.2">Usage-based</div>
+        <p style="font-size:0.75rem;color:var(--pp-muted);margin-top:4px">No fixed monthly charge</p>
         {{/if}}
         <hr class="plan-divider">
-        <a href="/plans/{{id}}" class="btn btn-outline" style="display:block;text-align:center;margin-top:auto">View plan</a>
-      </div>
+        <ul class="plan-features">
+          {{#each features}}
+          <li>{{this}}</li>
+          {{/each}}
+        </ul>
+      </a>
       {{/each}}
     </div>
   </div>
@@ -243,7 +248,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    position: relative;
+    /* Sticky at desktop widths: the short card stays in view while the long info column scrolls. The grid row is flex-start, so the card keeps its own height and can move. */
+    position: sticky;
+    top: 84px;
+    align-self: start;
     text-align: center;
   }
   .detail-badge {
@@ -260,13 +268,16 @@
   }
   .detail-badge.gold { background: var(--pp-gold); color: var(--pp-navy); }
 
-  .plan-detail-icon { font-size: 6rem; line-height: 1; margin-bottom: 20px; }
+  .plan-detail-icon { font-size: 6rem; line-height: 1; }
 
-  .detail-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--pp-muted); margin-bottom: 8px; }
 
-  /* Contract length pills */
-  .contract-options { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+  /* Choices under the price, left-aligned */
+  .detail-options { display: flex; flex-direction: column; margin-bottom: 20px; }
+
+  /* Contract length pills, one row of three */
+  .contract-options { display: flex; flex-wrap: wrap; gap: 8px; }
   .contract-pill {
+    flex: 1 1 160px;
     padding: 12px 16px;
     border-radius: var(--radius);
     border: 2px solid #C8D8E8;
@@ -299,8 +310,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
-    width: 100%;
-    margin-top: 8px;
+    margin-bottom: 20px;
   }
   .rate-item {
     background: #fff;
@@ -353,8 +363,6 @@
     border: 1px solid #C8D8E8;
   }
 
-  .detail-actions { display: flex; gap: 12px; margin-bottom: 16px; }
-
   .detail-paypal-actions {
     display: flex;
     flex-direction: column;
@@ -367,16 +375,14 @@
     --paypal-button-border-radius: 50px;
   }
 
-  .detail-trust {
+  .plan-signin-notice {
     display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    font-size: 0.78rem;
-    color: var(--pp-muted);
-    padding: 14px 0;
-    border-top: 1px solid #E0E8F0;
-    border-bottom: 1px solid #E0E8F0;
-    margin-bottom: 24px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+    font-size: 0.9rem;
+    color: var(--pp-text);
   }
 
   .highlights-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
@@ -391,6 +397,8 @@
     background: var(--pp-navy); color: #fff;
     border-radius: 50%; font-size: 0.7rem; font-weight: 700; flex-shrink: 0;
   }
+
+  .plan-featured-tag.gold-tag { background: var(--pp-gold); color: var(--pp-navy); }
 
   /* Body grid */
   .detail-body-grid {
@@ -411,9 +419,10 @@
   @media (max-width: 860px) {
     .detail-hero-inner, .detail-body-grid { grid-template-columns: 1fr; gap: 32px; }
     .detail-title { font-size: 1.8rem; }
+    /* Stacked columns: the card scrolls with the page, as before. */
+    .detail-visual { position: relative; top: auto; }
   }
   @media (max-width: 500px) {
-    .detail-actions { flex-direction: column; }
-    .detail-trust { gap: 10px; }
+    .contract-pill { flex-basis: 100%; }
   }
 </style>

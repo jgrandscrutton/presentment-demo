@@ -1,9 +1,17 @@
-/* Storefront header tools: the customer switcher and the Merchant console menu.
+/* Storefront header: Devices and Plans sit next to the logo, the console menu, customer switcher and basket sit on the right.
    Same outlined pills, navy text and white menus as the rest of the nav. Loaded after style.css,
-   so the narrow-screen rules here take over from its 600px breakpoint. */
+   so the rules here take over from its older nav and breakpoint rules. All header rules live in this file. */
 
-/* Desktop: the links and tools sit centred between the logo and the Checkout pill. */
-.nav-links { flex: 1; justify-content: center; }
+/* Desktop: shop links next to the logo, tools pushed right. The basket sits in .nav-actions, after the links. */
+.nav-links { flex: 1; justify-content: flex-start; gap: 24px; }
+.nav-links > li > a[aria-current="page"] {
+  color: var(--pp-navy);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 10px;
+}
+.nav-tool-item--start { margin-left: auto; }
+.nav-actions { margin-left: auto; }
 .nav-tool-item,
 .nav-tool-group { position: relative; }
 
@@ -11,7 +19,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 22px;
+  padding: 12px 18px;
   font-size: 0.92rem;
   white-space: nowrap;
 }
@@ -19,6 +27,41 @@
 .nav-tool-toggle:focus-visible { outline: 3px solid var(--pp-blue); outline-offset: 2px; }
 .nav-tool-icon { font-size: 0.95rem; line-height: 1; }
 .nav-tool-caret { font-size: 0.7rem; line-height: 1; }
+
+/* The basket is a labelled outlined pill. Its count is part of the accessible name, so the name stays "Basket 2".
+   The .nav-actions > prefix beats style.css's older hide rule for .nav-actions .btn until that rule is removed. */
+.nav-actions > .nav-cart {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 2px solid var(--pp-navy);
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--pp-navy);
+}
+.nav-cart:hover { border-color: var(--pp-navy); }
+.nav-cart:focus-visible { outline: 3px solid var(--pp-blue); outline-offset: 2px; }
+.nav-cart .nav-cart-count {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pp-gold);
+  color: var(--pp-navy);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
 
 .nav-tool-menu {
   position: absolute;
@@ -82,6 +125,16 @@
 .nav-links .nav-tool-link:focus-visible { outline: 2px solid var(--pp-blue); outline-offset: 1px; }
 .nav-tool-arrow { font-size: 0.9rem; color: var(--pp-blue); }
 
+/* The Presenter group label between the console pages and the presenter tools. Not a link. */
+.nav-tool-heading {
+  padding: 12px 12px 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pp-muted);
+}
+
 /* Visually hidden text for screen readers only. */
 .nav-tool-sr {
   position: absolute;
@@ -92,10 +145,26 @@
   white-space: nowrap;
 }
 
-/* Narrow screens: from 1100px the hamburger takes over, and the links and tools fold into its menu.
-   Above it the desktop bar has room for both tools. Checkout still hides at 768px (style.css). */
-@media (max-width: 1100px) {
-  .nav-hamburger { display: flex; }
+/* Skip link: hidden until it takes keyboard focus. */
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: 300;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--pp-navy);
+  color: var(--pp-white);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus { top: 8px; outline: 3px solid var(--pp-blue); outline-offset: 2px; }
+
+/* Narrow screens: from 959px the hamburger takes over, and the links and tools fold into its menu.
+   The basket stays in view, next to the hamburger. */
+@media (max-width: 959px) {
+  .nav-hamburger { display: flex; order: 3; }
+  .nav-actions { order: 2; }
   .nav-links { display: none; }
   .nav-links.is-open {
     display: flex;
@@ -115,11 +184,33 @@
   }
   .nav-links .nav-tool-item,
   .nav-links .nav-tool-group { position: static; }
+  .nav-links .nav-tool-item--start { margin-left: 0; }
   .nav-links .nav-tool-toggle.btn { align-self: flex-start; }
   .nav-tool-menu {
     position: static;
     width: auto;
     margin-top: 10px;
     box-shadow: none;
+  }
+}
+
+/* Wide screens (960px and up): a clear gap after the logo, and the right-hand tools 8px apart.
+   The links keep their 24px gap; the tools step in 16px so Console, Customer and Basket read as one group. */
+@media (min-width: 960px) {
+  .nav-links { margin-left: 32px; }
+  .nav-links > .nav-tool-item + .nav-tool-item { margin-left: -16px; }
+  .nav-actions { margin-left: 8px; }
+}
+
+/* Phones and small tablets: the basket shows its icon and count; the word "Basket" is read by screen readers only. */
+@media (max-width: 767px) {
+  .nav-actions > .nav-cart { padding: 8px 12px; }
+  .nav-cart-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }

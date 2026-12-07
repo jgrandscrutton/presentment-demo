@@ -26,61 +26,17 @@
   white-space: nowrap;
 }
 
-.presenter-bar-nav {
-  align-items: center;
-  display: flex;
-  gap: 16px;
-}
-
-.presenter-bar-nav ul {
-  align-items: center;
-  display: flex;
-  gap: 16px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.presenter-bar-nav a {
-  align-items: center;
-  color: rgba(255, 255, 255, 0.85);
-  display: inline-flex;
-  height: 36px;
-  position: relative;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
 /* A 44px-tall hit area that does not change the 36px strip. */
-.presenter-bar-nav a::before,
 .presenter-toggle::before {
   content: "";
   inset: -4px 0;
   position: absolute;
 }
 
-.presenter-bar-nav a:hover {
-  color: var(--color-on-accent, #ffffff);
-}
-
-.presenter-bar-nav a[aria-current] {
-  color: var(--color-on-accent, #ffffff);
-  font-weight: 600;
-}
-
-.presenter-bar-nav a[aria-current]::after {
-  background: var(--color-on-accent, #ffffff);
-  bottom: 0;
-  content: "";
-  height: 2px;
-  left: 0;
-  position: absolute;
-  right: 0;
-}
-
 .presenter-bar-note {
   color: rgba(255, 255, 255, 0.7);
   font-size: 12px;
+  min-width: 0;
 }
 
 .presenter-bar-sandbox {
@@ -160,17 +116,15 @@
   }
 }
 
+/* Phones: the Braintree status goes, and the bar wraps rather than scrolling sideways. */
 @media (max-width: 720px) {
   .presenter-bar {
-    overflow-x: auto;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 6px 16px;
   }
 
   .presenter-bar-sandbox {
     display: none;
   }
-}
-
-/* The separator between Storefront and Merchant console. */
-.presenter-bar-sep {
-  color: rgba(255, 255, 255, 0.5);
 }

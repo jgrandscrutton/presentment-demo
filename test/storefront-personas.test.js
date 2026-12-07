@@ -172,33 +172,41 @@ test('an unknown persona is refused and the shopper keeps their current one', as
   assert.equal((await request('/api/storefront/persona')).json().mode, 'first-time');
 });
 
-test('signed-in checkout shows the persona and prefills the address, which stays editable', async () => {
+test('a signed-in customer skips the account step and goes straight to payment, with the details shown', async () => {
   const request = browser();
   await request('/api/storefront/persona', { mode: 'returning' });
   assert.equal((await request('/cart/add', { deviceId: device.id, storageIndex: 0, colour: device.colours[0] })).status, 200);
 
   const account = await request('/checkout');
-  assert.equal(account.status, 200);
-  assert.match(account.text, /data-signed-in-account/);
-  assert.match(account.text, /Signed in as <strong[^>]*>Jordan Lee<\/strong> \(jordan\.lee@example\.com\)/);
-  assert.doesNotMatch(account.text, /guest-email/, 'a signed-in shopper is not asked for an email');
+  assert.equal(account.status, 302, 'GET /checkout no longer shows a one-button account step');
+  assert.equal(account.location, '/checkout/payment');
+  assert.equal((await request('/checkout/account', {})).location, '/checkout/payment', 'POST /checkout/account redirects to payment too');
 
-  assert.equal((await request('/checkout/account', {})).location, '/checkout/shipping');
+  const payment = await request('/checkout/payment');
+  assert.equal(payment.status, 200);
+  assert.doesNotMatch(payment.text, /guest-email/, 'a signed-in shopper is not asked for an email');
+  assert.match(payment.text, /<p>Jordan Lee<\/p>/, 'the contact block names the signed-in customer');
+  assert.match(payment.text, /jordan\.lee@example\.com/);
+  assert.match(payment.text, /<a href="\/checkout\/shipping" class="co-change">Change<\/a>/, 'the shipping address has a Change link');
+  assert.match(payment.text, /<p class="detail-label">Shipping to<\/p>/);
+
   const shipping = await request('/checkout/shipping');
   assert.match(shipping.text, /id="ship-first"[^>]*value="Jordan"/);
   assert.match(shipping.text, /id="ship-line1"[^>]*value="12 Example Road"/);
   assert.match(shipping.text, /id="ship-postcode"[^>]*value="LS1 4AP"/);
+  assert.match(shipping.text, /<a href="\/checkout\/payment" class="btn btn-outline">Back<\/a>/, 'Back on the signed-in shipping page returns to payment');
 });
 
 test('guest checkout asks for an email, and the signed-in details are cleared on switching', async () => {
   const request = browser();
   await request('/api/storefront/persona', { mode: 'first-time' });
   await request('/cart/add', { deviceId: device.id, storageIndex: 0, colour: device.colours[0] });
-  assert.equal((await request('/checkout')).text.includes('data-signed-in-account'), true);
+  assert.equal((await request('/checkout')).location, '/checkout/payment', 'the first-time customer is signed in, so payment comes first');
   await request('/api/storefront/persona', { mode: 'guest' });
   const guest = await request('/checkout');
+  assert.equal(guest.status, 200, 'a guest keeps the account step');
   assert.match(guest.text, /id="guest-email"/);
-  assert.doesNotMatch(guest.text, /data-signed-in-account/);
+  assert.match(guest.text, /Contact details/, 'the account panel has a heading');
   assert.equal((await request('/checkout/shipping')).location, '/checkout');
 });
 
@@ -283,4 +291,22 @@ test('a remote visitor cannot switch the shared shopper, but can still read it',
   assert.equal(readable.status, 200);
   assert.equal(JSON.parse(readable.text).mode, 'guest', 'a remote visitor sees a fresh session, not the presenter\'s');
   assert.equal((await request('/api/storefront/persona')).json().mode, 'first-time', 'the presenter keeps their persona');
+});
+
+test('Back on the payment page goes to the basket for a signed-in customer, and to shipping for a guest', async () => {
+  const guest = browser();
+  await guest('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
+  await guest('/checkout/account', { email: 'buyer@example.test' });
+  await guest('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
+  const guestPayment = await guest('/checkout/payment');
+  assert.equal(guestPayment.status, 200);
+  assert.match(guestPayment.text, /<a href="\/checkout\/shipping" class="btn btn-outline">Back<\/a>/, 'a guest goes back to shipping');
+
+  const shopper = browser();
+  assert.equal((await shopper('/api/storefront/persona', { mode: 'first-time' })).status, 200);
+  await shopper('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
+  const signedIn = await shopper('/checkout/payment');
+  assert.equal(signedIn.status, 200, 'a signed-in customer reaches the payment page without the account or shipping steps');
+  assert.match(signedIn.text, /<a href="\/cart" class="btn btn-outline">Back<\/a>/, 'a signed-in customer goes back to the basket, not to shipping');
+  assert.doesNotMatch(signedIn.text, /<a href="\/checkout\/shipping" class="btn btn-outline">Back<\/a>/);
 });

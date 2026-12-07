@@ -17,31 +17,6 @@
         <div class="detail-badge {{#if device.badgeGold}}gold{{/if}}">{{device.badge}}</div>
       {{/if}}
       <div class="detail-emoji">{{device.emoji}}</div>
-
-      {{!-- Colour picker --}}
-      <div class="detail-colours">
-        <p class="detail-label">Colour</p>
-        <div class="colour-options">
-          {{#each device.colours}}
-          <button class="colour-pill {{#if @first}}active{{/if}}" data-colour="{{this}}">{{this}}</button>
-
-          {{/each}}
-        </div>
-      </div>
-
-      {{!-- Storage picker --}}
-      <div class="detail-storage" style="margin-top:16px">
-        <p class="detail-label">Storage</p>
-        <div class="storage-options">
-          {{#each device.storage}}
-          <button
-            class="storage-pill {{#if @first}}active{{/if}}"
-            data-upfront="{{upfrontPrice}}" data-storage-index="{{@index}}">
-            {{size}}
-          </button>
-          {{/each}}
-        </div>
-      </div>
     </div>
 
     {{!-- Info --}}
@@ -51,29 +26,46 @@
       <p class="detail-tagline">{{device.tagline}}</p>
 
       <div class="detail-price-block">
-        <div>
-          <div class="detail-price"><span id="price-upfront">{{money device.upfrontPrice}}</span></div>
-          <div data-paylater-message data-paylater-amount="{{device.upfrontPrice}}" data-pp-style-layout="text"></div>
+        <div class="detail-price"><span id="price-upfront">{{money device.upfrontPrice}}</span></div>
+        <div data-paylater-message data-paylater-amount="{{device.upfrontPrice}}" data-paylater-placement="product" data-paylater-layout="text"></div>
+      </div>
+
+      {{!-- Colour and storage: the choices that change the price above --}}
+      <div class="detail-options">
+        <div class="detail-colours">
+          <p class="detail-label">Colour</p>
+          <div class="colour-options">
+            {{#each device.colours}}
+            <button class="colour-pill {{#if @first}}active{{/if}}" data-colour="{{this}}">{{this}}</button>
+
+            {{/each}}
+          </div>
+        </div>
+
+        <div class="detail-storage">
+          <p class="detail-label">Storage</p>
+          <div class="storage-options">
+            {{#each device.storage}}
+            <button
+              class="storage-pill {{#if @first}}active{{/if}}"
+              data-upfront="{{upfrontPrice}}" data-storage-index="{{@index}}">
+              {{size}}
+            </button>
+            {{/each}}
+          </div>
         </div>
       </div>
 
       <div class="detail-actions">
         <button id="add-to-basket" data-device-id="{{device.id}}" class="btn btn-primary" style="flex:1">Add to basket</button>
       </div>
+      <p id="basket-feedback" class="basket-feedback" role="status" hidden></p>
+
       <div class="detail-paypal-actions">
         <div data-storefront-payment data-kind="device" data-device-id="{{device.id}}">
           <p class="express-checkout-label" data-express-label hidden>Express checkout</p>
-          <div data-saved-methods></div>
-          <div data-express-wallets class="express-wallets"></div>
-          <div data-paypal-buttons></div>
-          <p data-wallet-availability class="payment-demo-note" data-audience="technical"></p>
-          <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…</p>
+          {{> express-checkout}}
         </div>
-      </div>
-      <div id="basket-feedback" style="display:none;margin-top:10px;padding:10px 16px;border-radius:8px;font-size:0.875rem;font-weight:600"></div>
-
-      <div class="detail-trust">
-        <span>🔒 Secure checkout</span>
       </div>
 
       {{!-- Highlights --}}
@@ -134,7 +126,7 @@
     <p class="section-subtitle">More {{device.category}} devices</p>
     <div class="product-grid">
       {{#each related}}
-      <div class="product-card">
+      <a href="/devices/{{id}}" class="product-card">
         <div class="product-card-image">
           {{#if badge}}
             <span class="product-badge {{#if badgeGold}}gold{{/if}}">{{badge}}</span>
@@ -145,15 +137,23 @@
           <p class="product-card-brand">{{brand}}</p>
           <p class="product-card-name">{{name}}</p>
           <p class="product-card-desc">{{tagline}}</p>
+
+          <ul style="list-style:none;margin-bottom:16px;display:flex;flex-direction:column;gap:4px">
+            {{#each specs}}
+            <li style="font-size:0.78rem;color:var(--pp-muted);display:flex;align-items:center;gap:6px">
+              <span style="color:var(--pp-blue);font-weight:700">·</span> {{this}}
+            </li>
+            {{/each}}
+          </ul>
+
           <div class="product-card-footer">
             <div>
-              <div class="product-price">{{money monthlyPrice}}<span class="product-price-sub">/mo</span></div>
-              <div class="product-price-sub">or {{money upfrontPrice}} upfront</div>
+              <div class="product-price-sub" style="margin-bottom:2px">From</div>
+              <div class="product-price">{{money upfrontPrice}}</div>
             </div>
-            <a href="/devices/{{id}}" class="btn btn-primary" style="padding:10px 20px;font-size:0.85rem">View</a>
           </div>
         </div>
-      </div>
+      </a>
       {{/each}}
     </div>
   </div>
@@ -162,7 +162,7 @@
 
 <style>
   /* ── Detail hero ─────────────────────────────── */
-  .detail-hero { background: var(--pp-white); padding: 48px 0; border-bottom: 1px solid #E0E8F0; }
+  .detail-hero { background: var(--pp-white); padding: 32px 0; border-bottom: 1px solid #E0E8F0; }
   .detail-hero-inner {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -177,7 +177,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    position: relative;
+    /* Sticky at desktop widths: the short card stays in view while the long info column scrolls. The grid row is flex-start, so the card keeps its own height and can move. */
+    position: sticky;
+    top: 84px;
+    align-self: start;
     text-align: center;
   }
   .detail-badge {
@@ -193,9 +196,8 @@
     letter-spacing: 0.04em;
   }
   .detail-badge.gold { background: var(--pp-gold); color: var(--pp-navy); }
-  .detail-emoji { font-size: 8rem; line-height: 1; margin-bottom: 28px; filter: drop-shadow(0 8px 24px rgba(0,48,135,0.15)); }
+  .detail-emoji { font-size: 8rem; line-height: 1; filter: drop-shadow(0 8px 24px rgba(0,48,135,0.15)); }
 
-  .detail-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--pp-muted); margin-bottom: 8px; }
 
   .colour-options, .storage-options { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   .colour-pill, .storage-pill {
@@ -214,7 +216,7 @@
 
   /* ── Detail info ─────────────────────────────── */
   .detail-title { font-size: 2.2rem; font-weight: 800; color: var(--pp-navy); margin-bottom: 10px; line-height: 1.15; }
-  .detail-tagline { color: var(--pp-muted); font-size: 1rem; margin-bottom: 28px; line-height: 1.6; }
+  .detail-tagline { color: var(--pp-muted); font-size: 1rem; margin-bottom: 16px; line-height: 1.6; }
 
   .detail-price-block {
     background: var(--pp-gray);
@@ -225,19 +227,10 @@
   .detail-price { font-size: 2.4rem; font-weight: 800; color: var(--pp-navy); line-height: 1; }
   .detail-price .price-unit { font-size: 1rem; font-weight: 500; color: var(--pp-muted); }
 
-  .detail-actions { display: flex; gap: 12px; margin-bottom: 16px; }
+  .detail-options { display: flex; flex-direction: column; gap: 16px; margin-bottom: 20px; }
+  .detail-info .colour-options, .detail-info .storage-options { justify-content: flex-start; }
 
-  .detail-trust {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    font-size: 0.78rem;
-    color: var(--pp-muted);
-    padding: 14px 0;
-    border-top: 1px solid #E0E8F0;
-    border-bottom: 1px solid #E0E8F0;
-    margin-bottom: 24px;
-  }
+  .detail-actions { display: flex; gap: 12px; margin-bottom: 16px; }
 
   .highlights-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
   .highlights-list li {
@@ -287,9 +280,10 @@
     .detail-hero-inner, .detail-body-grid { grid-template-columns: 1fr; gap: 32px; }
     .detail-title { font-size: 1.8rem; }
     .detail-emoji { font-size: 6rem; }
+    /* Stacked columns: the card scrolls with the page, as before. */
+    .detail-visual { position: relative; top: auto; }
   }
   @media (max-width: 500px) {
     .detail-actions { flex-direction: column; }
-    .detail-trust { gap: 10px; }
   }
 </style>
