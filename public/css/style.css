@@ -731,11 +731,15 @@ html:not([data-audience="technical"]) [data-audience="technical"] { display: non
 
 /* Pay Later slots reserve their height, so buttons do not jump when PayPal answers. */
 [data-paylater-message]:not([hidden]) { min-height: 22px; }
+/* PayPal's own text wraps to two or three lines in narrow columns (measured live), so reserve what each placement actually takes. */
+[data-paylater-placement="product"]:not([hidden]) { min-height: 44px; }
+[data-paylater-placement="cart"]:not([hidden]) { min-height: 62px; }
+[data-paylater-placement="category"]:not([hidden]) { min-height: 26px; flex: 0 1 560px; min-width: 0; }
 [data-paylater-band] [data-paylater-message]:not([hidden]) { aspect-ratio: 20 / 1; }
 
-/* Express row: a saved card, PayPal and Pay Later, then the wallets. Side by side once the block is 480px or wider. */
+/* Express row: a saved card, PayPal and Pay Later, then the wallets. Side by side once the block is 260px or wider, which includes the 282px basket summary. */
 .express-block { container-type: inline-size; }
-@container (min-width: 480px) {
+@container (min-width: 260px) {
   [data-paypal-buttons] { display: flex; align-items: stretch; gap: 10px; }
   [data-paypal-buttons] > div { flex: 1 1 0; min-width: 0; margin-top: 0; }
 }
