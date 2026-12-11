@@ -114,7 +114,7 @@ test('basket selections, quantity updates and checkout steps persist in the sess
   assert.equal(payment.status, 200);
   assert.match(payment.text, /hosted-fields\.min\.js/);
   assert.match(payment.text, /three-d-secure\.min\.js/);
-  assert.ok(payment.text.indexOf('data-saved-methods') < payment.text.indexOf('data-card-form'), 'the express block comes before the card form');
+  assert.doesNotMatch(payment.text, /data-saved-methods/, 'the express block is not repeated on the payment step');
   assert.doesNotMatch(payment.text, /paypalClientId/);
   assert.equal((await request('/checkout/payment', {})).status, 400);
   assert.equal((await request('/checkout/confirmation')).status, 302);
@@ -255,7 +255,7 @@ test('each storefront page carries its Pay Later message in its planned place, a
   assert.match((await request('/')).text, /<section class="paylater-banner" data-paylater-band>/, 'home keeps its banner band');
 });
 
-test('the basket and each checkout step carry one message under the Total, and the empty basket carries none', async () => {
+test('the basket and the account and shipping steps carry one message under the Total, and the empty basket carries none', async () => {
   const request = browser();
   const empty = await request('/cart');
   assert.deepEqual(slotTags(empty.text), [], 'the empty basket has no summary, so no message');
@@ -269,8 +269,7 @@ test('the basket and each checkout step carry one message under the Total, and t
   await request('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
   assert.deepEqual(slotTags((await request('/checkout/shipping')).text).map(placementOf), ['payment'], 'the shipping step has one message under the Total');
   const payment = await request('/checkout/payment');
-  assert.deepEqual(slotTags(payment.text).map(placementOf), ['payment']);
-  assert.match(payment.text, /data-paylater-amount=/);
+  assert.deepEqual(slotTags(payment.text), [], 'the payment step has no Pay Later button, so no message');
   assert.equal((await request('/checkout/shipping')).status, 200);
 });
 

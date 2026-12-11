@@ -59,7 +59,7 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 [ ] Basket: the Pay Later message sits under the Total, above Checkout. PayPal and Pay Later buttons are in view at 1280 x 720 (check in rehearsal)
 [ ] Guest checkout: email, shipping (United Kingdom or Ireland), payment step. No "Save this card" option
 [ ] First-time checkout: goes straight to payment, with Account and Shipping shown as done, shipping filled in, and "Save this card" shown
-[ ] Returning checkout: "Pay £X with Visa ··2701" shows in Express checkout, with its 3D Secure check
+[ ] Returning checkout: "Pay £X with Visa ··2701" shows in Express checkout on the device page and the basket, with its 3D Secure check; the payment step takes a typed card
 [ ] Card 4000 0000 0000 2701 (type it in): the bank check passes and the payment completes
 [ ] Card 4000 0000 0000 2503: the Sandbox page asks for 1234, and the payment completes
 [ ] Card 4000 0000 0000 2370 and 4000 0000 0000 2925: each stops with the payment not sent
@@ -92,7 +92,7 @@ The name at the right of the header is the customer the storefront is using. It 
 | --- | --- | --- | --- | --- | --- |
 | Guest | **Guest**. No account. Nothing is saved. | Enter an email, then **Continue as guest** | Empty. Enter an address | Not offered. Guests cannot save a card | None |
 | First-time customer | **First-time customer**. Alex Morgan. Signed in, nothing saved yet. | Skipped. Goes straight to payment, with Account shown as done | Filled in with Alex Morgan's address (48 Sample Lane, Bristol BS1 4DJ). You can change it | Offered. Nothing is saved unless the box is ticked and the payment goes ahead | None |
-| Returning customer | **Returning customer**. Jordan Lee. Signed in, with a saved card. | Skipped. Goes straight to payment, with Account shown as done | Filled in with Jordan Lee's address (12 Example Road, Leeds LS1 4AP). You can change it | Offered | **Pay £X with Visa ··2701** once the amount is known (**Use Visa ··2701** before then). Its bank check still runs |
+| Returning customer | **Returning customer**. Jordan Lee. Signed in, with a saved card. | Skipped. Goes straight to payment, with Account shown as done | Filled in with Jordan Lee's address (12 Example Road, Leeds LS1 4AP). You can change it | Offered | On the device page and the basket: **Pay £X with Visa ··2701** once the amount is known (**Use Visa ··2701** before then). Its bank check still runs. The payment step takes a typed card |
 
 What to know:
 
@@ -144,14 +144,14 @@ The drawer, **What's happening**, follows the journey. Open it from the presente
 - **Guest:** enter an email, then **Continue as guest**. On shipping, check the address (United Kingdom or Ireland), then **Continue to payment**.
 - **First-time or returning customer:** checkout goes straight to payment. Account shows as done, with a **Change** button that opens the customer menu on the presenting computer. Shipping shows as done, with a **Change** link, and the shipping details are already filled in. Check the address, then go on.
 
-Checkout has three panels on the payment step: **Express checkout**, **Or pay by card**, and **Pay by bank**. The order summary sits beside them, with the Pay Later message under the Total.
+The payment step has two panels: **Pay by card** and **Pay by bank**. Express checkout (the saved card, PayPal, Pay Later, Apple Pay and Google Pay) is on the device page and the basket, so it is not repeated here. The order summary sits beside them.
 
 **Show, in this order:**
 
 1. **Hosted Fields.** The card fields are Braintree's secure fields, and the text under them reads "Your card details are encrypted and securely processed by Braintree." The drawer's **Card fields ready** and **Card details secured** steps show when they load and when the card is turned into a one-time token.
 2. **A bank check card.** Type one of the four cards in [Bank check cards on the storefront](#bank-check-cards-on-the-storefront). The storefront does not fill the card in for you.
 3. **Save this card.** Shown for a first-time or returning customer, not for a guest. It is saved only if the box is ticked and the payment goes ahead.
-4. **Saved card.** Shown for a returning customer, in Express checkout, as **Pay £X with Visa ··2701**. The saved card is checked with 3D Secure, as a new card would be.
+4. **Saved card.** Shown for a returning customer, in Express checkout on the device page and the basket, as **Pay £X with Visa ··2701**. The saved card is checked with 3D Secure, as a new card would be.
 5. **PayPal.** Select the PayPal button, approve in the PayPal Sandbox window with a Sandbox buyer, and read the **PayPal ready** and **Approved in PayPal** steps.
 6. **Wallets.** Apple Pay and Google Pay appear only where the browser and device allow them.
 7. **Pay by bank.** On a checkout with a EUR account, the **Pay by bank** section offers iDEAL (Netherlands) and Bancontact (Belgium). See [Pay by bank](#pay-by-bank).
@@ -275,7 +275,7 @@ The storefront shows one Pay Later message per page, in one place. PayPal decide
 - **Devices:** one line next to "Showing N devices". Check this line in rehearsal, because it is not yet confirmed live.
 - **Device page:** under the price.
 - **Basket:** under the Total, above **Checkout**.
-- **Checkout** (account, shipping and payment steps): under the Total, in the order summary.
+- **Checkout** (account and shipping steps): under the Total, in the order summary. The payment step has no Pay Later button, so it shows no message.
 - **None** on plans and plan pages, the order confirmation, the 404 page, `/basic` or `/billing`. Monthly plans save a payment method. The demo shows no Pay Later on plan pages, and PayPal's guidance says recurring and saved-payment integrations are not eligible for Pay Later (see `sandbox-test-data.md`).
 
 ### Apple Pay and Google Pay
@@ -285,7 +285,7 @@ Both show in the express area when the browser and device allow them. Apple Pay 
 ### Saved cards
 
 - **First-time customer.** The **Save this card** option is shown at checkout. Tick it and place the order to save the card to Alex Morgan's customer. The next switch to First-time customer starts empty again.
-- **Returning customer.** The saved card is offered in Express checkout as **Pay £X with Visa ··2701**. Choosing it runs the 3D Secure check again.
+- **Returning customer.** The saved card is offered in Express checkout on the device page and the basket as **Pay £X with Visa ··2701**. Choosing it runs the 3D Secure check again.
 - **Guest.** No save option is shown. Guests cannot save a card.
 
 ### Pay by bank
@@ -331,7 +331,7 @@ Guests on plan pages see "Plans save your payment method, so you need to be sign
 
 ## Returning PayPal customer
 
-A returning PayPal customer is a shopper whose PayPal account is saved from an earlier purchase. On a device page, basket or checkout payment step, PayPal can show the saved account on its button, with a way to change the payment method within PayPal's own screen. This is Braintree's returning-customer experience. The demo sets it up on one-time pages only.
+A returning PayPal customer is a shopper whose PayPal account is saved from an earlier purchase. On a device page or the basket, PayPal can show the saved account on its button, with a way to change the payment method within PayPal's own screen. This is Braintree's returning-customer experience. The demo sets it up on one-time pages only.
 
 **Set-up for the presenter (buy a plan first, then a device):**
 

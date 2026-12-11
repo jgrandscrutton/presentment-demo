@@ -8,8 +8,8 @@ This guide covers Safari only. It makes no claim about other browsers.
 
 | Wallet | Where it shows | Requirement |
 | --- | --- | --- |
-| Apple Pay | Storefront express area (device page and basket) and checkout payment | Safari on an Apple device that can pay, on an HTTPS page. The storefront checks the page address before it offers the button, so on `localhost` the button stays hidden. Where it is not offered, the wallet area says: "Apple Pay appears in Safari on Apple devices, on secure (HTTPS) pages." |
-| Google Pay | Storefront express area and checkout payment | Needs a secure page. `localhost` counts as secure, but in the last rehearsal the button did not show on `localhost`. Check it on the presenting computer before you promise it. Over a tunnel, the page must be HTTPS. |
+| Apple Pay | Storefront express area (device page and basket) | Safari on an Apple device that can pay, on an HTTPS page. The storefront checks the page address before it offers the button, so on `localhost` the button stays hidden. Where it is not offered, the wallet area says: "Apple Pay appears in Safari on Apple devices, on secure (HTTPS) pages." |
+| Google Pay | Storefront express area (device page and basket) | Needs a secure page. `localhost` counts as secure, but in the last rehearsal the button did not show on `localhost`. Check it on the presenting computer before you promise it. Over a tunnel, the page must be HTTPS. |
 | PayPal | Storefront and console | Works on `localhost`. |
 
 Apple Pay does not show in **Run a payment** in the console. The runner offers card and PayPal only. Show Apple Pay in the storefront, where it sits with the express checkout buttons.

@@ -20,7 +20,10 @@
 <div class="cart-summary-total">
   <span>Total</span><span>{{money total}}</span>
 </div>
+{{!-- The payment step has no Pay Later button, so it shows no message either. --}}
+{{#unless (eq step 3)}}
 <div data-paylater-message data-paylater-amount="{{total}}" data-paylater-placement="payment" data-paylater-layout="text"></div>
+{{/unless}}
 
 {{#if account}}
 <div class="co-summary-block">
