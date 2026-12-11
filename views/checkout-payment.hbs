@@ -5,12 +5,10 @@
     <div class="co-layout" data-storefront-payment data-kind="cart">
       <div class="co-main">
 
-        {{!-- Panel 1: PayPal, with Pay Later beside it. This step is not Express checkout: the saved card and the wallets stay on the device page and the basket. --}}
+        {{!-- Panel 1: every button payment in one place: saved card, PayPal and Pay Later, Apple Pay, Google Pay. --}}
         <div class="co-panel">
-          <h2 class="co-section-title">Pay with PayPal</h2>
-          <div class="express-block">
-            <div data-paypal-buttons></div>
-          </div>
+          <h2 class="co-section-title">Pay with PayPal or a wallet</h2>
+          {{> express-checkout}}
         </div>
 
         {{!-- Panel 2: card details. --}}
@@ -37,7 +35,6 @@
             <label class="billing-consent"><input type="checkbox" data-save-card> Save this card for future purchases.</label>
             {{/if}}
             <p data-card-feedback class="payment-feedback" role="status" aria-live="polite"></p>
-            <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite"></p>
             <div class="co-btn-row">
               {{!-- A signed-in customer skipped the account and shipping steps, so Back returns to the basket. Guests go back to shipping. --}}
               <a href="{{#if persona.signedIn}}/cart{{else}}/checkout/shipping{{/if}}" class="btn btn-outline">Back</a>

@@ -422,15 +422,14 @@ test('the checkout offers the save option only as a hideable line, and no scenar
   assert.match(checkout, /data-payment-type="bancontact" data-country-code="BE"/);
 });
 
-test('the payment step runs Pay with PayPal, then Pay by card, then Pay by bank, and has no express block', () => {
+test('the payment step runs the button payments, then Pay by card, then Pay by bank, and never says Express checkout', () => {
   const checkout = view('checkout-payment.hbs');
-  const paypal = checkout.indexOf('Pay with PayPal');
+  const buttons = checkout.indexOf('Pay with PayPal or a wallet');
   const card = checkout.indexOf('Pay by card');
   const bank = checkout.indexOf('Pay by bank');
-  assert.ok(paypal !== -1 && paypal < card && card < bank, 'PayPal comes first, then the card form, then Pay by bank');
-  assert.match(checkout, /data-paypal-buttons/, 'PayPal and Pay Later render in the PayPal panel');
-  assert.doesNotMatch(checkout, /\{\{> express-checkout\}\}/, 'Express checkout is on the device page and the basket only');
-  assert.match(checkout, /<p data-payment-feedback class="payment-feedback" role="status" aria-live="polite"><\/p>/, 'the shared script keeps a status line');
+  assert.ok(buttons !== -1 && buttons < card && card < bank, 'button payments first, then the card form, then Pay by bank');
+  assert.ok(checkout.indexOf('{{> express-checkout}}') > buttons && checkout.indexOf('{{> express-checkout}}') < card, 'the shared block sits in the first panel');
+  assert.doesNotMatch(checkout.replace(/\{\{!--[\s\S]*?--\}\}/g, ''), /Express checkout/);
 });
 
 test('the express block is one partial, in order: saved methods, PayPal, wallets, a Technical-only note, then feedback', () => {
@@ -442,8 +441,8 @@ test('the express block is one partial, in order: saved methods, PayPal, wallets
   assert.match(partial, /<p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…<\/p>/);
 });
 
-test('the device page and basket include the shared express block inside their payment containers', () => {
-  for (const name of ['device-detail.hbs', 'cart.hbs']) {
+test('the device page, basket and checkout payment include the shared block inside their payment containers', () => {
+  for (const name of ['device-detail.hbs', 'cart.hbs', 'checkout-payment.hbs']) {
     const text = view(name);
     assert.match(text, /\{\{> express-checkout\}\}/, `${name} includes the partial`);
     assert.ok(text.indexOf('data-storefront-payment') < text.indexOf('{{> express-checkout}}'), `${name} includes it inside the payment container`);

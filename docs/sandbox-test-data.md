@@ -71,7 +71,7 @@ On checkout, the presenter types one of these cards into the card fields. The ex
 
 - **What the drawer shows.** The 3D Secure step reads **Bank check passed** (fraud liability moved to the bank) or **Bank check did not pass**. It does not show an expected result beside Braintree's result.
 - **The store's rule.** If liability does not shift to the bank, the store stops with "Card authentication was not completed. Please try again." A failing card stops before any payment is sent.
-- **Saved card.** The returning customer's saved card is `4000 0000 0000 2701`, so the saved-card payment passes the bank check. In Express checkout on the device page and the basket it is offered as **Pay £X with Visa ··2701** once the amount is known.
+- **Saved card.** The returning customer's saved card is `4000 0000 0000 2701`, so the saved-card payment passes the bank check. In Express checkout on the device page, the basket and the payment step it is offered as **Pay £X with Visa ··2701** once the amount is known.
 - **Check in rehearsal:** that each card gives the result in the table, including the Sandbox challenge page for 2503 and 2370.
 
 ## Trigger amounts
