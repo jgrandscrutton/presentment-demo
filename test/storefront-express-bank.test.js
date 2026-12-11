@@ -422,11 +422,13 @@ test('the checkout offers the save option only as a hideable line, and no scenar
   assert.match(checkout, /data-payment-type="bancontact" data-country-code="BE"/);
 });
 
-test('the payment step runs Pay by card, then Pay by bank, and has no express block', () => {
+test('the payment step runs Pay with PayPal, then Pay by card, then Pay by bank, and has no express block', () => {
   const checkout = view('checkout-payment.hbs');
+  const paypal = checkout.indexOf('Pay with PayPal');
   const card = checkout.indexOf('Pay by card');
   const bank = checkout.indexOf('Pay by bank');
-  assert.ok(card !== -1 && bank !== -1 && card < bank, 'the card form comes first, then Pay by bank');
+  assert.ok(paypal !== -1 && paypal < card && card < bank, 'PayPal comes first, then the card form, then Pay by bank');
+  assert.match(checkout, /data-paypal-buttons/, 'PayPal and Pay Later render in the PayPal panel');
   assert.doesNotMatch(checkout, /\{\{> express-checkout\}\}/, 'Express checkout is on the device page and the basket only');
   assert.match(checkout, /<p data-payment-feedback class="payment-feedback" role="status" aria-live="polite"><\/p>/, 'the shared script keeps a status line');
 });
