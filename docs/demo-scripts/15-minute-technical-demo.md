@@ -50,7 +50,7 @@ Say:
 
 Select the customer switcher, then **Returning customer**. Say that the switch creates the Sandbox customer the first time, and that later switches reuse it. The customer carries a saved test card.
 
-Open **Checkout**. A returning customer goes straight to payment. Point to the saved address and account, which are set by the server. Say:
+Open **Checkout**. A returning customer goes straight to payment. Point to **Pay £X with Visa ··2701** in the first payment panel, and to the saved address and account, which are set by the server. Say:
 
 > The saved card belongs to a customer the server owns. The browser does not choose the customer. The saved card still goes through 3D Secure. A first-time customer's card is saved only when the box is ticked, and a guest cannot save a card at all.
 

@@ -114,7 +114,7 @@ test('basket selections, quantity updates and checkout steps persist in the sess
   assert.equal(payment.status, 200);
   assert.match(payment.text, /hosted-fields\.min\.js/);
   assert.match(payment.text, /three-d-secure\.min\.js/);
-  assert.doesNotMatch(payment.text, /data-saved-methods/, 'the express block is not repeated on the payment step');
+  assert.ok(payment.text.indexOf('data-saved-methods') < payment.text.indexOf('data-card-form'), 'the button payments come before the card form');
   assert.doesNotMatch(payment.text, /paypalClientId/);
   assert.equal((await request('/checkout/payment', {})).status, 400);
   assert.equal((await request('/checkout/confirmation')).status, 302);

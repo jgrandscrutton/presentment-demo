@@ -157,12 +157,11 @@ test('the checkout steps share one breadcrumb, and the Pay Later slot appears on
   assert.match(shipping.text, /<a href="\/checkout" class="co-change">/, 'the guest contact has a Change link');
   const payment = await request('/checkout/payment');
   assert.equal((payment.text.match(/data-paylater-message/g) || []).length, 1, 'one Pay Later slot on the payment step');
-  assert.doesNotMatch(payment.text, /Express checkout/, 'express checkout lives on the device page and the basket, not on the payment step');
-  assert.match(payment.text, /<h2 class="co-section-title">Pay with PayPal<\/h2>/);
-  assert.match(payment.text, /data-paypal-buttons/);
-  assert.doesNotMatch(payment.text, /data-saved-methods|data-express-wallets/, 'the saved card and the wallets stay on the device page and the basket');
+  assert.match(payment.text, /<h2 class="co-section-title">Pay with PayPal or a wallet<\/h2>/);
+  assert.match(payment.text, /data-saved-methods[\s\S]*data-paypal-buttons[\s\S]*data-express-wallets/, 'saved card, PayPal and Pay Later, then the wallets');
+  assert.doesNotMatch(payment.text, /Express checkout/, 'the payment step names no Express checkout');
   assert.match(payment.text, /<h2 class="co-section-title">Pay by card<\/h2>/);
-  assert.match(payment.text, /data-payment-feedback/, 'a status line stays for the card and bank steps');
+  assert.match(payment.text, /data-payment-feedback/);
   assert.match(payment.text, /<p class="detail-label">Shipping to<\/p>/);
   assert.match(payment.text, /<a href="\/checkout\/shipping" class="co-change">Change<\/a>/);
   assert.ok(payment.text.indexOf('>Pay by card<') < payment.text.indexOf('data-local-payments'), 'pay by bank comes last');
