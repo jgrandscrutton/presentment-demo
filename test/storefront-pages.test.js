@@ -140,7 +140,7 @@ test('the basket is titled Your basket, with Continue shopping as a text link un
   assert.doesNotMatch(cart.text, /Your Basket|Order Summary/);
 });
 
-test('the checkout steps share one breadcrumb, and the Pay Later slot appears once per step, under the total', async () => {
+test('the checkout steps share one breadcrumb, and the Pay Later slot appears on the account and shipping steps, under the total', async () => {
   const request = browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   await request('/checkout/account', null, { form: { email: 'shopper@example.test' } });
@@ -156,13 +156,14 @@ test('the checkout steps share one breadcrumb, and the Pay Later slot appears on
   assert.equal((shipping.text.match(/data-paylater-message/g) || []).length, 1, 'one Pay Later slot on the shipping step');
   assert.match(shipping.text, /<a href="\/checkout" class="co-change">/, 'the guest contact has a Change link');
   const payment = await request('/checkout/payment');
-  assert.equal((payment.text.match(/data-paylater-message/g) || []).length, 1, 'one Pay Later slot on the payment step');
-  assert.match(payment.text, /<h2 class="co-section-title">Express checkout<\/h2>/);
-  assert.match(payment.text, /<h2 class="co-section-title">Or pay by card<\/h2>/);
+  assert.equal((payment.text.match(/data-paylater-message/g) || []).length, 0, 'no Pay Later message on the payment step, which has no Pay Later button');
+  assert.doesNotMatch(payment.text, /Express checkout/, 'express checkout lives on the device page and the basket, not on the payment step');
+  assert.doesNotMatch(payment.text, /data-paypal-buttons|data-saved-methods|data-express-wallets/);
+  assert.match(payment.text, /<h2 class="co-section-title">Pay by card<\/h2>/);
+  assert.match(payment.text, /data-payment-feedback/, 'a status line stays for the card and bank steps');
   assert.match(payment.text, /<p class="detail-label">Shipping to<\/p>/);
   assert.match(payment.text, /<a href="\/checkout\/shipping" class="co-change">Change<\/a>/);
-  assert.ok(payment.text.indexOf('>Express checkout<') < payment.text.indexOf('>Or pay by card<'), 'express payments come first');
-  assert.ok(payment.text.indexOf('>Or pay by card<') < payment.text.indexOf('data-local-payments'), 'pay by bank comes last');
+  assert.ok(payment.text.indexOf('>Pay by card<') < payment.text.indexOf('data-local-payments'), 'pay by bank comes last');
 });
 
 test('the basket line subtotals add up to the displayed total, in pence', async () => {

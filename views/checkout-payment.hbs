@@ -5,15 +5,9 @@
     <div class="co-layout" data-storefront-payment data-kind="cart">
       <div class="co-main">
 
-        {{!-- Panel 1: the fastest options first. Saved card, PayPal and Pay Later, then the wallets. --}}
+        {{!-- Panel 1: card details. Express checkout lives on the device page and the basket, so this step doesn't repeat it. --}}
         <div class="co-panel">
-          <h2 class="co-section-title">Express checkout</h2>
-          {{> express-checkout}}
-        </div>
-
-        {{!-- Panel 2: card details. --}}
-        <div class="co-panel">
-          <h2 class="co-section-title">Or pay by card</h2>
+          <h2 class="co-section-title">Pay by card</h2>
           <form data-card-form>
             <div class="form-row card-fields">
               <div class="form-group card-field-number">
@@ -29,12 +23,13 @@
                 <div class="hosted-card-field" id="card-cvv"></div>
               </div>
             </div>
-            <p class="co-secure-note">🔒 Test payment details only. Use a test card or a test PayPal account. Your card details are encrypted and securely processed by Braintree.</p>
+            <p class="co-secure-note">🔒 Test payment details only. Use a test card. Your card details are encrypted and securely processed by Braintree.</p>
             {{!-- Guests cannot vault a card, so the option is offered only to signed-in customers (R3 view model). --}}
             {{#if persona.canSaveCard}}
             <label class="billing-consent"><input type="checkbox" data-save-card> Save this card for future purchases.</label>
             {{/if}}
             <p data-card-feedback class="payment-feedback" role="status" aria-live="polite"></p>
+            <p data-payment-feedback class="payment-feedback" role="status" aria-live="polite"></p>
             <div class="co-btn-row">
               {{!-- A signed-in customer skipped the account and shipping steps, so Back returns to the basket. Guests go back to shipping. --}}
               <a href="{{#if persona.signedIn}}/cart{{else}}/checkout/shipping{{/if}}" class="btn btn-outline">Back</a>
@@ -43,7 +38,7 @@
           </form>
         </div>
 
-        {{!-- Panel 3: pay by bank, shown only when the account offers it. --}}
+        {{!-- Panel 2: pay by bank, shown only when the account offers it. --}}
         <div class="co-panel" style="margin-top:20px" data-local-payments hidden>
           <h2 class="co-section-title">Pay by bank</h2>
           <p class="payment-demo-note" data-local-copy></p>

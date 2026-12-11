@@ -61,7 +61,7 @@ Then show the customer. Select the customer switcher in the header and choose **
 
 > The same store can serve a returning customer, with a saved card and no need to type it again. The saved card is checked with 3D Secure, as a new card would be.
 
-Open **Checkout** again. A returning customer goes straight to payment. Show **Pay £X with Visa ··2701** in Express checkout, and stop there. Do not place a second order on a live site, and do not show a payment method you have not tested.
+Open **Checkout** again. A returning customer goes straight to payment. Stop there: the saved card is a one-tap **Pay £X with Visa ··2701** on the device page and the basket, and the payment step takes a card number. Do not place a second order on a live site, and do not show a payment method you have not tested.
 
 ## 4:30 to 5:30: Other ways to pay (about 1 minute)
 
