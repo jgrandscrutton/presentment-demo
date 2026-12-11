@@ -5,7 +5,15 @@
     <div class="co-layout" data-storefront-payment data-kind="cart">
       <div class="co-main">
 
-        {{!-- Panel 1: card details. Express checkout lives on the device page and the basket, so this step doesn't repeat it. --}}
+        {{!-- Panel 1: PayPal, with Pay Later beside it. This step is not Express checkout: the saved card and the wallets stay on the device page and the basket. --}}
+        <div class="co-panel">
+          <h2 class="co-section-title">Pay with PayPal</h2>
+          <div class="express-block">
+            <div data-paypal-buttons></div>
+          </div>
+        </div>
+
+        {{!-- Panel 2: card details. --}}
         <div class="co-panel">
           <h2 class="co-section-title">Pay by card</h2>
           <form data-card-form>
@@ -23,7 +31,7 @@
                 <div class="hosted-card-field" id="card-cvv"></div>
               </div>
             </div>
-            <p class="co-secure-note">🔒 Test payment details only. Use a test card. Your card details are encrypted and securely processed by Braintree.</p>
+            <p class="co-secure-note">🔒 Test payment details only. Use a test card or a test PayPal account. Your card details are encrypted and securely processed by Braintree.</p>
             {{!-- Guests cannot vault a card, so the option is offered only to signed-in customers (R3 view model). --}}
             {{#if persona.canSaveCard}}
             <label class="billing-consent"><input type="checkbox" data-save-card> Save this card for future purchases.</label>
@@ -38,7 +46,7 @@
           </form>
         </div>
 
-        {{!-- Panel 2: pay by bank, shown only when the account offers it. --}}
+        {{!-- Panel 3: pay by bank, shown only when the account offers it. --}}
         <div class="co-panel" style="margin-top:20px" data-local-payments hidden>
           <h2 class="co-section-title">Pay by bank</h2>
           <p class="payment-demo-note" data-local-copy></p>

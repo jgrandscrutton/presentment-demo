@@ -144,7 +144,7 @@ The drawer, **What's happening**, follows the journey. Open it from the presente
 - **Guest:** enter an email, then **Continue as guest**. On shipping, check the address (United Kingdom or Ireland), then **Continue to payment**.
 - **First-time or returning customer:** checkout goes straight to payment. Account shows as done, with a **Change** button that opens the customer menu on the presenting computer. Shipping shows as done, with a **Change** link, and the shipping details are already filled in. Check the address, then go on.
 
-The payment step has two panels: **Pay by card** and **Pay by bank**. Express checkout (the saved card, PayPal, Pay Later, Apple Pay and Google Pay) is on the device page and the basket, so it is not repeated here. The order summary sits beside them.
+The payment step has three panels: **Pay with PayPal** (the PayPal and Pay Later buttons), **Pay by card** and **Pay by bank**. Express checkout (the saved card and the Apple Pay and Google Pay wallets, with PayPal) is on the device page and the basket only. The order summary sits beside the panels, with the Pay Later message under the Total.
 
 **Show, in this order:**
 
@@ -275,7 +275,7 @@ The storefront shows one Pay Later message per page, in one place. PayPal decide
 - **Devices:** one line next to "Showing N devices". Check this line in rehearsal, because it is not yet confirmed live.
 - **Device page:** under the price.
 - **Basket:** under the Total, above **Checkout**.
-- **Checkout** (account and shipping steps): under the Total, in the order summary. The payment step has no Pay Later button, so it shows no message.
+- **Checkout** (account, shipping and payment steps): under the Total, in the order summary.
 - **None** on plans and plan pages, the order confirmation, the 404 page, `/basic` or `/billing`. Monthly plans save a payment method. The demo shows no Pay Later on plan pages, and PayPal's guidance says recurring and saved-payment integrations are not eligible for Pay Later (see `sandbox-test-data.md`).
 
 ### Apple Pay and Google Pay
@@ -331,7 +331,7 @@ Guests on plan pages see "Plans save your payment method, so you need to be sign
 
 ## Returning PayPal customer
 
-A returning PayPal customer is a shopper whose PayPal account is saved from an earlier purchase. On a device page or the basket, PayPal can show the saved account on its button, with a way to change the payment method within PayPal's own screen. This is Braintree's returning-customer experience. The demo sets it up on one-time pages only.
+A returning PayPal customer is a shopper whose PayPal account is saved from an earlier purchase. On a device page, the basket or the checkout payment step, PayPal can show the saved account on its button, with a way to change the payment method within PayPal's own screen. This is Braintree's returning-customer experience. The demo sets it up on one-time pages only.
 
 **Set-up for the presenter (buy a plan first, then a device):**
 
