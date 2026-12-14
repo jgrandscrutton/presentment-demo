@@ -24,19 +24,8 @@
   function plainLiveStatus(rawStatus) {
     const key = String(rawStatus || '').trim().toLowerCase();
     if (key === '') return 'Unknown';
-    // Plain names for the live Braintree statuses come from the shared module. The raw
-    // value is kept in a technical-only span, so Business view never shows snake_case.
+    // Plain names for the live Braintree statuses come from the shared module.
     return MerchantLabels.statusLabel(key);
-  }
-
-  function setTechnicalDetail(entry, text) {
-    const status = entry.querySelector('[data-live-status]');
-    const doc = entry.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    if (!status || !doc || typeof doc.createElement !== 'function') return;
-    const detail = doc.createElement('span');
-    detail.setAttribute('data-audience', 'technical');
-    detail.textContent = ` (${text})`;
-    status.append(detail);
   }
 
   async function requestJson(url, options) {
@@ -106,9 +95,6 @@
       `Live status: ${liveStatus}. ${allowedCount} action${allowedCount === 1 ? '' : 's'} available.`,
       allowedCount > 0 ? 'success' : ''
     );
-    if (payload.transaction?.status) {
-      setTechnicalDetail(entry, `status ${payload.transaction.status}`);
-    }
   }
 
   async function refreshEntry(entry) {
@@ -255,31 +241,5 @@
     location.assign(`${location.pathname || '/demo/log'}?${query}${hash}`);
   }
 
-  // The Gateway and Show filters are Technical view controls, hidden in Business
-  // view. A hidden choice must not silently filter the rows a presenter is looking
-  // at, so Business view leaves them out of the request (the defaults apply).
-  // The disabled selects are re-enabled on pageshow: a back-forward cache restore
-  // keeps the page's DOM, so without this the Technical view would show them disabled.
-  function leaveOutHiddenFilters() {
-    const form = document.querySelector('.log-filters');
-    if (!form || typeof form.addEventListener !== 'function') return;
-    const hiddenSelects = () => ['gateway', 'view']
-      .map((name) => form.querySelector(`select[name="${name}"]`))
-      .filter(Boolean);
-    form.addEventListener('submit', () => {
-      const technical = document.documentElement?.getAttribute('data-audience') === 'technical';
-      if (technical) return;
-      for (const select of hiddenSelects()) select.disabled = true;
-    });
-    if (typeof window.addEventListener === 'function') {
-      window.addEventListener('pageshow', () => {
-        for (const select of hiddenSelects()) select.disabled = false;
-      });
-    }
-  }
-
-  // Wire the filters first, so nothing that happens while opening a
-  // linked row can leave them unwired.
-  leaveOutHiddenFilters();
   openLinkedEntry();
 })();

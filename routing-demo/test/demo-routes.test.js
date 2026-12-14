@@ -142,11 +142,9 @@ function clockFixture(start = Date.UTC(2026, 11, 1, 9, 0, 0)) {
   };
 }
 
-// Business-visible text only: technical-only elements and attributes removed.
+// Visible text only: every tag removed.
 function businessText(html) {
-  return html
-    .replace(/<(\w+)[^>]*data-audience="technical"[^>]*>[\s\S]*?<\/\1>/g, '')
-    .replace(/<[^>]+>/g, ' ');
+  return html.replace(/<[^>]+>/g, ' ');
 }
 
 function cookieValue(cookie) {
@@ -220,7 +218,7 @@ test('route mapping model exposes active same-currency choices and read-only fac
     usd.routes[0].options.some((option) => option.merchantAccountId === 'usd-suspended'),
     false
   );
-  assert.equal(usd.routes[0].currentAccountId, 'usd-sales');
+  assert.equal(usd.routes[0].options.find((option) => option.selected).merchantAccountId, 'usd-sales');
   assert.equal(model.accounts[1].label, '<script>not markup</script>');
 });
 
@@ -257,7 +255,8 @@ test('routing rules fail closed when no presenter passcode is configured', async
 
   assert.equal(response.status, 503);
   assert.match(html, /Routing rules are switched off/);
-  assert.match(html, /<span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE<\/code>/);
+  assert.match(html, /Ask the person who set up this demo to switch them on before the presentation\./);
+  assert.doesNotMatch(html, /DEMO_PRESENTER_PASSCODE/);
   assert.doesNotMatch(html, /name="passcode"/);
   assert.doesNotMatch(html, /Sign in with the presenter passcode/, 'switched-off routing gives no sign-in instructions');
   assert.doesNotMatch(html, /Open the readiness check/, 'switched-off routing has no readiness link: the check cannot fix it');
@@ -317,7 +316,7 @@ test('protected editor uses an HttpOnly strict cookie and never echoes the passc
   const editorHtml = await editor.text();
   assert.equal(editor.status, 200);
   assert.match(editorHtml, /Check and save routes/);
-  assert.match(editorHtml, /gateway-current/);
+  assert.match(editorHtml, /<table class="data-table route-table">/);
   assert.doesNotMatch(editorHtml, new RegExp(passcode));
   assert.equal(editor.headers.get('cache-control'), 'no-store');
   assert.match(editor.headers.get('content-security-policy'), /frame-ancestors 'none'/);
@@ -453,7 +452,6 @@ test('a wrong passcode is refused in plain words, with the code kept to technica
   assert.equal(attempt.response.status, 401);
   assert.match(attempt.html, /<strong>Passcode not accepted<\/strong>/);
   assert.match(attempt.html, /<span>That presenter passcode was not accepted\.<\/span>/);
-  assert.match(attempt.html, /<span data-audience="technical"><code>LOGIN_FAILED<\/code>/);
   assert.doesNotMatch(attempt.html, /correct-passcode|wrong/);
 });
 
@@ -850,7 +848,6 @@ test('the editor is one compact currency table, with eligible accounts folded in
   assert.match(html, /<details class="route-accounts">\s*<summary>Eligible accounts<\/summary>/);
   assert.doesNotMatch(html, /<details class="route-accounts" open>/);
   assert.doesNotMatch(businessText(html), /Current:/);
-  assert.match(html, /<span class="route-current" data-audience="technical">Saved <code>[a-z-]+<\/code><\/span>/);
   assert.doesNotMatch(businessText(html), /Saving does not create/);
 });
 

@@ -95,10 +95,11 @@ test('refunds (credit transactions) are shown as refunds, not payments, and redu
   assert.equal(gbp.refundedAmountLabel, '£4.00');
   assert.equal(gbp.netAmountLabel, '£6.00');
 
-  const refundRow = model.rows.find((row) => row.transactionId === 'refund-1');
-  assert.equal(refundRow.typeLabel, 'Refund');
-  assert.equal(refundRow.refundOfTransactionId, 'txn-1');
-  assert.equal(model.rows.find((row) => row.transactionId === 'txn-1').typeLabel, 'Payment');
+  // Rows are newest first: the payment, the accepted refund, then the failed refund.
+  assert.equal(model.rows[0].typeLabel, 'Payment');
+  assert.equal(model.rows[1].typeLabel, 'Refund');
+  assert.equal(model.rows[1].amountLabel, '−£4.00');
+  assert.equal(model.rows[2].statusLabel, 'Declined by the bank');
 });
 
 test('a net value below zero is shown with a minus sign', async () => {
@@ -119,11 +120,10 @@ test('payments list is newest first, capped at 50 rows, with an accurate note an
   assert.equal(model.rows.length, LIST_LIMIT);
   assert.equal(LIST_LIMIT, 50);
   assert.equal(calls.search.maxResults, SCAN_LIMIT);
-  assert.equal(model.rows[0].transactionId, 'txn-1');
+  assert.equal(model.rows[0].timeLabel, '1 Dec 2026, 09:59');
   assert.equal(model.rows[0].statusLabel, 'Submitted for settlement');
   assert.equal(model.rows[1].statusLabel, 'Settled');
   assert.equal(model.rows[0].methodLabel, 'Card');
-  assert.equal(model.rows[0].orderId, 'order-1');
   assert.equal(model.rows[0].amountLabel, '£10.00');
   assert.equal(model.listNote, 'Showing the most recent 50 of 60 payments and refunds in this window.');
   assert.equal(model.totalsNote, null, 'the totals are complete when nothing was cut off');
@@ -316,9 +316,7 @@ test('the reports page renders over HTTP through the console app with technical 
   const html = await page.text();
   assert.match(html, /<h1 id="page-title">Reports<\/h1>/);
   assert.match(html, /Read-only boundary/);
-  assert.match(html, /data-audience="technical"[^>]*>[\s\S]*?txn-1/);
-  assert.match(html, /<th scope="col" data-audience="technical">Order ID<\/th>/);
-  assert.match(html, /<td data-audience="technical">order-1<\/td>/);
+  assert.doesNotMatch(html, /data-audience|Order ID|order-1|txn-1/);
   assert.doesNotMatch(html, /person@example|4111/);
   assert.match(html, /Braintree groups this by settlement date and merchant account/);
   assert.doesNotMatch(html, /not split by merchant account/);
@@ -386,8 +384,8 @@ test('the hero figure counts payment attempts across currencies, and a refund re
   const model = await buildReportViewModel({ catalog: catalog(), reporting: reporting({ transactions }), now: NOW, logger: silentLogger });
   assert.equal(model.paymentCount, 2, 'a failed attempt is counted, a refund is not');
   assert.equal(model.accountCount, 2);
-  assert.equal(model.rows.find((row) => row.transactionId === 'refund-1').amountLabel, '−£4.00');
-  assert.equal(model.rows.find((row) => row.transactionId === 'txn-1').amountLabel, '£10.00');
+  assert.equal(model.rows.find((row) => row.typeLabel === 'Refund' && row.statusLabel !== 'Declined').amountLabel, '−£4.00');
+  assert.equal(model.rows.find((row) => row.typeLabel === 'Payment').amountLabel, '£10.00');
 });
 
 test('an uncaptured authorisation reads as awaiting capture, and the account breakdown appears only when it adds something', async () => {
@@ -397,7 +395,7 @@ test('an uncaptured authorisation reads as awaiting capture, and the account bre
     payment(3, { amount: '5.00', currency: 'USD', merchantAccountId: 'usd-sales', status: 'settled' }),
   ];
   const model = await buildReportViewModel({ catalog: catalog(), reporting: reporting({ transactions }), now: NOW, logger: silentLogger });
-  assert.equal(model.rows.find((row) => row.transactionId === 'txn-2').statusLabel, 'Awaiting capture');
+  assert.equal(model.rows.find((row) => row.statusLabel === 'Awaiting capture').amountLabel, '£10.00');
   const gbp = model.totals.find((total) => total.merchantAccountId === 'gbp-sales');
   assert.equal(gbp.breakdownLabel, '1 completed, 1 awaiting capture');
   const usd = model.totals.find((total) => total.merchantAccountId === 'usd-sales');

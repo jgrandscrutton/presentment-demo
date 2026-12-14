@@ -20,10 +20,7 @@
    these cards and option boxes sit inside borders that would hide it). */
 .routing-demo .scenario-preset:focus-visible,
 .routing-demo .payment-method-option:focus-within,
-.routing-demo .three-d-secure-toggle:focus-within,
-.routing-demo .three-d-secure-options label:focus-within,
-.routing-demo .advanced-options > summary:focus-visible,
-.routing-demo .inspector-details > summary:focus-visible {
+.routing-demo .three-d-secure-options label:focus-within {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -209,14 +206,6 @@
   opacity: 0.5;
 }
 
-.fx-disclaimer,
-.three-d-secure-policy-detail {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 16px;
-  margin: var(--space-0-5) 0;
-}
-
 .checkout-panel label > span:first-child {
   color: var(--color-text);
   display: block;
@@ -342,7 +331,6 @@
 }
 
 .payment-method-option strong,
-.three-d-secure-toggle strong,
 .three-d-secure-scenarios strong {
   color: var(--color-text);
   display: block;
@@ -352,7 +340,6 @@
 }
 
 .payment-method-option small,
-.three-d-secure-toggle small,
 .three-d-secure-scenarios small {
   color: var(--color-text-muted);
   display: block;
@@ -362,60 +349,6 @@
 
 .payment-method-chooser:disabled .payment-method-option {
   opacity: 0.5;
-}
-
-.payment-method-availability {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: var(--space-1) 0 0;
-}
-
-.advanced-options {
-  border-top: 1px solid var(--color-border);
-  margin-top: var(--space-3);
-}
-
-.advanced-options > summary {
-  align-items: center;
-  color: var(--color-text);
-  cursor: pointer;
-  display: flex;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  gap: var(--space-1);
-  justify-content: flex-start;
-  list-style: none;
-  min-height: 44px;
-}
-
-.advanced-options > summary::-webkit-details-marker {
-  display: none;
-}
-
-.advanced-options > summary small {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  margin-left: var(--space-1);
-}
-
-.advanced-options > summary::after {
-  content: "+";
-  font-size: var(--text-md);
-  line-height: 1;
-}
-
-.advanced-options[open] > summary::after {
-  content: "−";
-}
-
-.advanced-options-grid {
-  display: grid;
-  gap: var(--space-2);
-  /* Each select keeps room for its longest option, so none is cut off. */
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  padding-bottom: var(--space-2);
 }
 
 .stage-notice {
@@ -622,25 +555,6 @@
   font-size: var(--text-sm);
   line-height: 20px;
   margin: var(--space-1) 0 0;
-}
-
-.three-d-secure-toggle {
-  align-items: flex-start;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  display: flex;
-  gap: 12px;
-  margin-top: var(--space-1);
-  min-height: 44px;
-  padding: 12px;
-}
-
-.three-d-secure-toggle input {
-  accent-color: var(--color-accent);
-  height: 16px;
-  margin: 2px 0 0;
-  width: 16px;
 }
 
 .three-d-secure-scenarios {
@@ -951,22 +865,11 @@
   line-height: 32px;
 }
 
-.account-id-proof {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
 .route-reason {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: 20px;
   margin: var(--space-2) 0 0;
-}
-
-.route-reason-detail {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  margin: var(--space-1) 0 0;
 }
 
 .next-step {
@@ -1111,8 +1014,7 @@
   margin: var(--space-3) 0 0;
 }
 
-.proof-list > div,
-.proof-list > .proof-result-rows > div {
+.proof-list > div {
   border-top: 1px solid var(--color-border);
   display: grid;
   gap: var(--space-1) var(--space-2);
@@ -1154,69 +1056,9 @@
 }
 
 /* A result row group that waits for a real Braintree result. */
-.proof-list > .proof-result-rows {
-  display: contents;
-}
-
-.proof-list > .proof-result-rows[hidden] {
-  display: none;
-}
-
-.proof-list code {
-  font-size: var(--text-xs);
-}
-
-.inspector-details {
-  border-top: 1px solid var(--color-border);
-  margin-top: var(--space-3);
-  padding-top: var(--space-1);
-}
-
-.inspector-details > summary {
-  align-items: center;
-  color: var(--color-text);
-  cursor: pointer;
-  display: flex;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  list-style: none;
-  min-height: 44px;
-}
-
-.inspector-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.inspector-details > summary span {
-  color: var(--color-text-muted);
-  font-weight: 400;
-  margin-left: var(--space-1);
-}
-
-.inspector-details pre {
-  background: var(--color-page);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  line-height: 18px;
-  max-height: 320px;
-  overflow: auto;
-  padding: var(--space-1) 12px;
-}
-
-.decision-trace {
-  font-size: var(--text-sm);
-  margin: 0 0 var(--space-1);
-  padding-left: var(--space-3);
-}
-
 .refresh-status:not(:empty) {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-}
-
-.checkout-status-technical {
-  color: var(--color-text-muted);
-  display: inline;
 }
 
 #checkout-status:focus {
@@ -1343,7 +1185,6 @@
   }
 
   .intent-grid,
-  .advanced-options-grid,
   .recurring-option-grid,
   .card-fields,
   .three-d-secure-options {
@@ -1463,13 +1304,6 @@
   color: var(--color-danger-text);
 }
 
-.narration-technical {
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .scenario-preset,
   .primary-button {
@@ -1477,12 +1311,12 @@
   }
 }
 
-/* Simulate the result sits outside More options. Business view shows it only when PayPal is chosen. */
+/* Simulate the result is for PayPal only: a card payment hides it, as Business view always has. */
 .expected-outcome-field {
   margin-top: var(--space-3);
   max-width: 24rem;
 }
 
-html:not([data-audience="technical"]) #demo-payment-form:not([data-payment-method="paypal"]) .expected-outcome-field {
+#demo-payment-form:not([data-payment-method="paypal"]) .expected-outcome-field {
   display: none !important;
 }

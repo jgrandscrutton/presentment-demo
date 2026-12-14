@@ -40,8 +40,8 @@ function sendProblem(res, error, { redact: shouldRedact = false, fallback = null
   if (!(error instanceof ApiProblem) && fallback) {
     problem = new ApiProblem(fallback.status, fallback.code, fallback.message, fallback.details);
   }
-  // technicalDetail (raw IDs and gateway text) travels inside `error`, where
-  // only the Technical view reads it; the Business view shows `message`.
+  // technicalDetail (raw IDs and gateway text) travels inside `error`; the page
+  // shows `message` only.
   const { technicalDetail, ...details } = problem.details || {};
   const body = {
     success: false,

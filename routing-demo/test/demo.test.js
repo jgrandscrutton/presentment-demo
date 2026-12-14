@@ -204,15 +204,14 @@ test('demo template presents dynamic discovery metadata, demo FX labels, and raw
   assert.match(html, /three-d-secure\.min\.js/);
   assert.match(html, /id="three-d-secure-panel"/);
   assert.match(html, /4000 0000 0000 2701/);
-  assert.match(html, /id="three-d-secure-proof" class="proof-list" data-audience="technical"/);
-  assert.match(html, /id="three-d-secure-scope-proof"/);
+  assert.doesNotMatch(html, /id="three-d-secure-proof"|id="three-d-secure-scope-proof"|data-audience/);
   assert.match(html, /Fixed demo rates from GBP — not live FX/);
   assert.match(html, /data-step="1"/);
   assert.match(html, /data-processor-declined-amount="2001"/);
   assert.match(html, /data-gateway-rejected-amount="5001\.00"/);
   assert.match(html, /data-dispute-scenario="true"/);
   assert.match(html, /4023 8984 9398 8028/);
-  assert.match(html, /id="transaction-mode"/);
+  assert.doesNotMatch(html, /id="transaction-mode"/);
   assert.match(html, /id="expected-outcome"/);
   assert.match(html, /id="recurring-model"/);
   assert.match(html, /value="merchant_managed"/);
@@ -496,7 +495,7 @@ test('runner copy keeps the business view free of engineering jargon and Stage l
     assert.doesNotMatch(visibleText, new RegExp(jargon, 'i'), `the page must not say "${jargon}"`);
   }
   assert.doesNotMatch(html, /Check presenter readiness/);
-  assert.match(html, /<details class="advanced-options" data-audience="technical">/);
+  assert.doesNotMatch(html, /class="advanced-options"/);
   assert.match(html, /id="copy-standard-card"/);
   assert.match(html, /id="copy-dispute-card"/);
   assert.match(html, /id="copy-three-d-secure-card"/);
@@ -584,7 +583,7 @@ test('the no-route notice links to the approved purchase and the readiness check
   const nextStep = html.slice(html.indexOf('<div id="next-step"'));
   const nextStepBox = nextStep.slice(0, nextStep.indexOf('</div>', nextStep.indexOf('id="control-panel-link"')) + 6);
   assert.ok(html.indexOf('id="next-step"') > html.indexOf('id="expected-returned"'));
-  assert.ok(html.indexOf('id="next-step"') < html.indexOf('id="three-d-secure-proof"'));
+  assert.ok(html.indexOf('id="next-step"') < html.indexOf('id="payment-narration"'));
   assert.match(nextStepBox, /<a id="control-panel-link"[^>]*hidden>/);
   assert.ok(nextStepBox.indexOf('id="control-panel-link"') > nextStepBox.indexOf('id="next-step-link"'));
 });
@@ -701,31 +700,14 @@ test('the runner exposes the Pay Later message and button containers beside PayP
   assert.match(view, /id="paypal-messages"[^>]*hidden/);
 });
 
-test('the raw 3D Secure status is a Technical-only line beside the plain bank check copy', () => {
-  const view = fs.readFileSync(
-    path.join(__dirname, '..', 'views', 'demo.hbs'),
-    'utf8'
-  );
-  const plain = view.indexOf('id="three-d-secure-status"');
-  const raw = view.indexOf('id="three-d-secure-raw-status"');
-  assert.ok(plain > 0 && raw > plain, 'the raw line follows the plain copy');
-  const rawTag = view.slice(raw - 40, view.indexOf('</p>', raw));
-  assert.match(rawTag, /data-audience="technical"/);
-  assert.match(rawTag, /hidden/);
-  assert.match(view, /id="three-d-secure-raw-status-code"/);
-});
-
-test('the result proof and the bank check are Technical-only, and Simulate the result is gated to PayPal in Business', async () => {
+test('no proof tables, More options or bank-check toggle remain, and Simulate the result is gated to PayPal', async () => {
   const html = await render(buildDemoViewModel(serviceWith()));
-  assert.match(html, /<dl id="card-proof" class="proof-list card-proof" data-audience="technical"/);
-  assert.match(html, /<dl id="three-d-secure-proof" class="proof-list" data-audience="technical"/);
-  assert.match(html, /<details class="advanced-options" data-audience="technical">/);
-  assert.match(html, /<label id="three-d-secure-optional-control" class="three-d-secure-toggle" data-audience="technical"/);
+  assert.doesNotMatch(html, /id="card-proof"|id="three-d-secure-proof"|advanced-options|three-d-secure-optional-control|data-audience/);
 
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'demo.css'), 'utf8');
   assert.match(
     css,
-    /html:not\(\[data-audience="technical"\]\) #demo-payment-form:not\(\[data-payment-method="paypal"\]\) \.expected-outcome-field \{\s*display: none !important;/
+    /#demo-payment-form:not\(\[data-payment-method="paypal"\]\) \.expected-outcome-field \{\s*display: none !important;/
   );
   // The Simulate the result select is outside More options, so Business view can show it for PayPal.
   assert.doesNotMatch(html, /<details class="advanced-options"[^>]*>[\s\S]*id="expected-outcome"/);

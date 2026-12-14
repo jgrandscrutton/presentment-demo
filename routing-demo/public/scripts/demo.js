@@ -12,7 +12,6 @@
     scenarioId: document.querySelector('#scenario-id'),
     paymentTypeOptions: Array.from(document.querySelectorAll('input[name="paymentType"]')),
     currency: document.querySelector('#currency'),
-    transactionMode: document.querySelector('#transaction-mode'),
     expectedOutcome: document.querySelector('#expected-outcome'),
     recurringModel: document.querySelector('#recurring-model'),
     recurringOptions: document.querySelector('#recurring-options'),
@@ -25,11 +24,8 @@
     amount: document.querySelector('#amount'),
     currencyPrefix: document.querySelector('#currency-prefix'),
     demoRate: document.querySelector('#demo-rate'),
-    sandboxOutcomeNotice: document.querySelector('#sandbox-outcome-notice'),
     presetSummary: document.querySelector('#preset-summary'),
     presetChip: document.querySelector('#preset-chip'),
-    advancedOptions: document.querySelector('.advanced-options'),
-    expectedOutcomeField: document.querySelector('.expected-outcome-field'),
     fxGuidance: document.querySelector('.amount-guidance-fx'),
     presets: Array.from(document.querySelectorAll('.scenario-preset')),
     narrationPanel: document.querySelector('#payment-narration'),
@@ -47,7 +43,6 @@
     paymentMethodPayPal: document.querySelector('#payment-method-paypal'),
     paymentMethodCardOption: document.querySelector('#payment-method-card-option'),
     paymentMethodPayPalOption: document.querySelector('#payment-method-paypal-option'),
-    paymentMethodAvailability: document.querySelector('#payment-method-availability'),
     cardFields: document.querySelector('#card-fields'),
     cardHint: document.querySelector('#sandbox-card-hint'),
     disputeCardHint: document.querySelector('#dispute-card-hint'),
@@ -57,29 +52,10 @@
     copyDisputeCardButton: document.querySelector('#copy-dispute-card'),
     copyThreeDSecureCardButton: document.querySelector('#copy-three-d-secure-card'),
     regulationCopy: document.querySelector('#regulation-environment-copy'),
-    exemptionControl: document.querySelector('#three-d-secure-exemption-control'),
-    exemptionEnabled: document.querySelector('#three-d-secure-exemption'),
-    exemptionLimitCopy: document.querySelector('#three-d-secure-exemption-limit'),
-    cardProof: document.querySelector('#card-proof'),
-    cardProofFraud: document.querySelector('#card-proof-fraud'),
-    cardProofDevice: document.querySelector('#card-proof-device'),
-    cardProofNetworkToken: document.querySelector('#card-proof-network-token'),
-    cardProofStored: document.querySelector('#card-proof-stored'),
-    cardProofPostal: document.querySelector('#card-proof-postal'),
-    cardProofStreet: document.querySelector('#card-proof-street'),
-    cardProofSecurityCode: document.querySelector('#card-proof-security-code'),
-    cardProofTool: document.querySelector('#card-proof-tool'),
-    cardProofRiskScore: document.querySelector('#card-proof-risk-score'),
-    cardProofReasons: document.querySelector('#card-proof-reasons'),
-    cardProofNetworkTransactionId: document.querySelector('#card-proof-network-transaction-id'),
-    cardProofStoredCode: document.querySelector('#card-proof-stored-code'),
     copyStatus: document.querySelector('#copy-status'),
     threeDSecurePanel: document.querySelector('#three-d-secure-panel'),
     threeDSecurePolicyBadge: document.querySelector('#three-d-secure-policy-badge'),
     threeDSecurePolicyCopy: document.querySelector('#three-d-secure-policy-copy'),
-    threeDSecureOptionalControl: document.querySelector('#three-d-secure-optional-control'),
-    threeDSecureOptionalNote: document.querySelector('#three-d-secure-optional-note'),
-    threeDSecureEnabled: document.querySelector('#three-d-secure-enabled'),
     threeDSecureScenarios: document.querySelector('#three-d-secure-scenarios'),
     threeDSecureScenarioOptions: Array.from(
       document.querySelectorAll('input[name="threeDSecureScenario"]')
@@ -87,8 +63,6 @@
     threeDSecureCardCopy: document.querySelector('#three-d-secure-card-copy'),
     threeDSecureCardNumber: document.querySelector('#three-d-secure-card-number'),
     threeDSecureStatus: document.querySelector('#three-d-secure-status'),
-    threeDSecureRawStatus: document.querySelector('#three-d-secure-raw-status'),
-    threeDSecureRawStatusCode: document.querySelector('#three-d-secure-raw-status-code'),
     paypalFields: document.querySelector('#paypal-fields'),
     paypalActions: document.querySelector('#paypal-actions'),
     paypalButton: document.querySelector('#paypal-button'),
@@ -109,18 +83,11 @@
     inspectorStateGlyph: document.querySelector('#inspector-state-glyph'),
     intentSummary: document.querySelector('#intent-summary'),
     accountSummary: document.querySelector('#account-summary'),
-    accountIdProof: document.querySelector('#account-id-proof'),
     routeReason: document.querySelector('#route-reason'),
-    routeReasonDetail: document.querySelector('#route-reason-detail'),
     nextStep: document.querySelector('#next-step'),
     nextStepCopy: document.querySelector('#next-step-copy'),
     nextStepLink: document.querySelector('#next-step-link'),
     nextStepSecondaryLink: document.querySelector('#next-step-secondary-link'),
-    traceCount: document.querySelector('#trace-count'),
-    decisionTrace: document.querySelector('#decision-trace'),
-    requestJson: document.querySelector('#request-json'),
-    resultDetails: document.querySelector('#result-details'),
-    resultJson: document.querySelector('#result-json'),
     verificationCard: document.querySelector('#verification-card'),
     verificationIcon: document.querySelector('#verification-icon'),
     verificationTitle: document.querySelector('#verification-title'),
@@ -129,24 +96,10 @@
     expectedReturnedSummary: document.querySelector('#expected-returned-summary'),
     expectedReturnedRows: document.querySelector('#expected-returned-rows'),
     proofPlaceholder: document.querySelector('#proof-placeholder'),
-    threeDSecureProof: document.querySelector('#three-d-secure-proof'),
-    threeDSecureResultRows: document.querySelector('#three-d-secure-result-rows'),
-    threeDSecurePolicyProof: document.querySelector('#three-d-secure-policy-proof'),
-    threeDSecureScopeProof: document.querySelector('#three-d-secure-scope-proof'),
-    threeDSecureStatusProof: document.querySelector('#three-d-secure-status-proof'),
-    threeDSecureRawProofRow: document.querySelector('#three-d-secure-raw-proof-row'),
-    threeDSecureRawProof: document.querySelector('#three-d-secure-raw-proof'),
-    liabilityShiftPossibleProof: document.querySelector('#liability-shift-possible-proof'),
-    liabilityShiftedProof: document.querySelector('#liability-shifted-proof'),
-    vaultCheckProofRow: document.querySelector('#vault-check-proof-row'),
-    vaultCheckProof: document.querySelector('#vault-check-proof'),
-    exemptionProofRow: document.querySelector('#exemption-proof-row'),
-    exemptionProof: document.querySelector('#exemption-proof'),
     recurringNextLink: document.querySelector('#recurring-next-link'),
     recurringProof: document.querySelector('#recurring-proof'),
     recurringModelProof: document.querySelector('#recurring-model-proof'),
     transactionSourceProof: document.querySelector('#transaction-source-proof'),
-    transactionSourceCode: document.querySelector('#transaction-source-code'),
     controlPanelLink: document.querySelector('#control-panel-link'),
     controlPanelLinkLabel: document.querySelector('#control-panel-link-label'),
   };
@@ -186,28 +139,6 @@
   });
   const standardSandboxCardNumber = '4111 1111 1111 1111';
   const disputeSandboxCardNumber = '4023 8984 9398 8028';
-  const fraudDecisionLabels = Object.freeze({
-    approve: 'Approve',
-    review: 'Review',
-    decline: 'Decline',
-    'not evaluated': 'Not evaluated',
-  });
-  // Plain-English result for an AVS or CVV response code. Only N and U have
-  // documented meanings in the research; M and Y are read as a match.
-  // Braintree AVS / CVV response codes (Transaction response reference).
-  const addressCheckLabels = Object.freeze({
-    M: 'Match',
-    N: 'No match',
-    U: 'Not verified',
-    I: 'Not provided',
-    A: 'Not applicable',
-    B: 'Bypassed',
-    S: 'Issuer does not take part',
-  });
-  const storedCredentialLabels = Object.freeze({
-    recurring_first: 'Customer-initiated: first payment of a recurring series',
-    recurring: 'Merchant-initiated: repeat recurring charge',
-  });
   // Braintree Authentication Insight regulationEnvironment values.
   const regulationLabels = Object.freeze({
     psd2: 'Braintree expects this payment to fall under PSD2 strong customer authentication, so the bank check is needed.',
@@ -243,6 +174,10 @@
   let recurringActionRunning = false;
   let recurringStartCompleted = false;
   let disputeScenarioSelected = false;
+  // The charge mode: set by the chosen preset (there is no control for it on the page).
+  let transactionMode = 'submit_for_settlement';
+  // An optional bank check is switched off only when its setup fails.
+  let optionalBankCheckOff = false;
   let completedPaymentMethod = null;
   let threeDSecurePolicy = null;
   // Whether the bank check on the current attempt moved liability to the bank.
@@ -257,8 +192,6 @@
   // The merchant account the recurring record was first charged on, so a
   // one-off charge can be compared with it.
   let recurringAccount = null;
-  // Whether the bank check on the current attempt asked for the low-value exemption.
-  let exemptionRequestedForResult = false;
 
   function selectedPaymentMethod() {
     return elements.paymentMethodPayPal?.checked
@@ -314,9 +247,9 @@
     if (threeDSecurePolicy === 'required') {
       return 'Ready. The bank check must pass before the payment is sent.';
     }
-    return elements.threeDSecureEnabled?.checked
-      ? 'Ready. The bank check runs when you pay.'
-      : 'Bank check off for this payment.';
+    return optionalBankCheckOff
+      ? 'Bank check off for this payment.'
+      : 'Ready. The bank check runs when you pay.';
   }
 
   function useThreeDSecureForCard() {
@@ -327,8 +260,7 @@
     ) {
       return false;
     }
-    return threeDSecurePolicy === 'required' ||
-      elements.threeDSecureEnabled?.checked === true;
+    return threeDSecurePolicy === 'required' || !optionalBankCheckOff;
   }
 
   function refreshThreeDSecureScenarioHint() {
@@ -359,39 +291,7 @@
     return useThreeDSecureForCard() ? scenario.cardNumber : standardSandboxCardNumber;
   }
 
-  // The low-value exemption request is offered only on optional bank-check
-  // routes. On a required route a granted exemption leaves liability with the
-  // merchant, which the route refuses, so it could only block the payment.
-  // A currency with a documented limit (EUR: under 30 EUR) needs the amount to
-  // be under it. Any other currency has no limit listed here, so the bank decides.
-  function exemptionOffered() {
-    if (!useThreeDSecureForCard() || threeDSecurePolicy !== 'optional') return false;
-    const limitText = selectedCurrencyOption()?.dataset.lowValueExemptionLimit || '';
-    if (limitText === '') return true;
-    const limit = Number.parseFloat(limitText);
-    if (!Number.isFinite(limit)) return false;
-    const amount = Number.parseFloat(elements.amount.value);
-    return Number.isFinite(amount) && amount > 0 && amount < limit;
-  }
-
-  function refreshExemptionControl() {
-    if (!elements.exemptionControl) return;
-    const offered = exemptionOffered();
-    elements.exemptionControl.hidden = !offered;
-    if (!offered && elements.exemptionEnabled) {
-      elements.exemptionEnabled.checked = false;
-    }
-    if (offered && elements.exemptionLimitCopy) {
-      const limitText = selectedCurrencyOption()?.dataset.lowValueExemptionLimit || '';
-      const currency = elements.currency.value;
-      elements.exemptionLimitCopy.textContent = limitText === ''
-        ? `No limit is listed for ${currency} in this demo.`
-        : `This payment is under the ${Number.parseFloat(limitText)} ${currency} limit for this request.`;
-    }
-  }
-
   function updateThreeDSecurePresentation() {
-    refreshExemptionControl();
     if (!elements.threeDSecurePanel) return;
     const visible = Boolean(
       paymentMethodRouteReady &&
@@ -410,25 +310,14 @@
       elements.threeDSecurePolicyBadge.className =
         `three-d-secure-policy-badge ${required ? 'is-required' : 'is-optional'}`;
     }
-    // Business view: a required check says what it means; an optional one
-    // says nothing more than the badge. The optional reason stays in Technical.
+    // A required check says what it means; an optional one says nothing more than the badge.
     if (elements.threeDSecurePolicyCopy) {
       elements.threeDSecurePolicyCopy.textContent = required
         ? 'The payment only goes ahead if the bank confirms the customer.'
         : '';
       elements.threeDSecurePolicyCopy.hidden = !required;
     }
-    if (elements.threeDSecureOptionalNote) {
-      elements.threeDSecureOptionalNote.hidden = required;
-    }
-    if (elements.threeDSecureOptionalControl) {
-      elements.threeDSecureOptionalControl.hidden = required;
-    }
-    if (elements.threeDSecureEnabled) {
-      if (required) elements.threeDSecureEnabled.checked = true;
-      elements.threeDSecureEnabled.disabled =
-        required || paymentRunning || !threeDSecureInstance;
-    }
+    if (required) optionalBankCheckOff = false;
     if (elements.threeDSecureScenarios) {
       elements.threeDSecureScenarios.disabled =
         paymentRunning || !useThreeDSecureForCard() || !threeDSecureInstance;
@@ -445,7 +334,7 @@
       currency: elements.currency.value,
       paymentType: currentPaymentType(),
       amount: elements.amount.value,
-      transactionMode: elements.transactionMode.value,
+      transactionMode,
       expectedOutcome: elements.expectedOutcome.value,
       paymentMethod: selectedPaymentMethod(),
     };
@@ -570,10 +459,6 @@
     });
   }
 
-  function formatJson(value) {
-    return JSON.stringify(value, null, 2);
-  }
-
   // The glyph is a sibling, so setting the label text never removes it.
   const INSPECTOR_GLYPHS = Object.freeze({ blocked: '✕', verified: '✓' });
 
@@ -586,16 +471,8 @@
     }
   }
 
-  // technicalDetail is plain text shown only in the Technical view, beside the message.
-  function setCheckoutStatus(message, state = 'neutral', technicalDetail = '') {
+  function setCheckoutStatus(message, state = 'neutral') {
     elements.checkoutStatus.textContent = message;
-    if (typeof technicalDetail === 'string' && technicalDetail.trim() !== '') {
-      const detail = document.createElement('span');
-      detail.dataset.audience = 'technical';
-      detail.className = 'checkout-status-technical';
-      detail.textContent = ` ${technicalDetail.trim()}`;
-      elements.checkoutStatus.append(detail);
-    }
     elements.checkoutStatus.dataset.state = state;
   }
 
@@ -732,7 +609,6 @@
       option.disabled = disabled;
     }
     elements.currency.disabled = disabled;
-    elements.transactionMode.disabled = disabled || isRecurringIntent();
     elements.expectedOutcome.disabled = disabled || isRecurringIntent();
     if (elements.recurringModel) elements.recurringModel.disabled = disabled;
     if (elements.planId) {
@@ -838,13 +714,11 @@
     const subscription = isSubscriptionModel();
 
     if (recurring) {
-      elements.transactionMode.value = 'submit_for_settlement';
+      transactionMode = 'submit_for_settlement';
       elements.expectedOutcome.value = 'approved';
       elements.amount.readOnly = false;
-      elements.transactionMode.disabled = true;
       elements.expectedOutcome.disabled = true;
     } else {
-      elements.transactionMode.disabled = catalogUnavailable || paymentRunning;
       elements.expectedOutcome.disabled = catalogUnavailable || paymentRunning;
     }
 
@@ -915,7 +789,6 @@
       if (elements.demoRate) {
         elements.demoRate.textContent = option?.dataset.demoRate || 'Demo rate unavailable';
       }
-      elements.sandboxOutcomeNotice.hidden = true;
     } else {
       elements.amount.min = sandboxAmount || '0';
       elements.amount.max = sandboxAmount || '0';
@@ -923,7 +796,6 @@
       if (elements.demoRate) {
         elements.demoRate.textContent = `${outcomeLabelFor(expectedOutcome)}; fixed Sandbox test amount, not a converted price`;
       }
-      elements.sandboxOutcomeNotice.hidden = false;
     }
 
     updateRunButtonLabel();
@@ -952,7 +824,7 @@
         : 'Run the bank decline test';
     } else if (expectedOutcome === 'gateway_rejected') {
       elements.runButtonLabel.textContent = 'Run the Braintree rejection test';
-    } else if (elements.transactionMode.value === 'authorize_only') {
+    } else if (transactionMode === 'authorize_only') {
       elements.runButtonLabel.textContent = authenticatingCard
         ? 'Check card and authorise'
         : 'Authorise payment (capture later)';
@@ -989,8 +861,6 @@
     elements.intentSummary.textContent = '—';
     elements.accountSummary.textContent = 'No accounts loaded';
     elements.routeReason.textContent = message;
-    elements.requestJson.textContent = '{}';
-    renderTrace([]);
     resetTransactionProof();
     elements.noRouteNotice.hidden = true;
     if (elements.recurringNotice) elements.recurringNotice.hidden = true;
@@ -1160,13 +1030,6 @@
     const business = document.createElement('strong');
     business.textContent = step.business;
     copy.append(business);
-    if (typeof step.technical === 'string' && step.technical !== '') {
-      const technical = document.createElement('code');
-      technical.className = 'narration-technical';
-      technical.setAttribute('data-audience', 'technical');
-      technical.textContent = step.technical;
-      copy.append(technical);
-    }
 
     item.append(marker, copy);
     return item;
@@ -1190,14 +1053,10 @@
     elements.verificationCard.hidden = true;
     elements.verificationCard.classList.remove('is-failed', 'is-neutral', 'status--passed', 'status--failed');
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = false;
-    elements.resultJson.textContent = 'No payment has been sent.';
-    elements.resultDetails.open = false;
     elements.controlPanelLink.hidden = true;
     elements.controlPanelLink.removeAttribute('href');
     resetExpectedReturned();
     resetNextStep();
-    resetThreeDSecureProof();
-    resetCardProof();
     resetRecurringProof();
   }
 
@@ -1284,33 +1143,6 @@
     elements.nextStep.hidden = false;
   }
 
-  function resetThreeDSecureProof() {
-    if (elements.threeDSecureProof) elements.threeDSecureProof.hidden = true;
-    if (elements.threeDSecureResultRows) elements.threeDSecureResultRows.hidden = true;
-    if (elements.vaultCheckProofRow) elements.vaultCheckProofRow.hidden = true;
-    if (elements.exemptionProofRow) elements.exemptionProofRow.hidden = true;
-    if (elements.threeDSecurePolicyProof) {
-      elements.threeDSecurePolicyProof.textContent = '—';
-    }
-    if (elements.threeDSecureScopeProof) {
-      elements.threeDSecureScopeProof.textContent = 'This payment';
-    }
-    renderProofRawStatus(null, false);
-    if (elements.threeDSecureStatusProof) {
-      elements.threeDSecureStatusProof.textContent = 'Not run';
-      delete elements.threeDSecureStatusProof.dataset.state;
-    }
-    renderRawThreeDSecureStatus('');
-    for (const field of [
-      elements.liabilityShiftPossibleProof,
-      elements.liabilityShiftedProof,
-    ]) {
-      if (!field) continue;
-      field.textContent = '—';
-      delete field.dataset.state;
-    }
-  }
-
   // The bank check shown for the charge on screen. A charge taken from a saved
   // card has no bank check of its own; its check happened when the card was saved.
   function ownBankCheckLabel(verification) {
@@ -1318,132 +1150,6 @@
     if (verification?.transactionAuthenticated === false) return 'Not run on this charge';
     return MerchantLabels.threeDSecureStatusLabel(verification?.status) ||
       (verification?.performed ? 'Bank check run' : 'Bank check not run');
-  }
-
-  function storedBankCheckLabel(verification) {
-    return MerchantLabels.threeDSecureStatusLabel(verification?.status) ||
-      (verification?.performed ? 'Bank check run' : 'Bank check not run');
-  }
-
-  // The raw Braintree status sits in the proof table for Technical view only.
-  // Business view never shows it, and it stays hidden when there is no bank check of this charge.
-  function renderProofRawStatus(verification, applicable) {
-    const row = elements.threeDSecureRawProofRow;
-    if (!row || !elements.threeDSecureRawProof) return;
-    const ownCheck = applicable &&
-      verification?.evidenceScope !== 'vault_setup' &&
-      verification?.transactionAuthenticated !== false;
-    const raw = ownCheck && typeof verification?.status === 'string' ? verification.status.trim() : '';
-    elements.threeDSecureRawProof.textContent = raw;
-    row.hidden = raw === '';
-  }
-
-  function renderLiabilityValue(element, value, { notApplicable = false } = {}) {
-    if (!element) return;
-    element.textContent = notApplicable
-      ? 'Not applicable'
-      : value === true
-        ? 'Yes'
-        : value === false
-          ? 'No'
-          : '—';
-    if (notApplicable || typeof value !== 'boolean') {
-      delete element.dataset.state;
-    } else {
-      element.dataset.state = value ? 'passed' : 'failed';
-    }
-  }
-
-  function renderLiabilityState(element, state) {
-    if (!element) return;
-    element.textContent = MerchantLabels.LIABILITY_SHORT_LABELS[state];
-    if (state === 'moved') {
-      element.dataset.state = 'passed';
-    } else if (state === 'stayed') {
-      element.dataset.state = 'failed';
-    } else {
-      delete element.dataset.state;
-    }
-  }
-
-  // Policy and expected route show before a payment; the result rows wait for a real result.
-  function renderThreeDSecureProof(payloadOrVerification, { hasResult = true } = {}) {
-    if (!elements.threeDSecureProof) return;
-    const payload = payloadOrVerification || {};
-    const verification = payload.threeDSecureVerification || payload;
-    const policy = normalizeThreeDSecurePolicy(
-      verification.policy ||
-      payload.route?.account?.threeDSecurePolicy ||
-      threeDSecurePolicy
-    );
-    const paymentMethod =
-      payload.request?.paymentMethod ||
-      payload.paymentMethod ||
-      selectedPaymentMethod();
-    const applicable = verification.applicable === false
-      ? false
-      : paymentMethod === paymentMethodCardId;
-    if (!policy && applicable) {
-      elements.threeDSecureProof.hidden = true;
-      return;
-    }
-
-    elements.threeDSecureProof.hidden = false;
-    if (elements.threeDSecureResultRows) elements.threeDSecureResultRows.hidden = !hasResult;
-    elements.threeDSecurePolicyProof.textContent = applicable
-      ? policy === 'required' ? 'Required' : 'Optional'
-      : 'Not applicable to PayPal';
-    if (elements.threeDSecureScopeProof) {
-      const scopeLabels = {
-        vault_setup: 'Saving the card for recurring billing',
-        subscription_transaction: 'Braintree subscription',
-        vaulted_one_time_transaction: 'One-off charge from the saved card',
-      };
-      elements.threeDSecureScopeProof.textContent = applicable
-        ? scopeLabels[verification.evidenceScope] || 'This payment'
-        : 'Not applicable';
-    }
-    elements.threeDSecureStatusProof.textContent = applicable
-      ? ownBankCheckLabel(verification)
-      : 'Not applicable';
-    renderProofRawStatus(verification, applicable);
-    // The dot follows the status wording, not just whether a check ran.
-    const tone = MerchantLabels.threeDSecureStatusTone(verification.status);
-    if (verification.passed === false || tone === 'failed') {
-      elements.threeDSecureStatusProof.dataset.state = 'failed';
-    } else if (tone === 'passed' || verification.passed === true) {
-      elements.threeDSecureStatusProof.dataset.state = 'passed';
-    } else {
-      delete elements.threeDSecureStatusProof.dataset.state;
-    }
-    // No liability moves on a payment that was not approved; the shared rule decides.
-    const notPaid = payload.paymentApproved === false;
-    renderLiabilityValue(
-      elements.liabilityShiftPossibleProof,
-      verification.liabilityShiftPossible,
-      { notApplicable: !applicable || notPaid }
-    );
-    renderLiabilityState(elements.liabilityShiftedProof, MerchantLabels.liabilityState({
-      applicable,
-      paymentApproved: payload.paymentApproved,
-      liabilityShifted: verification.liabilityShifted,
-    }));
-    // The exemption is shown as requested only; Braintree's result is not read here.
-    if (elements.exemptionProofRow) {
-      elements.exemptionProofRow.hidden = !(applicable && hasResult && exemptionRequestedForResult);
-    }
-    if (elements.exemptionProof) {
-      elements.exemptionProof.textContent = 'Exemption requested. The bank decides.';
-    }
-    // A saved-card charge shows the check made when the card was saved, separately.
-    const savedCheck = payload.vaultThreeDSecureVerification || null;
-    const savedCheckShown = Boolean(
-      applicable && hasResult && savedCheck && verification.evidenceScope !== 'vault_setup'
-    );
-    if (elements.vaultCheckProofRow) elements.vaultCheckProofRow.hidden = !savedCheckShown;
-    if (elements.vaultCheckProof) {
-      elements.vaultCheckProof.textContent = storedBankCheckLabel(savedCheck);
-    }
   }
 
   function resetRecurringProof() {
@@ -1457,9 +1163,6 @@
     if (elements.recurringModelProof) elements.recurringModelProof.textContent = '—';
     if (elements.transactionSourceProof) {
       elements.transactionSourceProof.textContent = '—';
-    }
-    if (elements.transactionSourceCode) {
-      elements.transactionSourceCode.textContent = '—';
     }
     setRecurringActionButtonsDisabled(false);
   }
@@ -1488,19 +1191,9 @@
     const method = paymentMethodLabels[intent.paymentMethod] || intent.paymentMethod;
     elements.intentSummary.textContent = `${intent.currency}, ${paymentTypeLabels[intent.paymentType] || intent.paymentType}, ${method}, ${mode}`;
     elements.accountSummary.textContent = 'Working out the account…';
-    if (elements.accountIdProof) elements.accountIdProof.textContent = '—';
     elements.routeReason.textContent = 'Checking every merchant account to find the one for this payment.';
-    renderRouteReasonDetail('');
-    elements.requestJson.textContent = '{}';
     if (elements.recurringNotice) elements.recurringNotice.hidden = true;
     elements.noRouteNotice.hidden = true;
-    renderTrace([]);
-  }
-
-  function renderRouteReasonDetail(text) {
-    if (!elements.routeReasonDetail) return;
-    elements.routeReasonDetail.textContent = text || '';
-    elements.routeReasonDetail.hidden = !text;
   }
 
   // The routing reason as one sentence a presenter can read aloud.
@@ -1513,47 +1206,11 @@
     return `${currency} ${type} payments go to this account.`;
   }
 
-  function renderTrace(trace) {
-    elements.decisionTrace.replaceChildren();
-    const entries = Array.isArray(trace) ? trace : [];
-    elements.traceCount.textContent = `${entries.length} ${entries.length === 1 ? 'check' : 'checks'}`;
-
-    for (const entry of entries) {
-      const item = document.createElement('li');
-      item.className = entry.result === 'matched' ? 'trace-match' : 'trace-skip';
-
-      const marker = document.createElement('span');
-      marker.className = 'trace-marker';
-      marker.textContent = entry.result === 'matched' ? '✓' : '–';
-      marker.setAttribute('aria-hidden', 'true');
-
-      const copy = document.createElement('div');
-      const account = document.createElement('strong');
-      account.textContent = entry.accountLabel || entry.account;
-      const explanation = document.createElement('span');
-      const policy = normalizeThreeDSecurePolicy(entry.threeDSecurePolicy);
-      explanation.textContent = policy && entry.result === 'matched'
-        ? `${entry.why} Card 3D Secure: ${policy === 'required' ? 'Required' : 'Optional'}.`
-        : entry.why;
-      copy.append(account, explanation);
-      // Raw merchant-account ID and original routing text, for the Technical view.
-      const technical = document.createElement('span');
-      technical.dataset.audience = 'technical';
-      technical.textContent = [entry.merchantAccountId || entry.account, entry.technicalWhy]
-        .filter(Boolean)
-        .join(' · ');
-      copy.append(technical);
-
-      item.append(marker, copy);
-      elements.decisionTrace.append(item);
-    }
-  }
-
   function renderDecision(payload) {
     const route = payload.route;
     const request = payload.request || {};
     const paymentType = paymentTypeLabels[route.intent.paymentType] || route.intent.paymentType;
-    const transactionMode =
+    const modeLabel =
       transactionModeLabels[request.transactionMode] || request.transactionMode;
     const method =
       paymentMethodLabels[request.paymentMethod] || request.paymentMethod;
@@ -1562,20 +1219,12 @@
       route.intent.currency || '—',
       paymentType || '—',
       method,
-      transactionMode,
+      modeLabel,
     ].filter(Boolean).join(', ');
     elements.accountSummary.textContent = route.matched
       ? route.account.label
       : 'No merchant account';
-    if (elements.accountIdProof) {
-      elements.accountIdProof.textContent = route.matched
-        ? route.account.merchantAccountId
-        : '—';
-    }
     elements.routeReason.textContent = routeHeadline(route);
-    renderRouteReasonDetail(route.technicalReason || route.reason);
-    elements.requestJson.textContent = formatJson(request);
-    renderTrace(route.trace);
     threeDSecurePolicy = route.matched
       ? normalizeThreeDSecurePolicy(route.account?.threeDSecurePolicy)
       : null;
@@ -1606,12 +1255,6 @@
         if (elements.paymentMethodPayPal) elements.paymentMethodPayPal.checked = false;
       }
       paymentMethodRouteReady = true;
-      if (elements.paymentMethodAvailability) {
-        elements.paymentMethodAvailability.textContent =
-          availablePaymentMethods.has(paymentMethodPayPalId)
-            ? 'Card and PayPal are both accepted for this account.'
-            : 'Card is the only method this account accepts.';
-      }
       refreshPaymentMethodPresentation();
       setInspectorState('Ready to pay', 'ready');
       setCheckoutStatus(
@@ -1625,23 +1268,9 @@
       );
     }
 
-    renderThreeDSecureProof({
-      route,
-      request,
-      threeDSecureVerification: {
-        policy: threeDSecurePolicy,
-        applicable: request.paymentMethod !== paymentMethodPayPalId,
-        required: threeDSecurePolicy === 'required',
-        performed: false,
-        status: null,
-        liabilityShiftPossible: null,
-        liabilityShifted: null,
-      },
-    }, { hasResult: false });
   }
 
-  // Business-readable name for each returned value; the raw ID stays in the
-  // Technical view.
+  // Business-readable name for each returned value.
   function returnedAccountLabel(merchantAccountId) {
     if (!merchantAccountId) return null;
     const labels = accountLabels();
@@ -1668,7 +1297,6 @@
     const rows = [];
 
     if (verification) {
-      const expectedId = verification.expectedMerchantAccountId || route.account?.merchantAccountId || null;
       const actualId = verification.actualMerchantAccountId || null;
       const expectedLabel = route.account?.label || 'Planned account';
       const returnedLabel = actualId
@@ -1677,9 +1305,7 @@
       rows.push({
         check: 'Merchant account',
         expected: expectedLabel,
-        expectedTechnical: expectedId,
         returned: returnedLabel || 'Not returned yet',
-        returnedTechnical: actualId,
         state: verification.passed === true
           ? 'match'
           : actualId
@@ -1711,7 +1337,8 @@
         state: methodCheck.passed === true
           ? 'match'
           : returnedMethod ? 'mismatch' : 'pending',
-        audience: 'technical',
+        // Not shown as a row in Business view, but its result still counts in the summary.
+        hiddenRow: true,
       });
     }
 
@@ -1760,10 +1387,9 @@
 
     const mismatches = rows.filter((row) => row.state === 'mismatch');
     const pending = rows.filter((row) => row.state === 'pending');
-    const tableRows = rows.map((row) => {
+    const tableRows = rows.filter((row) => !row.hiddenRow).map((row) => {
       const tr = document.createElement('tr');
       tr.dataset.state = row.state;
-      if (row.audience === 'technical') tr.dataset.audience = 'technical';
 
       const check = document.createElement('th');
       check.setAttribute('scope', 'row');
@@ -1773,23 +1399,11 @@
       const expectedLabel = document.createElement('strong');
       expectedLabel.textContent = row.expected;
       expected.append(expectedLabel);
-      if (row.expectedTechnical) {
-        const code = document.createElement('code');
-        code.setAttribute('data-audience', 'technical');
-        code.textContent = row.expectedTechnical;
-        expected.append(code);
-      }
 
       const returned = document.createElement('td');
       const returnedLabel = document.createElement('strong');
       returnedLabel.textContent = row.returned;
       returned.append(returnedLabel);
-      if (row.returnedTechnical) {
-        const code = document.createElement('code');
-        code.setAttribute('data-audience', 'technical');
-        code.textContent = row.returnedTechnical;
-        returned.append(code);
-      }
 
       const result = document.createElement('td');
       const badge = document.createElement('span');
@@ -1988,14 +1602,12 @@
     return bankCheckLiabilityShifted ? 'Bank check passed.' : 'Bank check finished.';
   }
 
-  // Once the server has answered, the bank check line repeats its answer, so the line agrees with the proof table.
+  // Once the server has answered, the bank check line repeats its answer.
   function renderBankCheckAnswer(payload) {
     const verification = payload?.threeDSecureVerification;
     if (!verification || verification.applicable === false || verification.performed !== true) {
-      renderRawThreeDSecureStatus('');
       return;
     }
-    renderRawThreeDSecureStatus(verification.status);
     if (verification.liabilityShifted === true) {
       setThreeDSecureStatus('Bank check passed.', 'authenticated');
       return;
@@ -2008,23 +1620,11 @@
     );
   }
 
-  // The raw Braintree status sits beside the plain copy. Technical view only.
-  function renderRawThreeDSecureStatus(status) {
-    const raw = typeof status === 'string' ? status.trim() : '';
-    if (!elements.threeDSecureRawStatus || !elements.threeDSecureRawStatusCode) return;
-    elements.threeDSecureRawStatusCode.textContent = raw;
-    elements.threeDSecureRawStatus.hidden = raw === '';
-  }
-
   function renderPaymentResult(payload, httpOk, outcomeUncertain = false) {
     if (payload?.route) {
       renderDecision(payload);
     }
-    elements.resultJson.textContent = formatJson(payload.braintreeResult || payload.error || {});
-
-    renderThreeDSecureProof(payload);
     renderBankCheckAnswer(payload);
-    renderCardProof(payload);
     renderVerification(payload);
     renderExpectedReturned(payload);
     renderNarration(payload.narration);
@@ -2148,40 +1748,12 @@
         : '';
       setCheckoutStatus(
         [failureMessage, auditWarning, retryWarning].filter(Boolean).join(' '),
-        'warning',
-        payload.error?.technicalDetail
+        'warning'
       );
     } else {
       setInspectorState('Not completed', 'blocked');
-      setCheckoutStatus(failureMessage, 'blocked', payload.error?.technicalDetail);
+      setCheckoutStatus(failureMessage, 'blocked');
     }
-  }
-
-  function readableFraudDecision(riskData) {
-    const key = typeof riskData?.decision === 'string'
-      ? riskData.decision.trim().toLowerCase()
-      : '';
-    return fraudDecisionLabels[key] || 'Not reported by Braintree';
-  }
-
-  function readableYesNo(value) {
-    if (value === true) return 'Yes';
-    if (value === false) return 'No';
-    return 'Not reported by Braintree';
-  }
-
-  function readableAddressCheck(code) {
-    if (typeof code !== 'string' || code.trim() === '') return 'Not reported by Braintree';
-    return addressCheckLabels[code.trim().toUpperCase()] || 'Not checked';
-  }
-
-  // The stored-credential label describes the value this demo sent. The
-  // response is not read for it.
-  function readableStoredCredential(source, vaultCharge, paymentMethod) {
-    if (Object.hasOwn(storedCredentialLabels, source)) return storedCredentialLabels[source];
-    return vaultCharge
-      ? `Not set: one-off charge on a saved ${paymentMethod === paymentMethodPayPalId ? 'PayPal account' : 'payment method'}`
-      : 'Customer-initiated: standard payment (nothing extra sent)';
   }
 
   // The saved-method label names the method the customer actually used.
@@ -2189,82 +1761,6 @@
     return paymentMethod === paymentMethodPayPalId
       ? 'One-off charge using the saved PayPal account'
       : 'One-off charge using the saved card';
-  }
-
-  function resetCardProof() {
-    if (elements.cardProof) elements.cardProof.hidden = true;
-    for (const field of [
-      elements.cardProofFraud,
-      elements.cardProofDevice,
-      elements.cardProofNetworkToken,
-      elements.cardProofStored,
-      elements.cardProofPostal,
-      elements.cardProofStreet,
-      elements.cardProofSecurityCode,
-      elements.cardProofTool,
-      elements.cardProofRiskScore,
-      elements.cardProofReasons,
-      elements.cardProofNetworkTransactionId,
-      elements.cardProofStoredCode,
-    ]) {
-      if (field) {
-        field.textContent = '—';
-        delete field.dataset.state;
-      }
-    }
-  }
-
-  // Fraud screening, device data, network token, stored-credential source and
-  // address/security-code checks, read from the server's allowlisted summary.
-  function renderCardProof(payload) {
-    if (!elements.cardProof) return;
-    const transaction = payload?.braintreeResult?.transaction;
-    if (!transaction) {
-      resetCardProof();
-      return;
-    }
-
-    const riskData = transaction.riskData || null;
-    const source = payload?.transactionSource ?? null;
-    const vaultCharge = payload?.vaultUsage === 'one_time_from_vault';
-    // Address and card-security checks and network tokens apply to cards only.
-    const isPayPal = payload?.request?.paymentMethod === paymentMethodPayPalId ||
-      transaction.paymentInstrumentType === 'paypal_account';
-    const cardOnly = (value) => (isPayPal ? 'Not applicable to PayPal' : value);
-    const setText = (element, value) => {
-      if (element) element.textContent = value;
-    };
-    // Match and No match get the proof-list glyph (CSS data-state); other values stay plain text.
-    const setCheck = (element, value) => {
-      setText(element, value);
-      if (!element) return;
-      if (value === 'Match') element.dataset.state = 'passed';
-      else if (value === 'No match') element.dataset.state = 'failed';
-      else delete element.dataset.state;
-    };
-    elements.cardProof.hidden = false;
-    setText(elements.cardProofFraud, readableFraudDecision(riskData));
-    setText(elements.cardProofDevice, readableYesNo(riskData?.deviceDataCaptured));
-    setText(elements.cardProofNetworkToken, cardOnly(readableYesNo(transaction.processedWithNetworkToken)));
-    setText(elements.cardProofStored, readableStoredCredential(source, vaultCharge, payload?.request?.paymentMethod));
-    setCheck(elements.cardProofPostal, cardOnly(readableAddressCheck(transaction.avsPostalCodeResponseCode)));
-    setCheck(elements.cardProofStreet, cardOnly(readableAddressCheck(transaction.avsStreetAddressResponseCode)));
-    setCheck(elements.cardProofSecurityCode, cardOnly(readableAddressCheck(transaction.cvvResponseCode)));
-    setText(elements.cardProofTool, riskData?.fraudServiceProvider ?? '—');
-    setText(
-      elements.cardProofRiskScore,
-      riskData?.transactionRiskScore === undefined || riskData?.transactionRiskScore === null
-        ? '—'
-        : String(riskData.transactionRiskScore)
-    );
-    setText(
-      elements.cardProofReasons,
-      Array.isArray(riskData?.decisionReasons) && riskData.decisionReasons.length > 0
-        ? riskData.decisionReasons.join(', ')
-        : '—'
-    );
-    setText(elements.cardProofNetworkTransactionId, transaction.networkTransactionId ?? '—');
-    setText(elements.cardProofStoredCode, source || 'not set');
   }
 
   function renderRecurringProof(payload, fallbackModel) {
@@ -2283,11 +1779,6 @@
       (model === 'braintree_subscription'
         ? 'Not applicable: Braintree runs the schedule'
         : 'Not applicable');
-    if (elements.transactionSourceCode) {
-      // Only a value this demo actually sends is shown.
-      elements.transactionSourceCode.textContent =
-        source || (model === 'braintree_subscription' ? 'nothing sent' : '—');
-    }
   }
 
   function configureRecurringActions(model, payload) {
@@ -2312,11 +1803,6 @@
   function renderRecurringResult(payload, httpOk, outcomeUncertain = false) {
     if (payload?.route) renderDecision(payload);
 
-    elements.resultJson.textContent = formatJson(
-      payload?.braintreeResult || payload?.subscription || payload?.error || {}
-    );
-    renderThreeDSecureProof(payload);
-    renderCardProof(payload);
     renderVerification(payload);
     renderExpectedReturned(payload);
     renderNarration(payload.narration);
@@ -2388,7 +1874,7 @@
       setFreshPreviewRequired(false);
       setThreeDSecureStatus('Bank check stopped the card being saved.', 'failed');
       setInspectorState('Bank check stopped', 'blocked');
-      setCheckoutStatus(message, 'blocked', payload?.error?.technicalDetail);
+      setCheckoutStatus(message, 'blocked');
       return;
     }
     const retryUnsafe =
@@ -2402,11 +1888,10 @@
       setCheckoutStatus(
         `${message} Do not retry until you have checked the Braintree Sandbox Control Panel, then check the payment again.`,
         'warning',
-        payload?.error?.technicalDetail
       );
     } else {
       setInspectorState('Not completed', 'blocked');
-      setCheckoutStatus(message, 'blocked', payload?.error?.technicalDetail);
+      setCheckoutStatus(message, 'blocked');
     }
   }
 
@@ -2495,14 +1980,9 @@
 
       const payload = response.data;
       if (payload.route) renderDecision(payload);
-      renderThreeDSecureProof(payload, { hasResult: Boolean(payload.verification) });
-      renderCardProof(payload);
       renderVerification(payload);
       renderRecurringProof(payload, elements.recurringModel?.value);
       renderControlPanelLink(payload);
-      elements.resultJson.textContent = formatJson(
-        payload.braintreeResult || payload.subscription || payload.error || {}
-      );
 
       if (!response.ok || response.data?.success !== true) {
         const error = new Error(
@@ -2595,7 +2075,7 @@
   }
 
   function paypalIntentForCurrentMode() {
-    return elements.transactionMode.value === 'authorize_only'
+    return transactionMode === 'authorize_only'
       ? 'authorize'
       : 'capture';
   }
@@ -2987,18 +2467,14 @@
             setupError.threeDSecureSetupFailure = true;
             throw setupError;
           }
-          if (elements.threeDSecureEnabled) {
-            elements.threeDSecureEnabled.checked = false;
-          }
+          optionalBankCheckOff = true;
           setThreeDSecureStatus(
             'The optional bank check is unavailable. You can still pay without it.',
             'unavailable'
           );
         }
       } else if (threeDSecurePolicy === 'optional') {
-        if (elements.threeDSecureEnabled) {
-          elements.threeDSecureEnabled.checked = false;
-        }
+        optionalBankCheckOff = true;
         setThreeDSecureStatus(
           'The optional bank check is unavailable. You can still pay without it.',
           'unavailable'
@@ -3243,10 +2719,6 @@
     renderResolvingState();
     paymentMethodRouteReady = false;
     setPaymentSetupAvailability(false);
-    if (elements.paymentMethodAvailability) {
-      elements.paymentMethodAvailability.textContent =
-        'Checking which payment methods this account accepts…';
-    }
     setInspectorState('Checking', 'waiting');
     setCheckoutStatus('Checking the merchant account and bank-check rules…');
 
@@ -3352,12 +2824,8 @@
       elements.currency.value = preset.dataset.currency;
       setPaymentType(preset.dataset.paymentType);
       setPresetSummary(preset.dataset.subtitle, preset.dataset.chip);
-      elements.transactionMode.value =
-        preset.dataset.transactionMode || 'submit_for_settlement';
+      transactionMode = preset.dataset.transactionMode || 'submit_for_settlement';
       elements.expectedOutcome.value = preset.dataset.expectedOutcome || 'approved';
-      if (elements.advancedOptions) {
-        elements.advancedOptions.open = elements.transactionMode.value === 'authorize_only';
-      }
       disputeScenarioSelected = preset.dataset.disputeScenario === 'true';
       if (elements.recurringModel) {
         elements.recurringModel.value =
@@ -3421,12 +2889,6 @@
     }
   });
 
-  elements.transactionMode.addEventListener('change', () => {
-    selectManualScenario();
-    updateRunButtonLabel();
-    previewRoute();
-  });
-
   elements.expectedOutcome.addEventListener('change', () => {
     selectManualScenario();
     updateExpectedOutcomeConfiguration();
@@ -3435,12 +2897,6 @@
 
   elements.paymentMethodCard?.addEventListener('change', handlePaymentMethodChange);
   elements.paymentMethodPayPal?.addEventListener('change', handlePaymentMethodChange);
-  elements.threeDSecureEnabled?.addEventListener('change', () => {
-    resetTransactionProof();
-    updateRunButtonLabel();
-    updateThreeDSecurePresentation();
-    setThreeDSecureStatus(readyBankCheckMessage(), 'ready');
-  });
   for (const option of elements.threeDSecureScenarioOptions) {
     option.addEventListener('change', () => {
       resetTransactionProof();
@@ -3452,7 +2908,7 @@
     });
   }
 
-  // The one amount handler: it resets the proof, re-runs the exemption and the
+  // The one amount handler: it resets the proof, re-runs the bank-check and the
   // PayPal message, and asks for a fresh check only when one is required.
   elements.amount.addEventListener('input', () => {
     selectManualScenario();
@@ -3520,7 +2976,6 @@
     paymentRunning = true;
     resetNextStep();
     resetNarration();
-    exemptionRequestedForResult = false;
     if (invalidatePreview) previewGeneration += 1;
     form.setAttribute('aria-busy', 'true');
     elements.runButton.disabled = true;
@@ -3551,8 +3006,6 @@
     const active = document.activeElement;
     const focusLost = !active || active === document.body || active === elements.runButton;
     paymentRunning = false;
-    // A later charge (for example a one-off from a saved card) must not inherit this request.
-    exemptionRequestedForResult = false;
     form.removeAttribute('aria-busy');
     elements.runButton.removeAttribute('aria-busy');
     setIntentControlsDisabled(catalogUnavailable);
@@ -3601,8 +3054,6 @@
       'Checking the card with the bank. If the bank asks the customer to confirm, follow the Sandbox page.'
     );
 
-    const requestsExemption = elements.exemptionEnabled?.checked === true && exemptionOffered();
-    exemptionRequestedForResult = requestsExemption;
     let verification;
     try {
       verification = await threeDSecureInstance.verifyCard({
@@ -3610,10 +3061,6 @@
         nonce: paymentMethod.nonce,
         bin: paymentMethod.details.bin,
         collectDeviceData: true,
-        // A request only. The issuer may decline it and ask for a challenge.
-        ...(requestsExemption
-          ? { requestedExemptionType: 'low_value' }
-          : {}),
         onLookupComplete(_data, next) {
           setThreeDSecureStatus(
             'Bank check looked up. Complete any challenge to continue.',

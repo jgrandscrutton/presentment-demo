@@ -172,7 +172,7 @@ test('preflight model projects discovery, routing, plan, and latest webhook evid
 
   assert.equal(service.calls.getState, 1);
   assert.equal(service.calls.refresh, 0);
-  assert.equal(model.catalogStatus, 'ok');
+  assert.equal(model.catalogAvailable, true);
   assert.equal(model.accountCount, 3);
   assert.equal(model.activeAccountCount, 2);
   assert.equal(model.warnings.length, 1);
@@ -226,7 +226,6 @@ test('preflight model projects discovery, routing, plan, and latest webhook evid
 test('webhook readiness never upgrades configured input into a reachability claim', () => {
   const missing = webhookConfiguration({});
   assert.equal(missing.state, 'unconfigured');
-  assert.match(missing.technicalDetail, /WEBHOOK_PUBLIC_URL is not set/);
   assert.doesNotMatch(missing.label, /WEBHOOK_PUBLIC_URL/);
 
   const configured = webhookConfiguration({
@@ -235,15 +234,14 @@ test('webhook readiness never upgrades configured input into a reachability clai
   assert.equal(configured.state, 'unconfirmed');
   assert.match(configured.label, /not yet confirmed/);
   assert.doesNotMatch(configured.label, /WEBHOOK_PUBLIC_URL/);
-  assert.match(configured.technicalDetail, /does not call it/);
-  assert.doesNotMatch(configured.label + configured.technicalDetail, /reachable|reached|delivered/i);
+  assert.doesNotMatch(configured.label, /reachable|reached|delivered/i);
 
   const invalid = webhookConfiguration({
     WEBHOOK_PUBLIC_URL: 'http://demo-tunnel.example/api/webhooks/braintree',
   });
   assert.equal(invalid.state, 'misconfigured');
   assert.doesNotMatch(invalid.label, /WEBHOOK_PUBLIC_URL/);
-  assert.doesNotMatch(invalid.label + invalid.technicalDetail, /reachable|reached|delivered|does not call/i);
+  assert.doesNotMatch(invalid.label, /reachable|reached|delivered|does not call/i);
 
   const localOnly = webhookConfiguration({
     WEBHOOK_PUBLIC_URL: 'https://localhost/api/webhooks/braintree',
@@ -466,15 +464,14 @@ test('all demo views share the console header, which links to the readiness chec
   }
 });
 
-// Business-visible text only: technical-only elements and attributes removed.
+// Visible text only: scripts and every tag removed.
 function businessText(html) {
   return html
-    .replace(/<(\w+)[^>]*data-audience="technical"[^>]*>[\s\S]*?<\/\1>/g, '')
     .replace(/<script[\s\S]*?<\/script>/g, '')
     .replace(/<[^>]+>/g, ' ');
 }
 
-test('readiness Business view uses plain words and keeps env vars, codes and IDs to technical markup', async () => {
+test('readiness Business view uses plain words, with no env vars, codes or IDs on the page', async () => {
   const model = buildPreflightViewModel({
     service: catalogService(catalogState({ plans: [] })),
     store: eventStore(webhookEvents()),
@@ -490,9 +487,7 @@ test('readiness Business view uses plain words and keeps env vars, codes and IDs
   assert.doesNotMatch(visible, /catalog|overlay|route matrix|asynchronous|policy status|gateway merchant|policy account/i);
   assert.doesNotMatch(visible, /\b[A-Z]{4,}_[A-Z_]+\b/);
   assert.doesNotMatch(visible, /cad-main|eur-recurring/);
-  assert.match(html, /<div data-audience="technical"><dt>Gateway merchant ID<\/dt>/);
-  assert.match(html, /<p data-audience="technical"><code>WEBHOOK_PUBLIC_URL is not set/);
-  assert.match(html, /<code data-audience="technical">cad-main<\/code>/);
+  assert.doesNotMatch(html, /data-audience|Gateway merchant ID|gateway-sandbox/);
 });
 
 test('the Reset demo section is wired to the local reset endpoint with a visible confirm step', async () => {
@@ -521,7 +516,6 @@ test('the Reset demo section is wired to the local reset endpoint with a visible
   assert.doesNotMatch(html, /<a class="secondary-button" href="\/demo\/routes">/);
   assert.match(visible, /restore starting routing\s+\(sign in with the presenter passcode first\)/);
   assert.match(html, /<script src="\/scripts\/presenter-reset\.js"><\/script>/);
-  assert.match(html, /<code>X-Demo-Reset-Confirmation: clear-local-demo-events<\/code>/);
 });
 
 test('the readiness check words routing set-up with the same labels as the other pages', () => {

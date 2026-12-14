@@ -94,6 +94,15 @@ function stepNamed(narration, key) {
   return narration.steps.find((entry) => entry.key === key);
 }
 
+// Raw technical fields and Braintree API names never reach the narration.
+function assertNoTechnical(narration) {
+  for (const entry of narration.steps) {
+    assert.equal(Object.prototype.hasOwnProperty.call(entry, 'technical'), false, `no technical key on ${entry.key}`);
+  }
+  const serialized = JSON.stringify(narration);
+  assert.doesNotMatch(serialized, /transaction\.sale|threeDSecureInfo/);
+}
+
 function assertBusinessIsPlain(narration) {
   for (const entry of narration.steps) {
     assert.match(entry.business, /^[A-Z]/, `sentence case: ${entry.business}`);
@@ -111,7 +120,6 @@ test('an approved card sale reads back each step from the verified result', () =
 
   assert.deepEqual(stepKeys(narration), ['details', 'one_time_token', 'routing', 'answer', 'next']);
   assert.equal(stepNamed(narration, 'details').kind, 'done');
-  assert.equal(stepNamed(narration, 'one_time_token').technical, 'hostedFields.tokenize');
   assert.match(stepNamed(narration, 'one_time_token').business, /Our server never sees the card number/);
   assert.equal(
     stepNamed(narration, 'routing').business,
@@ -120,9 +128,9 @@ test('an approved card sale reads back each step from the verified result', () =
   assert.equal(stepNamed(narration, 'routing').kind, 'done');
   assert.equal(stepNamed(narration, 'answer').business, 'Approved.');
   assert.equal(stepNamed(narration, 'answer').kind, 'success');
-  assert.match(stepNamed(narration, 'answer').technical, /^transaction\.sale · status submitted_for_settlement$/);
   assert.match(stepNamed(narration, 'next').business, /submitted for settlement/);
   assertBusinessIsPlain(narration);
+  assertNoTechnical(narration);
 });
 
 test('an authorise-only approval says it is not yet captured and points to Activity', () => {
@@ -145,7 +153,6 @@ test('a processor decline is red, names the bank, and confirms no money moved', 
   const answer = stepNamed(narration, 'answer');
   assert.equal(answer.kind, 'error');
   assert.equal(answer.business, 'Declined by the bank, as this test planned.');
-  assert.match(answer.technical, /processorResponseCode 2001/);
   assert.equal(stepNamed(narration, 'next').business, 'No money moved. The decline is recorded in Activity.');
   assert.doesNotMatch(JSON.stringify(narration), SUCCESS_WORDS);
 });
@@ -183,7 +190,6 @@ test('a bank check that passed appears as a green step between the token and the
   const bank = stepNamed(narration, 'bank_check');
   assert.equal(bank.kind, 'success');
   assert.equal(bank.business, 'Bank check passed. Liability for fraud chargebacks moved to the bank.');
-  assert.match(bank.technical, /authenticate_successful/);
 });
 
 test('a bank check that ran but did not move liability is shown as failed on a required route', () => {
@@ -273,7 +279,6 @@ test('PayPal uses PayPal wording for the token, the decline and the bank check i
 
   assert.equal(stepNamed(narration, 'bank_check'), undefined);
   assert.equal(stepNamed(narration, 'one_time_token').business, 'PayPal approval turned into a one-time token.');
-  assert.equal(stepNamed(narration, 'one_time_token').technical, 'paypalCheckout.tokenizePayment');
   assert.equal(stepNamed(narration, 'answer').business, 'Declined by PayPal, as this test planned.');
   assert.doesNotMatch(JSON.stringify(narration), /by the bank/);
 });
@@ -304,7 +309,6 @@ test('no matching route stops before Braintree, with a plain next step and no an
     routing.business,
     'No merchant account is set up for this payment, so nothing was sent to Braintree.'
   );
-  assert.equal(routing.technical, 'route: no JPY one-time route');
   assert.equal(
     stepNamed(narration, 'next').business,
     'No money moved. Check Readiness to see which merchant accounts are set up.'
@@ -362,7 +366,7 @@ test('a post-sale verification failure is a mismatch, not a success', () => {
   const narration = buildPaymentNarration({ body, nonceSent: true });
 
   assert.equal(stepNamed(narration, 'routing').kind, 'error');
-  assert.match(stepNamed(narration, 'routing').technical, /returned account-other/);
+  assert.match(stepNamed(narration, 'routing').business, /different account or currency/);
   assert.equal(stepNamed(narration, 'answer').kind, 'error');
   assert.match(stepNamed(narration, 'answer').business, /^Different from the plan\./);
   assert.equal(stepNamed(narration, 'next').business, 'Do not retry. Check the payment in Activity first.');
@@ -408,7 +412,6 @@ test('a Braintree request that failed without a usable result says Braintree may
   const narration = buildPaymentNarration({ body, nonceSent: true });
 
   assert.equal(stepNamed(narration, 'stopped').kind, 'error');
-  assert.equal(stepNamed(narration, 'stopped').technical, 'error code BRAINTREE_REQUEST_FAILED');
   assert.equal(
     stepNamed(narration, 'next').business,
     'This screen cannot tell whether Braintree took the payment. Check the Sandbox Control Panel before you retry.'
@@ -425,7 +428,7 @@ test('a refusal before Braintree uses its own message and never shows the code i
   const narration = buildPaymentNarration({ body, nonceSent: false });
 
   assert.equal(stepNamed(narration, 'stopped').business, body.error.message);
-  assert.equal(stepNamed(narration, 'stopped').technical, 'error code PAYMENT_METHOD_REQUIRED');
+  assert.doesNotMatch(stepNamed(narration, 'stopped').business, /PAYMENT_METHOD_REQUIRED/);
   assert.equal(
     stepNamed(narration, 'next').business,
     'No money moved. Nothing was sent to Braintree. Correct the item above, then try again.'
@@ -433,18 +436,14 @@ test('a refusal before Braintree uses its own message and never shows the code i
   assertBusinessIsPlain(narration);
 });
 
-test('the technical line carries the Braintree API name, and only Technical text carries raw codes', () => {
+test('the narration carries no technical field and no Braintree API names', () => {
   const narration = buildPaymentNarration({
     body: answered({ expected: 'processor_declined', actual: 'processor_declined', status: 'processor_declined' }),
     nonceSent: true,
   });
 
-  assert.match(stepNamed(narration, 'answer').technical, /^transaction\.sale/);
-  assert.match(stepNamed(narration, 'one_time_token').technical, /^hostedFields\.tokenize$/);
-  for (const entry of narration.steps) {
-    assert.equal(typeof entry.technical, 'string');
-    assert.ok(entry.technical.length > 0, `technical text for ${entry.key}`);
-  }
+  assertNoTechnical(narration);
+  assertBusinessIsPlain(narration);
 });
 
 test('the first charge of a merchant-run plan is read from its returned result when no comparison is sent', () => {
@@ -464,10 +463,8 @@ test('the first charge of a merchant-run plan is read from its returned result w
   const narration = buildPaymentNarration({
     body,
     nonceSent: true,
-    endpoint: 'recurring/start',
   });
 
-  assert.equal(stepNamed(narration, 'details').technical, 'POST recurring/start');
   assert.equal(stepNamed(narration, 'answer').kind, 'success');
   assert.equal(stepNamed(narration, 'answer').business, 'Approved.');
 });
@@ -488,7 +485,7 @@ test('steps never exceed six, and every kind is one the console can colour', () 
     assert.ok(narration.steps.length >= 2 && narration.steps.length <= 6, `count ${narration.steps.length}`);
     for (const entry of narration.steps) {
       assert.ok(['done', 'success', 'error', 'info'].includes(entry.kind), entry.kind);
-      assert.deepEqual(Object.keys(entry).sort(), ['business', 'key', 'kind', 'technical']);
+      assert.deepEqual(Object.keys(entry).sort(), ['business', 'key', 'kind']);
     }
   }
 });

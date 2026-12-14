@@ -42,16 +42,13 @@
       <h2 id="discovery-title">Merchant account details</h2>
       <dl class="preflight-metadata">
         <div><dt>Last checked</dt><dd>{{discoveredAtLabel}}</dd></div>
-        <div data-audience="technical"><dt>Gateway merchant ID</dt><dd><code>{{gatewayMerchantId}}</code></dd></div>
-        <div data-audience="technical"><dt>Check result</dt><dd><code>{{catalogStatus}}</code></dd></div>
-        <div data-audience="technical"><dt>Policy status</dt><dd><code>{{policyStatusRaw}}</code></dd></div>
       </dl>
       {{#if discoveryMessage}}<p class="preflight-explanation">{{discoveryMessage}}</p>{{/if}}
       {{#if hasWarnings}}
         <div class="notice notice--warning" role="note" aria-label="Account warnings">
           <strong>Review account warnings</strong>
           <ul class="preflight-warnings">
-            {{#each warnings}}<li><code data-audience="technical">{{code}}</code><span>{{message}}</span>{{#if technicalDetail}}<span data-audience="technical">({{technicalDetail}})</span>{{/if}}</li>{{/each}}
+            {{#each warnings}}<li><span>{{message}}</span></li>{{/each}}
           </ul>
         </div>
       {{/if}}
@@ -80,7 +77,6 @@
                   <th scope="row">
                     <span class="preflight-account-name">{{label}}</span>
                     <span class="preflight-subtle">{{currency}}{{#if isDefault}}, default account{{/if}}</span>
-                    <code data-audience="technical">{{merchantAccountId}}</code>
                   </th>
                   <td><span class="status status--{{statusTone}}"><span class="status-icon" aria-hidden="true">{{#if (eq statusTone "passed")}}✓{{else}}✕{{/if}}</span>{{statusLabel}}</span></td>
                   <td>{{routeLabel}}</td>
@@ -133,7 +129,6 @@
       <h2 id="webhook-title">Notifications from Braintree</h2>
       <div class="notice notice--warning preflight-webhook-boundary">
         <p><strong>We never assume notifications can reach this demo.</strong> A past notification shows only that the receiver worked at that time.</p>
-        <p data-audience="technical"><code>{{webhook.technicalDetail}}</code></p>
       </div>
       {{#unless eventStoreAvailable}}
         <p class="preflight-explanation">Local activity history is unavailable. The activity history could not be read.</p>
@@ -159,7 +154,6 @@
         <button class="danger-button" id="presenter-reset-button" type="button" disabled data-reset-endpoint="/demo/log/reset" data-reset-confirmation="clear-local-demo-events" data-reset-scope="local_event_store">Clear activity history</button>
       </div>
       <p id="presenter-reset-status" class="preflight-reset-status" role="status" aria-live="polite"></p>
-      <p data-audience="technical" class="preflight-explanation"><code>POST /demo/log/reset</code> with header <code>X-Demo-Reset-Confirmation: clear-local-demo-events</code> and body <code>{"scope":"local_event_store"}</code>.</p>
       <p class="preflight-explanation">Routing changes stay until you <a href="/demo/routes#restore">restore starting routing</a> (sign in with the presenter passcode first).</p>
     </section>
   </main>

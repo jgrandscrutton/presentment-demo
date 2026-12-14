@@ -28,7 +28,7 @@ class PlanCatalogUnavailableError extends CatalogUnavailableError {
 }
 
 // The message is plain English for the room; the raw plan ID travels as
-// technicalDetail and is shown only in the Technical view.
+// technicalDetail in the API response only.
 class PlanNotFoundError extends Error {
   constructor(planId) {
     super('That subscription plan is not available any more. Refresh the page and choose a plan again.');
@@ -109,8 +109,8 @@ function safePlanFailure(error) {
   };
 }
 
-// Business view shows the plain message; the raw text (with plan IDs) travels
-// as technicalDetail and is rendered only in the Technical view.
+// The page shows the plain message; the raw text (with plan IDs) travels as
+// technicalDetail in the API response only.
 function planWarning(code, message, technicalDetail = '') {
   return Object.freeze({ code, message, technicalDetail });
 }

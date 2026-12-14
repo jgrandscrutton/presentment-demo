@@ -160,10 +160,8 @@ test('a LAN HOST refusal names the fix instead of pointing at localhost', async 
     assert.equal(page.status, 403);
     const text = page.text.replaceAll('&#x3D;', '=');
     assert.match(text, /<p class="error-message">The console only opens on the presenting computer\. Open it there\./);
-    const technical = text.match(/<p class="error-message" data-audience="technical">[^<]*HOST=0\.0\.0\.0[^<]*<\/p>/);
-    assert.ok(technical, 'the HOST instruction sits in the Technical-only paragraph');
-    const business = text.replace(technical[0], '');
-    assert.doesNotMatch(business, /HOST/, 'Business view names no environment variable');
+    assert.match(text, /The console only opens on the presenting computer\./, 'the refusal page still says why');
+    assert.doesNotMatch(text, /HOST|data-audience/, 'the page names no environment variable and has no Technical-only paragraph');
     assert.doesNotMatch(text, /http:\/\/localhost/, 'the refusal page names no localhost URL');
 
     const api = await request('/api/demo/transactions', { headers: { host: '192.168.1.20:3000' } });

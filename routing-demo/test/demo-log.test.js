@@ -278,10 +278,6 @@ test('transaction log defaults to the connected gateway and exposes only eligibl
     allView.rows.find((row) => row.id === 'route-current').operationReason,
     /Run a payment/
   );
-  assert.ok(model.gatewayOptions.some(
-    (entry) => entry.value === 'gateway-historical' && /Historical/.test(entry.label)
-  ));
-  assert.ok(model.gatewayOptions.some((entry) => entry.value === LEGACY_FILTER));
 });
 
 test('recurring mandate evidence is labelled as vault setup rather than transaction authentication', () => {
@@ -400,7 +396,6 @@ test('transaction log presents canonical payment-method labels without rewriting
   assert.equal(model.rows[0].paymentMethodLabel, 'PayPal');
   assert.equal(model.rows[0].threeDSecureLabel, 'Not applicable · PayPal');
   assert.equal(model.rows[0].paymentMethodType, 'paypal_account');
-  assert.match(model.rows[0].inspectorJson, /"paymentMethodType": "paypal_account"/);
 });
 
 test('transaction log distinguishes failed, optional, and legacy 3D Secure proof', () => {
@@ -510,7 +505,7 @@ test('transaction log template escapes values and has no reset control', async (
   assert.match(html, /3D Secure/);
   assert.match(html, /data-event-id="transaction-current"/);
   assert.match(html, /Checking live Braintree status/);
-  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /alert\(1\)/);
   assert.match(html, /&lt;unsafe account label&gt;/);
   assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
   assert.doesNotMatch(html, /onerror=alert\(1\)>/);
@@ -663,8 +658,8 @@ test('log router resolves the current catalog service for every request', () => 
 
   assert.equal(reads, 2);
   assert.equal(rendered[0].view, 'demo-log');
-  assert.equal(rendered[0].model.currentGateway, 'gateway-one');
-  assert.equal(rendered[1].model.currentGateway, 'gateway-two');
+  assert.equal(rendered[0].model.selectedGateway, 'gateway-one');
+  assert.equal(rendered[1].model.selectedGateway, 'gateway-two');
 });
 
 test('the table cell keeps the 3D Secure outcome when the full label leads with a scope', async () => {
@@ -726,6 +721,6 @@ test('the empty state says nothing is recorded only when the store is empty', as
   const filteredHtml = await template.render(path.join(__dirname, '..', 'views', 'demo-log.hbs'), filteredOut);
   assert.doesNotMatch(filteredHtml, /Nothing has been recorded yet/);
   assert.match(filteredHtml, /<strong>No payments yet<\/strong>/);
-  assert.match(filteredHtml, /1 route decision hidden in this view\./);
+  assert.match(filteredHtml, /<p>Run a payment to see it here\.<\/p>/);
   assert.doesNotMatch(filteredHtml, /No events match these filters/);
 });

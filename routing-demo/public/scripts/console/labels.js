@@ -74,7 +74,7 @@
     return sentenceCase(words);
   }
 
-  // Braintree's 3D Secure statuses, in plain words. Raw values stay in Technical view.
+  // Braintree's 3D Secure statuses, in plain words. Raw values are never shown.
   const THREE_D_SECURE_STATUS_LABELS = Object.freeze({
     authenticate_successful: 'Authenticated',
     authenticate_attempt_successful: 'Authentication attempted',

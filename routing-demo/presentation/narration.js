@@ -9,7 +9,7 @@
  *
  *   narration: {
  *     steps: [
- *       { key: string, kind: 'done' | 'success' | 'error' | 'info', business: string, technical: string }
+ *       { key: string, kind: 'done' | 'success' | 'error' | 'info', business: string }
  *     ]
  *   }
  *
@@ -20,9 +20,6 @@
  *   'info'    what happens next, or a status this screen does not describe (blue)
  *
  * business: plain outcome copy, sentence case, no raw IDs, codes or JSON.
- * technical: the Braintree API name (for example transaction.sale) and raw
- *   codes. Render it only in the Technical view, in muted monospace. It is
- *   always present, so the Business and Technical switch works without a re-run.
  *
  * A step appears only when it happened, so there is no fixed count. Steps come
  * from the returned result and route, never from the planned outcome. The
@@ -55,8 +52,8 @@ const BANK_CHECK_BLOCK_CODES = new Set([
 // Codes raised before Braintree was asked for a transaction.
 const PRE_BRAINTREE_NO_ROUTE = 'NO_ROUTE';
 
-function step(key, kind, business, technical) {
-  return { key, kind, business, technical };
+function step(key, kind, business) {
+  return { key, kind, business };
 }
 
 function hasNonce(value) {
@@ -78,10 +75,6 @@ function paymentApprovedOf(body) {
   return null;
 }
 
-function transactionStatusOf(body) {
-  return body.braintreeResult?.transaction?.status ?? body.transactionStatus ?? 'none';
-}
-
 // The planned and returned outcomes. Uses the server's own comparison when it
 // sent one; otherwise (the recurring first charge) it reads the returned result.
 function outcomeOf(body) {
@@ -101,37 +94,34 @@ function bankCheckStep(verification, paymentApproved) {
   const required = verification.required === true;
   const performed = verification.performed === true;
   const shifted = verification.liabilityShifted;
-  const technical = verification.status
-    ? `threeDSecureInfo status ${verification.status}, liabilityShifted ${shifted}`
-    : 'threeDSecureInfo not returned';
 
   if (performed && shifted === true) {
     // Liability moves only on an approved payment; the shared rule decides.
     const state = liabilityState({ paymentApproved, liabilityShifted: shifted });
     if (state === 'moved') {
       return step('bank_check', 'success',
-        'Bank check passed. Liability for fraud chargebacks moved to the bank.', technical);
+        'Bank check passed. Liability for fraud chargebacks moved to the bank.');
     }
     if (state === 'not_approved') {
       return step('bank_check', 'success',
-        'Bank check passed. The payment was not approved, so no liability moved.', technical);
+        'Bank check passed. The payment was not approved, so no liability moved.');
     }
     return step('bank_check', 'info',
-      'Bank check passed. The liability shift is not confirmed.', technical);
+      'Bank check passed. The liability shift is not confirmed.');
   }
   if (performed && required) {
     return step('bank_check', 'error', shifted === false
       ? 'Bank check did not move liability for fraud chargebacks to the bank. This account requires that.'
-      : 'Braintree did not confirm that liability moved to the bank. This account requires that.', technical);
+      : 'Braintree did not confirm that liability moved to the bank. This account requires that.');
   }
   if (performed) {
     return step('bank_check', 'info', shifted === false
       ? 'Bank check finished. Liability for fraud chargebacks did not move to the bank.'
-      : 'Bank check finished. Braintree did not say whether liability moved to the bank.', technical);
+      : 'Bank check finished. Braintree did not say whether liability moved to the bank.');
   }
   if (required) {
     return step('bank_check', 'error',
-      'This account requires a bank check, and none was completed for this card.', technical);
+      'This account requires a bank check, and none was completed for this card.');
   }
   return null;
 }
@@ -141,145 +131,120 @@ function routingStep(body, route, answered) {
   if (!route) return null;
   if (route.matched !== true) {
     return step('routing', 'error',
-      'No merchant account is set up for this payment, so nothing was sent to Braintree.',
-      route.technicalReason ? `route: ${route.technicalReason}` : 'no matching route');
+      'No merchant account is set up for this payment, so nothing was sent to Braintree.');
   }
   // A matched route that Braintree never answered is covered by the stop step.
   if (!answered) return null;
-  const accountId = route.account?.merchantAccountId ?? 'none';
   const label = route.account?.label;
   const verified = body.verification?.passed === true && body.currencyVerification?.passed !== false;
   if (verified && label) {
     return step('routing', 'done',
-      `Braintree used the account the rule chose: ${label}.`,
-      `merchantAccountId ${accountId}`);
+      `Braintree used the account the rule chose: ${label}.`);
   }
   return step('routing', 'error',
-    'Braintree returned the payment on a different account or currency from the one the rule chose.',
-    `expected merchantAccountId ${accountId}, returned ${body.verification?.actualMerchantAccountId ?? 'none'}`);
+    'Braintree returned the payment on a different account or currency from the one the rule chose.');
 }
 
 const KNOWN_OUTCOMES = new Set(['approved', 'processor_declined', 'gateway_rejected']);
 
 function answerStep(body, outcome) {
   const code = errorCodeOf(body);
-  const status = transactionStatusOf(body);
-  const processorCode = body.braintreeResult?.transaction?.processorResponseCode;
-  const rejection = body.braintreeResult?.transaction?.gatewayRejectionReason;
   const differs = outcome.matched === false || code === 'UNEXPECTED_DEMO_OUTCOME';
 
   // A status this screen cannot name is never described as success. When it
   // also differs from the plan, the mismatch line leads.
   if (!KNOWN_OUTCOMES.has(outcome.actual)) {
     return differs
-      ? step('answer', 'error', `Different from the plan. ${UNKNOWN_STATUS_COPY}`, `transaction.sale · status ${status}`)
-      : step('answer', 'info', UNKNOWN_STATUS_COPY, `transaction.sale · status ${status}`);
+      ? step('answer', 'error', `Different from the plan. ${UNKNOWN_STATUS_COPY}`)
+      : step('answer', 'info', UNKNOWN_STATUS_COPY);
   }
 
   if (differs) {
     return step('answer', 'error',
-      'Different from the plan. Braintree returned a result this test did not expect. Do not retry. Check it in Activity first.',
-      `transaction.sale · expected ${outcome.expected}, returned ${outcome.actual}, status ${status}`);
+      'Different from the plan. Braintree returned a result this test did not expect. Do not retry. Check it in Activity first.');
   }
   if (POST_SALE_VERIFICATION_CODES.has(code)) {
     return step('answer', 'error',
-      'Different from the plan. Braintree returned the payment, but it did not verify against the plan. Do not retry.',
-      `transaction.sale · ${code} · status ${status}`);
+      'Different from the plan. Braintree returned the payment, but it did not verify against the plan. Do not retry.');
   }
 
   const asPlanned = outcome.matched === true ? ', as this test planned' : '';
   if (outcome.actual === 'approved') {
     const authorised = body.request?.transactionMode === 'authorize_only';
     return step('answer', 'success',
-      authorised ? 'Authorised, not yet captured.' : 'Approved.',
-      `transaction.sale · status ${status}`);
+      authorised ? 'Authorised, not yet captured.' : 'Approved.');
   }
   if (outcome.actual === 'processor_declined') {
     const declined = outcomeLabel(outcome.actual, body.request?.paymentMethod);
-    return step('answer', 'error', `${declined}${asPlanned}.`,
-      `transaction.sale · status ${status} · processorResponseCode ${processorCode ?? 'none'}`);
+    return step('answer', 'error', `${declined}${asPlanned}.`);
   }
   if (outcome.actual === 'gateway_rejected') {
-    return step('answer', 'error', `${outcomeLabel(outcome.actual, body.request?.paymentMethod)}${asPlanned}.`,
-      `transaction.sale · status ${status} · gatewayRejectionReason ${rejection ?? 'none'}`);
+    return step('answer', 'error', `${outcomeLabel(outcome.actual, body.request?.paymentMethod)}${asPlanned}.`);
   }
-  return step('answer', 'info', UNKNOWN_STATUS_COPY, `transaction.sale · status ${status}`);
+  return step('answer', 'info', UNKNOWN_STATUS_COPY);
 }
 
 function stopStep(body) {
   return step('stopped', 'error',
-    body.error?.message || 'The payment stopped before Braintree was asked.',
-    `error code ${errorCodeOf(body) ?? 'none'}`);
+    body.error?.message || 'The payment stopped before Braintree was asked.');
 }
 
 function nextStep(body, outcome, code) {
-  const status = transactionStatusOf(body);
   if (code === PRE_BRAINTREE_NO_ROUTE) {
     return step('next', 'info',
-      'No money moved. Check Readiness to see which merchant accounts are set up.',
-      'no routing rule matched');
+      'No money moved. Check Readiness to see which merchant accounts are set up.');
   }
   if (code === 'BRAINTREE_REQUEST_FAILED' || (code === 'BRAINTREE_RECURRING_FAILED' && !outcome)) {
     return step('next', 'info',
-      'This screen cannot tell whether Braintree took the payment. Check the Sandbox Control Panel before you retry.',
-      'no usable transaction.sale result');
+      'This screen cannot tell whether Braintree took the payment. Check the Sandbox Control Panel before you retry.');
   }
   if (BANK_CHECK_BLOCK_CODES.has(code)) {
     return step('next', 'info',
-      'No money moved. Nothing was sent to Braintree. Complete the bank check and try again.',
-      'no transaction.sale request was made');
+      'No money moved. Nothing was sent to Braintree. Complete the bank check and try again.');
   }
   if (POST_SALE_VERIFICATION_CODES.has(code) || outcome?.matched === false || code === 'UNEXPECTED_DEMO_OUTCOME') {
-    return step('next', 'info', 'Do not retry. Check the payment in Activity first.',
-      `status ${status}`);
+    return step('next', 'info', 'Do not retry. Check the payment in Activity first.');
   }
   if (!outcome && code) {
     return step('next', 'info',
-      'No money moved. Nothing was sent to Braintree. Correct the item above, then try again.',
-      `error code ${code}`);
+      'No money moved. Nothing was sent to Braintree. Correct the item above, then try again.');
   }
   if (!outcome) {
-    return step('next', 'info', 'Check the payment in Activity before you try again.', 'no result recorded');
+    return step('next', 'info', 'Check the payment in Activity before you try again.');
   }
   if (outcome.actual === 'approved') {
     const authorised = body.request?.transactionMode === 'authorize_only';
     return authorised
-      ? step('next', 'info', 'Capture it in Activity when you are ready. Until then it is only an authorisation.',
-        'transaction.sale · submitForSettlement false')
-      : step('next', 'info', 'It is submitted for settlement. Braintree settles it later, and Activity shows it.',
-        'transaction.sale · submitForSettlement true');
+      ? step('next', 'info', 'Capture it in Activity when you are ready. Until then it is only an authorisation.')
+      : step('next', 'info', 'It is submitted for settlement. Braintree settles it later, and Activity shows it.');
   }
   if (outcome.actual === 'processor_declined') {
-    return step('next', 'info', 'No money moved. The decline is recorded in Activity.',
-      `status ${status}`);
+    return step('next', 'info', 'No money moved. The decline is recorded in Activity.');
   }
   if (outcome.actual === 'gateway_rejected') {
-    return step('next', 'info', 'No money moved. The rejection is recorded in Activity.',
-      `status ${status}`);
+    return step('next', 'info', 'No money moved. The rejection is recorded in Activity.');
   }
-  return step('next', 'info', 'Check the payment in Activity before you try again.',
-    `status ${status}`);
+  return step('next', 'info', 'Check the payment in Activity before you try again.');
 }
 
 /**
  * Builds the narration for one payment run from the response body that is
  * sent to the browser (success, 422 or error). `nonceSent` is true when the
- * request carried a payment method nonce. `endpoint` labels the request in
- * the technical line. Pure: no I/O.
+ * request carried a payment method nonce. Pure: no I/O.
  */
-function buildPaymentNarration({ body, nonceSent = false, endpoint = 'payments/one-time' } = {}) {
+function buildPaymentNarration({ body, nonceSent = false } = {}) {
   const source = body && typeof body === 'object' ? body : {};
   const code = errorCodeOf(source);
   const route = source.route && typeof source.route === 'object' ? source.route : null;
   const outcome = outcomeOf(source);
   const steps = [
-    step('details', 'done', 'Payment details received.', `POST ${endpoint}`),
+    step('details', 'done', 'Payment details received.'),
   ];
 
   if (nonceSent) {
     steps.push(isPayPal(source)
-      ? step('one_time_token', 'done', 'PayPal approval turned into a one-time token.', 'paypalCheckout.tokenizePayment')
-      : step('one_time_token', 'done', 'Card details turned into a one-time token. Our server never sees the card number.', 'hostedFields.tokenize'));
+      ? step('one_time_token', 'done', 'PayPal approval turned into a one-time token.')
+      : step('one_time_token', 'done', 'Card details turned into a one-time token. Our server never sees the card number.'));
   }
 
   const bank = bankCheckStep(source.threeDSecureVerification, paymentApprovedOf(source));
@@ -293,7 +258,7 @@ function buildPaymentNarration({ body, nonceSent = false, endpoint = 'payments/o
   } else if (code && code !== PRE_BRAINTREE_NO_ROUTE && !BANK_CHECK_BLOCK_CODES.has(code) && route?.matched === true) {
     steps.push(stopStep(source));
   } else if (!code) {
-    steps.push(step('answer', 'info', UNKNOWN_STATUS_COPY, 'no result recorded'));
+    steps.push(step('answer', 'info', UNKNOWN_STATUS_COPY));
   }
 
   steps.push(nextStep(source, outcome, code));

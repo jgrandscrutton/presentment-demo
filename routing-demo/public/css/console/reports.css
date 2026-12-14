@@ -64,11 +64,6 @@
   margin-right: var(--space-0-5);
 }
 
-.reports-range {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
 .reports-section {
   display: grid;
   gap: var(--space-2);
@@ -152,28 +147,6 @@
 
 .reports-notice p {
   margin: 0;
-}
-
-.reports-technical {
-  font-size: var(--text-sm);
-}
-
-.reports-technical summary {
-  align-items: center;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  display: flex;
-  min-height: 44px;
-}
-
-.reports-technical pre {
-  background: var(--color-tint);
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
-  font-size: var(--text-xs);
-  max-height: 320px;
-  overflow: auto;
-  padding: var(--space-2);
 }
 
 .reports-boundary {

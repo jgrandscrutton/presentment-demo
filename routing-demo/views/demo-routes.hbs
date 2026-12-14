@@ -19,7 +19,6 @@
           <div>
             <strong>{{problem.headline}}</strong>
             <span>{{problem.message}}</span>
-            <span data-audience="technical"><code>{{problem.code}}</code>{{#if problem.technicalDetail}} {{problem.technicalDetail}}{{/if}}</span>
           </div>
         </div>
       {{/if}}
@@ -31,14 +30,12 @@
           <input id="presenter-passcode" name="passcode" type="password" autocomplete="current-password" required autofocus>
           <button class="primary-button" type="submit">Unlock routing rules</button>
         </form>
-        <p class="route-technical-note" data-audience="technical">The passcode is never shown in the browser or stored with the routing rules. The tool can assign active Sandbox merchant accounts to one-time and recurring routes. It cannot accept credentials, create merchant accounts or change account capabilities.</p>
       {{else}}
         <div class="notice notice--warning route-message" role="status">
           <span class="status-icon" aria-hidden="true">!</span>
           <div>
             <strong>Routing rules are switched off</strong>
             <span>Ask the person who set up this demo to switch them on before the presentation.</span>
-            <span data-audience="technical">Set <code>DEMO_PRESENTER_PASSCODE</code> in the local environment, then restart the demo. No default passcode exists.</span>
           </div>
         </div>
       {{/if}}
@@ -67,8 +64,6 @@
         {{/if}}
         <span>{{policyStatusLabel}}</span>
         <span>{{lastChecked}}</span>
-        <span data-audience="technical">Gateway merchant ID <code>{{gatewayMerchantId}}</code></span>
-        <span data-audience="technical">Policy status <code>{{policyStatus}}</code></span>
       </p>
 
       {{#if notice}}
@@ -86,7 +81,6 @@
           <div>
             <strong>{{problem.headline}}</strong>
             <span>{{problem.message}}</span>
-            <span data-audience="technical"><code>{{problem.code}}</code>{{#if problem.technicalDetail}} {{problem.technicalDetail}}{{/if}}</span>
           </div>
         </div>
       {{/if}}
@@ -117,9 +111,6 @@
                             <option value="{{merchantAccountId}}" {{#if selected}}selected{{/if}}>{{label}}{{#if isDefault}} (default){{/if}}</option>
                           {{/each}}
                         </select>
-                        {{#if currentAccountId}}
-                          <span class="route-current" data-audience="technical">Saved <code>{{currentAccountId}}</code></span>
-                        {{/if}}
                       </td>
                     {{/each}}
                   </tr>
@@ -172,7 +163,6 @@
               <tr>
                 <th scope="row">
                   {{currency}} · {{label}}{{#if isDefault}} (default){{/if}}
-                  <span data-audience="technical"><code>{{merchantAccountId}}</code></span>
                 </th>
                 <td data-label="Status">{{status}}</td>
                 <td data-label="Payment methods">{{paymentMethodLabel}}</td>

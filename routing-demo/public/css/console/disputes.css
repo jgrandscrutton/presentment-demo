@@ -269,43 +269,9 @@
   justify-self: start;
 }
 
-/* ---- Technical view only: raw identifiers and codes ---- */
-
-.dispute-technical {
-  border-top: 1px dashed var(--color-border-strong);
-  display: grid;
-  gap: var(--space-1) var(--space-3);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding-top: var(--space-2);
-}
-
-.dispute-technical dt {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 16px;
-}
-
-.dispute-technical dd {
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.dispute-technical-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 16px;
-}
-
-/* ---- Responsive: the tool row wraps and the technical grid narrows ---- */
+/* ---- Responsive: the tool row wraps ---- */
 
 @media (max-width: 719px) {
-  .dispute-technical {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .dispute-figures {
     align-items: flex-start;
     text-align: left;
@@ -349,9 +315,5 @@
 
   #polling-checked:not(:empty)::before {
     content: none;
-  }
-
-  .dispute-technical {
-    grid-template-columns: 1fr;
   }
 }

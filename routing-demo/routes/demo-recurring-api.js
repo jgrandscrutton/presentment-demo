@@ -34,7 +34,7 @@ function firstChargeProblem(error, nonceSent) {
   };
   return new ApiProblem(error.status, error.code, error.message, {
     ...error.details,
-    narration: buildPaymentNarration({ body, nonceSent, endpoint: 'recurring/start' }),
+    narration: buildPaymentNarration({ body, nonceSent }),
   });
 }
 
@@ -77,7 +77,7 @@ function createDemoRecurringApiRouter({
       if (payload?.transactionSource !== FIRST_CHARGE_SOURCE) return res.json(payload);
       return res.json({
         ...payload,
-        narration: buildPaymentNarration({ body: payload, nonceSent, endpoint: 'recurring/start' }),
+        narration: buildPaymentNarration({ body: payload, nonceSent }),
       });
     } catch (error) {
       const isFirstCharge = error instanceof ApiProblem &&

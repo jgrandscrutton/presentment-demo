@@ -300,41 +300,26 @@ test('without a hash no payment row opens, so the list starts closed', () => {
   assert.equal(harness.entry.open, false, 'the operable row the script iterates stays closed');
 });
 
-test('a malformed event fragment does not throw and the Gateway filter is still wired', () => {
+test('a malformed event fragment does not throw', () => {
   const source = fs.readFileSync(
     path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
     'utf8'
   );
-  const gateway = new FakeElement();
-  const form = new FakeElement();
-  form.selectors.set('select[name="gateway"]', gateway);
-  const windowListeners = new Map();
   assert.doesNotThrow(() => runLogClient(source, {
     document: {
-      documentElement: {
-        getAttribute(name) {
-          return name === 'data-audience' ? 'business' : null;
-        },
-      },
       getElementById: () => {
         throw new Error('getElementById must not be reached with a malformed id');
       },
-      querySelector: (selector) => (selector === '.log-filters' ? form : null),
+      querySelector: () => null,
       querySelectorAll: () => [],
     },
     fetch: async () => response(200, { success: true }),
     window: {
       location: { hash: '#event-%E0', search: '' },
-      addEventListener(type, handler) {
-        windowListeners.set(type, handler);
-      },
     },
     console,
     decodeURIComponent,
   }));
-
-  form.dispatch('submit');
-  assert.equal(gateway.disabled, true, 'business submit still leaves the gateway out');
 });
 
 test('a linked event opens its own row only', () => {
@@ -376,89 +361,3 @@ test('a linked row that is rendered does not trigger a view change', () => {
   assert.deepEqual(harness.assigned, []);
 });
 
-test('business view leaves the hidden gateway and Show filters out of the request; technical view keeps them', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
-    'utf8'
-  );
-  for (const [audience, expectDisabled] of [['business', true], ['technical', false]]) {
-    const gateway = new FakeElement();
-    gateway.value = 'gateway-historical';
-    const view = new FakeElement();
-    view.value = 'all';
-    const form = new FakeElement();
-    form.selectors.set('select[name="gateway"]', gateway);
-    form.selectors.set('select[name="view"]', view);
-    runLogClient(source, {
-      document: {
-        documentElement: {
-          getAttribute(name) {
-            return name === 'data-audience' ? audience : null;
-          },
-        },
-        getElementById: () => null,
-        querySelector: (selector) => (selector === '.log-filters' ? form : null),
-        querySelectorAll: () => [],
-      },
-      fetch: async () => response(200, { success: true }),
-      window: { location: { hash: '', search: '' } },
-    });
-    form.dispatch('submit');
-    assert.equal(gateway.disabled, expectDisabled, `${audience} view gateway`);
-    assert.equal(view.disabled, expectDisabled, `${audience} view Show filter`);
-  }
-});
-
-test('a back-forward cache restore re-enables the hidden gateway filter', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
-    'utf8'
-  );
-  const gateway = new FakeElement();
-  const form = new FakeElement();
-  form.selectors.set('select[name="gateway"]', gateway);
-  const windowListeners = new Map();
-  runLogClient(source, {
-    document: {
-      documentElement: {
-        getAttribute(name) {
-          return name === 'data-audience' ? 'business' : null;
-        },
-      },
-      getElementById: () => null,
-      querySelector: (selector) => (selector === '.log-filters' ? form : null),
-      querySelectorAll: () => [],
-    },
-    fetch: async () => response(200, { success: true }),
-    window: {
-      location: { hash: '', search: '' },
-      addEventListener(type, handler) {
-        windowListeners.set(type, handler);
-      },
-    },
-  });
-
-  form.dispatch('submit');
-  assert.equal(gateway.disabled, true, 'business submit leaves the gateway out');
-  assert.equal(typeof windowListeners.get('pageshow'), 'function');
-
-  windowListeners.get('pageshow')({ persisted: true });
-  assert.equal(gateway.disabled, false, 'restored page has an enabled gateway filter');
-});
-
-test('the gateway filter script tolerates a browser without window listeners', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
-    'utf8'
-  );
-  const form = new FakeElement();
-  assert.doesNotThrow(() => runLogClient(source, {
-    document: {
-      getElementById: () => null,
-      querySelector: (selector) => (selector === '.log-filters' ? form : null),
-      querySelectorAll: () => [],
-    },
-    fetch: async () => response(200, { success: true }),
-    window: { location: { hash: '', search: '' } },
-  }));
-});

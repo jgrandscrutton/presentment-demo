@@ -127,8 +127,8 @@ async function listAllPlans(gateway) {
   return Array.from(result);
 }
 
-// Business view shows the plain message; the raw text (with plan IDs) travels
-// as technicalDetail and is rendered only in the Technical view.
+// The page shows the plain message; the raw text (with plan IDs) travels as
+// technicalDetail in the API response only.
 function planWarning(code, message, technicalDetail = '') {
   return Object.freeze({ code, message, technicalDetail });
 }

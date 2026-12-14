@@ -72,7 +72,7 @@ function publicDecision(decision) {
     },
     account: decision.account || null,
     reason: decision.reason,
-    // Raw routing text for the Technical view only.
+    // Raw routing text, kept in the API response for diagnosis.
     technicalReason: decision.technicalReason ?? decision.reason,
     trace: Array.isArray(decision.trace) ? decision.trace : [],
   };

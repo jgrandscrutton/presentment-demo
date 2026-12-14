@@ -39,9 +39,7 @@ test('the disputes page labels sources in plain English and keeps sample dispute
   }
   assert.doesNotMatch(view, /<option value="subscription_/);
   assert.match(view, /<details class="dispute-sample">\s*<summary>Send a sample notification<\/summary>/);
-  assert.match(script, /Found with the Disputes API/);
-  assert.match(script, /Signed webhook/);
-  assert.match(script, /Sample \(signed locally by the Braintree SDK\)/);
+  assert.match(script, /'dispute-sample-tag', 'Sample'/);
   assert.match(script, /dispute\.sample === true/);
   assert.match(script, /card\.dataset\.linked = String\(dispute\.linked === true && !isSample\)/);
   assert.doesNotMatch(view, /HTTPS tunnel exposes/);

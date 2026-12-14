@@ -1273,20 +1273,12 @@ test('method chooser exposes only policy-enabled methods for the resolved accoun
 
   assert.equal(cardOnly.elements['payment-method-paypal-option'].hidden, true);
   assert.equal(cardOnly.elements['payment-method-paypal'].disabled, true);
-  assert.match(
-    cardOnly.elements['payment-method-availability'].textContent,
-    /only method this account accepts/i
-  );
   assert.equal(cardOnly.calls.paypalCheckout, 0);
 
   const both = createClientHarness('authorized');
   await waitFor(() => both.calls.hostedFields === 1);
   assert.equal(both.elements['payment-method-paypal-option'].hidden, false);
   assert.equal(both.elements['payment-method-paypal'].disabled, false);
-  assert.match(
-    both.elements['payment-method-availability'].textContent,
-    /Card and PayPal/i
-  );
 });
 
 test('required 3D Secure shares the Hosted Fields client and submits only the upgraded nonce', async () => {
@@ -1346,48 +1338,18 @@ test('required 3D Secure shares the Hosted Fields client and submits only the up
     harness.elements['verification-title'].textContent,
     'Confirmed: Braintree processed this as planned'
   );
-  assert.equal(harness.elements['three-d-secure-policy-proof'].textContent, 'Required');
   assert.equal(
-    harness.elements['three-d-secure-status-proof'].textContent,
-    'Authenticated'
+    harness.elements['three-d-secure-policy-badge'].textContent,
+    'Required for this payment'
   );
-  assert.equal(harness.elements['liability-shift-possible-proof'].textContent, 'Yes');
-  assert.equal(harness.elements['liability-shifted-proof'].textContent, 'Yes');
-  assert.equal(harness.elements['three-d-secure-status-proof'].dataset.state, 'passed');
-  assert.equal(harness.elements['liability-shifted-proof'].dataset.state, 'passed');
+  assert.equal(
+    harness.elements['three-d-secure-status'].textContent,
+    'Bank check passed.'
+  );
+  assert.equal(harness.elements['three-d-secure-status'].dataset.state, 'authenticated');
   assert.equal(
     harness.elements['demo-payment-form'].attributes.has('aria-busy'),
     false
-  );
-});
-
-test('optional 3D Secure can be switched off without posting an authority claim', async () => {
-  const harness = createClientHarness('authorized');
-  await waitFor(() =>
-    harness.calls.hostedFields === 1 &&
-    harness.calls.threeDSecureCreates.length === 1 &&
-    !harness.elements['run-payment'].disabled
-  );
-
-  harness.elements['three-d-secure-enabled'].checked = false;
-  await harness.elements['three-d-secure-enabled'].dispatch('change');
-  await harness.elements['demo-payment-form'].dispatch('submit');
-
-  assert.equal(harness.calls.threeDSecureVerifications.length, 0);
-  assert.equal(harness.calls.payment, 1);
-  const paymentRequest = harness.calls.requests.findLast(
-    (request) => request.url === '/api/demo/payments/one-time'
-  );
-  assert.equal(
-    paymentRequest.body.paymentMethodNonce,
-    'test-payment-method-reference'
-  );
-  assert.equal(Object.hasOwn(paymentRequest.body, 'threeDSecurePolicy'), false);
-  assert.equal(Object.hasOwn(paymentRequest.body, 'liabilityShifted'), false);
-  assert.equal(harness.elements['three-d-secure-policy-proof'].textContent, 'Optional');
-  assert.equal(
-    harness.elements['three-d-secure-status-proof'].textContent,
-    'Bank check not run'
   );
 });
 
@@ -1449,23 +1411,12 @@ test('changing 3D Secure controls clears proof from the prior transaction', asyn
 
   await harness.elements['demo-payment-form'].dispatch('submit');
   assert.equal(harness.elements['verification-card'].hidden, false);
-  assert.equal(harness.elements['three-d-secure-proof'].hidden, false);
-
-  harness.elements['three-d-secure-enabled'].checked = false;
-  await harness.elements['three-d-secure-enabled'].dispatch('change');
-  assert.equal(harness.elements['verification-card'].hidden, true);
-  assert.equal(harness.elements['three-d-secure-proof'].hidden, true);
-  assert.equal(harness.elements['result-json'].textContent, 'No payment has been sent.');
 
   harness.elements['verification-card'].hidden = false;
-  harness.elements['three-d-secure-proof'].hidden = false;
-  harness.elements['result-json'].textContent = '{"stale":true}';
   harness.threeDSecureScenarioOptions[0].checked = false;
   harness.threeDSecureScenarioOptions[1].checked = true;
   await harness.threeDSecureScenarioOptions[1].dispatch('change');
   assert.equal(harness.elements['verification-card'].hidden, true);
-  assert.equal(harness.elements['three-d-secure-proof'].hidden, true);
-  assert.equal(harness.elements['result-json'].textContent, 'No payment has been sent.');
 });
 
 test('3D Secure authentication failure stops before payment and clears the busy state', async () => {
@@ -1596,7 +1547,6 @@ test('an optional 3D Secure initialization failure falls back to plain card chec
     harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled
   );
 
-  assert.equal(harness.elements['three-d-secure-enabled'].checked, false);
   assert.equal(harness.elements['three-d-secure-status'].dataset.state, 'unavailable');
   assert.match(
     harness.elements['three-d-secure-status'].textContent,
@@ -1610,6 +1560,8 @@ test('an optional 3D Secure initialization failure falls back to plain card chec
     (request) => request.url === '/api/demo/payments/one-time'
   );
   assert.equal(paymentRequest.body.paymentMethodNonce, 'test-payment-method-reference');
+  assert.equal(Object.hasOwn(paymentRequest.body, 'threeDSecurePolicy'), false);
+  assert.equal(Object.hasOwn(paymentRequest.body, 'liabilityShifted'), false);
 });
 
 test('PayPal one-time checkout stays Braintree-mediated and submits its declared method', async () => {
@@ -1691,11 +1643,13 @@ test('PayPal setup is reused by configuration and cancel remains safely retryabl
 });
 
 test('PayPal authorize intent matches SDK setup and Braintree payment creation', async () => {
-  const harness = createClientHarness('authorized');
+  const presets = [
+    { scenarioId: 'gbp-authorize-capture', currency: 'GBP', paymentType: 'one_time', amount: '10.00', transactionMode: 'authorize_only', expectedOutcome: 'approved', paymentMethod: 'card' },
+  ];
+  const harness = createClientHarness('authorized', { presets });
   await waitFor(() => harness.calls.hostedFields === 1);
 
-  harness.elements['transaction-mode'].value = 'authorize_only';
-  await harness.elements['transaction-mode'].dispatch('change');
+  await harness.presets[0].dispatch('click');
   await waitFor(() => harness.calls.hostedFields === 2);
   await choosePayPal(harness);
 
@@ -1706,13 +1660,15 @@ test('PayPal authorize intent matches SDK setup and Braintree payment creation',
 });
 
 test('stale PayPal callbacks and tokenization errors stop before the server', async () => {
-  const stale = createClientHarness('authorized');
+  const presets = [
+    { scenarioId: 'gbp-authorize-paypal', currency: 'GBP', paymentType: 'one_time', amount: '10.00', transactionMode: 'authorize_only', expectedOutcome: 'approved', paymentMethod: 'paypal' },
+  ];
+  const stale = createClientHarness('authorized', { presets });
   await waitFor(() => stale.calls.hostedFields === 1);
   await choosePayPal(stale);
   const staleConfig = stale.calls.paypalButtonConfig;
 
-  stale.elements['transaction-mode'].value = 'authorize_only';
-  await stale.elements['transaction-mode'].dispatch('change');
+  await stale.presets[0].dispatch('click');
   await waitFor(() => stale.calls.paypalRenders === 2);
   assert.throws(
     () => staleConfig.createOrder(),
@@ -2014,9 +1970,6 @@ test('a PayPal decline that matched reads as declined by PayPal, with no liabili
   assert.equal(harness.elements['verification-title'].textContent, 'Matched the plan: Braintree declined this as planned.');
   assert.match(harness.elements['checkout-status'].textContent, /^Declined by PayPal as planned\. No payment was approved/);
   assert.equal(harness.elements['checkout-status'].textContent.includes('by the bank'), false);
-  assert.equal(harness.elements['liability-shifted-proof'].textContent, 'Not applicable');
-  assert.equal(harness.elements['liability-shift-possible-proof'].textContent, 'Not applicable');
-  assert.equal(harness.elements['three-d-secure-policy-proof'].textContent, 'Not applicable to PayPal');
   assert.equal(harness.elements['next-step-copy'].textContent, 'Nothing was approved, so there is nothing to capture or refund.');
   assert.equal(harness.elements['next-step-link'].textContent, 'Run the approved purchase');
   assert.equal(harness.elements['next-step-secondary-link'].hidden, false);
@@ -2074,7 +2027,6 @@ test('a PayPal decline that Braintree approves is Different from the plan, never
   assert.match(harness.elements['verification-copy'].textContent, /Do not retry/);
   assert.equal(harness.elements['checkout-status'].textContent, 'Braintree approved this payment, but the plan was Declined by PayPal. Do not retry this transaction.');
   assert.equal(harness.elements['inspector-state'].textContent, 'Different from the plan');
-  assert.equal(harness.elements['liability-shifted-proof'].textContent, 'Not applicable');
 });
 
 test('switching from PayPal tears down both buttons and the message', async () => {
@@ -2236,7 +2188,7 @@ test('finishing a payment leaves focus alone when the presenter has moved to ano
   assert.equal(elements['checkout-status'].focusCount, undefined);
 });
 
-test('a recurring refusal shows a plain message, and its raw detail only in the Technical view', async () => {
+test('a recurring refusal shows a plain message without its raw detail', async () => {
   const harness = createClientHarness('authorized', {
     recurringStartFailure: {
       success: false,
@@ -2257,9 +2209,6 @@ test('a recurring refusal shows a plain message, and its raw detail only in the 
   const status = harness.elements['checkout-status'];
   assert.match(status.textContent, /not available any more/);
   assert.doesNotMatch(status.textContent, /smoke-jpy-monthly/);
-  const technical = status.children.find((child) => child.dataset?.audience === 'technical');
-  assert.ok(technical, 'the raw detail is rendered for the Technical view');
-  assert.match(technical.textContent, /smoke-jpy-monthly is not available/);
 });
 
 test('route mismatch blocks implicit resubmission until Hosted Fields is rebuilt by a fresh preview', async () => {
@@ -2362,7 +2311,6 @@ test('sandbox failure choices lock the exact per-currency trigger amount and are
   assert.equal(elements.amount.min, '2001.00');
   assert.equal(elements.amount.max, '2001.00');
   assert.equal(elements.amount.readOnly, true);
-  assert.equal(elements['sandbox-outcome-notice'].hidden, false);
   assert.match(elements['demo-rate'].textContent, /fixed Sandbox test amount/);
   assert.match(elements['run-payment-label'].textContent, /bank decline/i);
 
@@ -2387,16 +2335,17 @@ test('sandbox failure choices lock the exact per-currency trigger amount and are
   await elements['expected-outcome'].dispatch('change');
   assert.equal(elements.amount.value, '10.00');
   assert.equal(elements.amount.readOnly, false);
-  assert.equal(elements['sandbox-outcome-notice'].hidden, true);
   assert.equal(elements['demo-rate'].textContent, '1 GBP = 1 GBP');
 });
 
 test('authorize-only is included in request state and reports an authorization distinctly', async () => {
-  const { calls, elements } = createClientHarness('authorized');
+  const presets = [
+    { scenarioId: 'gbp-authorize-capture', currency: 'GBP', paymentType: 'one_time', amount: '10.00', transactionMode: 'authorize_only', expectedOutcome: 'approved', paymentMethod: 'card' },
+  ];
+  const { calls, elements, presets: [authorise] } = createClientHarness('authorized', { presets });
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['transaction-mode'].value = 'authorize_only';
-  await elements['transaction-mode'].dispatch('change');
+  await authorise.dispatch('click');
   await waitFor(() => calls.hostedFields === 2);
   assert.match(elements['run-payment-label'].textContent, /authorise/i);
 
@@ -2410,17 +2359,19 @@ test('authorize-only is included in request state and reports an authorization d
 });
 
 test('Model A vaults once, starts the first cycle, and follows up using only the audit event path', async () => {
-  const { calls, elements } = createClientHarness('route-mismatch');
+  const presets = [
+    { scenarioId: 'gbp-authorize-capture', currency: 'GBP', paymentType: 'one_time', amount: '10.00', transactionMode: 'authorize_only', expectedOutcome: 'approved', paymentMethod: 'card' },
+  ];
+  const { calls, elements, presets: [authorise] } = createClientHarness('route-mismatch', { presets });
   await waitFor(() => calls.hostedFields === 1);
 
-  elements['transaction-mode'].value = 'authorize_only';
+  await authorise.dispatch('click');
+  await waitFor(() => calls.hostedFields === 2);
   elements['expected-outcome'].value = 'processor_declined';
   elements.amount.value = '2001.00';
   await choosePaymentType(elements, 'recurring');
-  await waitFor(() => calls.hostedFields === 2 && !elements['run-payment'].disabled);
+  await waitFor(() => calls.hostedFields === 3 && !elements['run-payment'].disabled);
 
-  assert.equal(elements['transaction-mode'].value, 'submit_for_settlement');
-  assert.equal(elements['transaction-mode'].disabled, true);
   assert.equal(elements['expected-outcome'].value, 'approved');
   assert.equal(elements['expected-outcome'].disabled, true);
   assert.equal(elements.amount.value, '10.00');
@@ -2454,16 +2405,11 @@ test('Model A vaults once, starts the first cycle, and follows up using only the
   assert.equal(elements['refresh-subscription'].hidden, true);
   assert.equal(elements['cancel-subscription'].hidden, true);
   assert.equal(elements['recurring-model-proof'].textContent, 'You run the billing schedule');
-  assert.equal(elements['transaction-source-code'].textContent, 'recurring_first');
   assert.equal(elements['transaction-source-proof'].textContent, 'First payment of a recurring series, with the customer present');
-  assert.equal(
-    elements['three-d-secure-scope-proof'].textContent,
-    'Saving the card for recurring billing'
-  );
 
   await elements['run-next-cycle'].dispatch('click');
   assert.equal(calls.nextCycle, 1);
-  assert.equal(elements['transaction-source-code'].textContent, 'recurring');
+  assert.equal(elements['transaction-source-proof'].textContent, 'Repeat recurring charge, without the customer present');
   assert.equal(elements['inspector-state'].textContent, 'Next cycle paid');
 
   await elements['run-vault-one-time'].dispatch('click');
@@ -2501,10 +2447,6 @@ test('Model A presents required vault setup proof without claiming transaction a
   await elements['demo-payment-form'].dispatch('submit');
 
   assert.equal(calls.recurringStart, 1);
-  assert.equal(
-    elements['three-d-secure-scope-proof'].textContent,
-    'Saving the card for recurring billing'
-  );
   assert.equal(
     elements['verification-title'].textContent,
     'Confirmed: the card was saved as planned'
@@ -2564,10 +2506,6 @@ test('Model B submits the selected currency plan and exposes status and cancella
     'Braintree runs the billing schedule'
   );
   assert.equal(
-    elements['three-d-secure-scope-proof'].textContent,
-    'Braintree subscription'
-  );
-  assert.equal(
     elements['verification-title'].textContent,
     'Confirmed: Braintree processed this as planned'
   );
@@ -2579,10 +2517,6 @@ test('Model B submits the selected currency plan and exposes status and cancella
   await elements['refresh-subscription'].dispatch('click');
   assert.equal(calls.subscriptionStatus, 1);
   assert.match(elements['recurring-action-status'].textContent, /Next billing date/);
-  assert.equal(
-    elements['three-d-secure-scope-proof'].textContent,
-    'Braintree subscription'
-  );
   assert.doesNotMatch(elements['verification-title'].textContent, /3D Secure verified/i);
 
   await elements['cancel-subscription'].dispatch('click');
@@ -2753,9 +2687,6 @@ test('a failed catalog refresh immediately invalidates stale routing and catalog
   assert.equal(elements['run-payment'].disabled, true);
   assert.equal(elements['account-summary'].textContent, 'No accounts loaded');
   assert.equal(elements['intent-summary'].textContent, '—');
-  assert.equal(elements['request-json'].textContent, '{}');
-  assert.equal(elements['trace-count'].textContent, '0 checks');
-  assert.equal(elements['result-json'].textContent, 'No payment has been sent.');
   assert.equal(elements['inspector-state'].textContent, 'Unavailable');
   assert.ok(staleCatalogContent.every((element) => element.hidden));
   assert.match(elements['checkout-status'].textContent, /prior catalog was discarded/i);
@@ -2916,15 +2847,17 @@ test('a returned payment that matches the plan shows every check in an expected-
   const rows = elements['expected-returned-rows'].children;
   assert.deepEqual(
     rows.map((row) => row.dataset.state),
-    ['match', 'match', 'match', 'neutral'],
+    ['match', 'match', 'neutral'],
     'an optional bank check is shown as not required, not as a mismatch'
   );
+  assert.deepEqual(
+    rows.map((row) => row.children[0].textContent),
+    ['Merchant account', 'Currency', 'Bank check (3D Secure)'],
+    'the payment method check is counted in the summary but has no Business row'
+  );
   assert.equal(elements['expected-returned-summary'].textContent, 'All checks match the plan.');
-  assert.equal(rows[1].dataset.audience, undefined, 'the currency check is a merchant-facing row');
-  assert.equal(rows[2].dataset.audience, 'technical', 'the payment method check is technical detail, not a Business row');
   assert.equal(elements['expected-returned-summary'].attributes.has('role'), false);
   assert.equal(elements['verification-title'].textContent, 'Confirmed: Braintree processed this as planned');
-  assert.equal(elements['result-details'].open, false, 'the raw Braintree response stays closed by default');
 });
 
 test('a returned account that differs from the plan is flagged loudly in the table and the summary', async () => {
@@ -2939,7 +2872,6 @@ test('a returned account that differs from the plan is flagged loudly in the tab
   assert.equal(merchantRow.children[0].textContent, 'Merchant account');
   assert.equal(merchantRow.children[1].children[0].textContent, 'UK Store – GBP');
   assert.equal(merchantRow.children[2].children[0].textContent, 'An account not in your list');
-  assert.equal(merchantRow.children[2].children[1].textContent, 'vmUSD', 'the raw ID stays in the technical markup');
   const [mismatchBadge] = merchantRow.children[3].children;
   assert.match(mismatchBadge.className, /\bstatus--failed\b/);
   assert.equal(mismatchBadge.children[0].textContent, '✕', 'the mismatch glyph is visible text, not hidden');
@@ -3105,8 +3037,14 @@ test('an authorise-then-capture preset uses the authorise-only gateway action', 
   await waitFor(() => harness.calls.hostedFields === 1);
 
   await harness.presets[0].dispatch('click');
-  await waitFor(() => harness.elements['transaction-mode'].value === 'authorize_only');
+  await waitFor(() => !harness.elements['run-payment'].disabled);
   assert.equal(harness.elements['run-payment-label'].textContent, 'Check card and authorise');
+
+  await harness.elements['demo-payment-form'].dispatch('submit');
+  const paymentRequest = harness.calls.requests.findLast(
+    (request) => request.url === '/api/demo/payments/one-time'
+  );
+  assert.equal(paymentRequest.body.transactionMode, 'authorize_only');
 });
 
 async function submitCardPayment(harness) {
@@ -3187,29 +3125,16 @@ test('a non-PSD2 result says Braintree does not expect strong customer authentic
   assert.doesNotMatch(harness.elements['regulation-environment-copy'].textContent, /bank check is needed/);
 });
 
-test('the low-value exemption is offered within the limit and requested only when ticked', async () => {
+test('the page never requests a low-value exemption, even within the limit', async () => {
   const harness = createClientHarness('authorized', {
     threeDSecurePolicy: 'optional',
     lowValueExemptionLimit: '30.00',
   });
   await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
 
-  assert.equal(harness.elements['three-d-secure-exemption-control'].hidden, false);
-  harness.elements.amount.value = '45.00';
-  await harness.elements.amount.dispatch('input');
-  assert.equal(harness.elements['three-d-secure-exemption-control'].hidden, true);
-
-  harness.elements.amount.value = '10.00';
-  await harness.elements.amount.dispatch('input');
   await submitCardPayment(harness);
-  assert.equal(harness.calls.threeDSecureVerifications[0].requestedExemptionType, undefined);
-
-  harness.elements['three-d-secure-exemption'].checked = true;
-  await harness.elements['demo-payment-form'].dispatch('submit');
-  assert.equal(
-    harness.calls.threeDSecureVerifications.at(-1).requestedExemptionType,
-    'low_value'
-  );
+  assert.equal(harness.calls.threeDSecureVerifications.length, 1);
+  assert.equal(Object.hasOwn(harness.calls.threeDSecureVerifications[0], 'requestedExemptionType'), false);
 });
 
 test('one amount handler: a typed amount says "Amount updated." and keeps the proof reset', async () => {
@@ -3221,84 +3146,6 @@ test('one amount handler: a typed amount says "Amount updated." and keeps the pr
   await harness.elements.amount.dispatch('input');
   assert.equal(harness.elements['checkout-status'].textContent, 'Amount updated.');
   assert.doesNotMatch(harness.elements['checkout-status'].textContent, /Amount changed/);
-});
-
-test('the card proof shows fraud screening, device data and address checks in plain English', async () => {
-  const harness = createClientHarness('authorized', {
-    transactionFields: {
-      riskData: {
-        decision: 'Review',
-        decisionReasons: ['Velocity'],
-        deviceDataCaptured: true,
-        fraudServiceProvider: 'test-fraud-provider',
-        transactionRiskScore: 42,
-      },
-      processedWithNetworkToken: false,
-      networkTransactionId: 'network-transaction-fixture',
-      avsPostalCodeResponseCode: 'N',
-      avsStreetAddressResponseCode: 'M',
-      cvvResponseCode: 'U',
-    },
-    deviceData: 'device-data-fixture-2',
-  });
-  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
-
-  await submitCardPayment(harness);
-  assert.equal(harness.elements['card-proof'].hidden, false);
-  assert.equal(harness.elements['card-proof-fraud'].textContent, 'Review');
-  assert.equal(harness.elements['card-proof-device'].textContent, 'Yes');
-  assert.equal(harness.elements['card-proof-network-token'].textContent, 'No');
-  assert.equal(harness.elements['card-proof-postal'].textContent, 'No match');
-  assert.equal(harness.elements['card-proof-street'].textContent, 'Match');
-  assert.equal(harness.elements['card-proof-security-code'].textContent, 'Not verified');
-  assert.equal(
-    harness.elements['card-proof-stored'].textContent,
-    'Customer-initiated: standard payment (nothing extra sent)'
-  );
-  assert.equal(harness.elements['card-proof-tool'].textContent, 'test-fraud-provider');
-  assert.equal(harness.elements['card-proof-network-transaction-id'].textContent, 'network-transaction-fixture');
-  assert.doesNotMatch(harness.elements['result-json'].textContent, /device-data-fixture/);
-});
-
-test('the card proof says a fraud decision is not reported when Braintree returns none', async () => {
-  const harness = createClientHarness('authorized');
-  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
-
-  await submitCardPayment(harness);
-  assert.equal(harness.elements['card-proof-fraud'].textContent, 'Not reported by Braintree');
-  assert.equal(harness.elements['card-proof-device'].textContent, 'Not reported by Braintree');
-});
-
-test('the decision trace leads with account names, with raw IDs only in the Technical view', async () => {
-  const trace = [
-    {
-      account: 'paypal',
-      merchantAccountId: 'paypal',
-      accountLabel: 'EU Store – EUR',
-      result: 'skipped',
-      why: 'Skipped EU Store – EUR: it takes EUR, not GBP',
-      technicalWhy: 'currency EUR ≠ GBP',
-    },
-    {
-      account: 'paypal2',
-      merchantAccountId: 'paypal2',
-      accountLabel: 'UK Store – GBP',
-      result: 'matched',
-      why: 'Matched UK Store – GBP: it takes GBP one-time payments. Your routing rules set this.',
-      technicalWhy: 'Matched by merchant policy',
-    },
-  ];
-  const harness = createClientHarness('authorized', { trace });
-  await waitFor(() => harness.calls.hostedFields === 1);
-
-  const rows = harness.elements['decision-trace'].children;
-  assert.equal(rows.length, 2);
-  // Each row is a marker followed by the copy block.
-  const copy = rows[0].children[1];
-  assert.equal(copy.children[0].textContent, 'EU Store – EUR');
-  assert.equal(copy.children[1].textContent, 'Skipped EU Store – EUR: it takes EUR, not GBP');
-  assert.equal(copy.children[2].dataset.audience, 'technical');
-  assert.match(copy.children[2].textContent, /paypal · currency EUR ≠ GBP/);
 });
 
 test('the routing reason names the currency and payment type, not the merchant account again', async () => {
@@ -3363,8 +3210,6 @@ test('a declined payment shows no liability move and labels the optional bank ch
   await elements['demo-payment-form'].dispatch('submit');
   await waitFor(() => !elements['expected-returned'].hidden);
 
-  assert.equal(elements['liability-shifted-proof'].textContent, 'Not applicable');
-  assert.equal(elements['liability-shift-possible-proof'].textContent, 'Not applicable');
   const [, bankRow] = elements['expected-returned-rows'].children;
   assert.equal(bankRow.children[0].textContent, 'Bank check (3D Secure)');
   assert.equal(bankRow.children[3].children[0].children[1], 'Not counted');
@@ -3452,46 +3297,6 @@ test('a PayPal payment closed before approval offers the approved purchase', asy
   assert.match(harness.elements['checkout-status'].textContent, /No payment was sent/);
 });
 
-test('a requested low-value exemption is shown as requested, and the bank decides (R11)', async () => {
-  const { calls, elements } = createClientHarness('matched-proof');
-  await waitFor(() => calls.hostedFields === 1 && !elements['run-payment'].disabled);
-
-  elements['three-d-secure-exemption'].checked = true;
-  await elements['demo-payment-form'].dispatch('submit');
-  await waitFor(() => !elements['expected-returned'].hidden);
-
-  assert.equal(calls.threeDSecureVerifications.at(-1).requestedExemptionType, 'low_value');
-  assert.equal(elements['exemption-proof-row'].hidden, false);
-  assert.equal(elements['exemption-proof'].textContent, 'Exemption requested. The bank decides.');
-});
-
-test('no exemption line appears when none was requested (R11)', async () => {
-  const { calls, elements } = createClientHarness('matched-proof');
-  await waitFor(() => calls.hostedFields === 1 && !elements['run-payment'].disabled);
-
-  await elements['demo-payment-form'].dispatch('submit');
-  await waitFor(() => !elements['expected-returned'].hidden);
-
-  assert.equal(elements['exemption-proof-row'].hidden, true);
-});
-
-test('a one-off charge from a saved method says no bank check ran on it, and shows the check made when saving separately (D2)', async () => {
-  const harness = createClientHarness('route-mismatch');
-  await waitFor(() => harness.calls.hostedFields === 1);
-  await choosePaymentType(harness.elements, 'recurring');
-  await waitFor(() => harness.calls.hostedFields === 2 && !harness.elements['run-payment'].disabled);
-  await harness.elements['demo-payment-form'].dispatch('submit');
-  await waitFor(() => harness.elements['run-vault-one-time'].hidden === false);
-
-  await harness.elements['run-vault-one-time'].dispatch('click');
-  await waitFor(() => harness.calls.vaultOneTime === 1 && !harness.elements['three-d-secure-proof'].hidden);
-
-  assert.equal(harness.elements['three-d-secure-status-proof'].textContent, 'Not run on this charge');
-  assert.notEqual(harness.elements['three-d-secure-status-proof'].textContent, 'Authenticated');
-  assert.equal(harness.elements['vault-check-proof-row'].hidden, false, 'the saved-card check is labelled separately');
-  assert.equal(harness.elements['vault-check-proof'].textContent, 'Authenticated', 'the card check made when it was saved');
-});
-
 test('an unsupported currency never says the bank check is ready (R18)', async () => {
   const { calls, elements } = createClientHarness('route-mismatch', { unmatchedRoute: true });
   await waitFor(() => calls.preview >= 1 && !elements['no-route-notice'].hidden);
@@ -3521,17 +3326,8 @@ test('a bank check that did not move liability is never shown as passed (item 1)
   );
   assert.equal(elements['three-d-secure-status'].dataset.state, 'failed');
   assert.doesNotMatch(elements['three-d-secure-status'].textContent, /passed/i);
-  // Business view: the Braintree status word becomes plain copy (item E22).
-  assert.equal(elements['three-d-secure-status-proof'].textContent, 'Bank check failed without a challenge');
-  assert.equal(elements['liability-shifted-proof'].textContent, 'No');
-  // The raw Braintree status sits beside the plain copy, for Technical view only.
-  assert.equal(elements['three-d-secure-raw-status-code'].textContent, 'authenticate_frictionless_failed');
-  assert.equal(elements['three-d-secure-raw-status'].hidden, false);
+  // The Braintree status word becomes plain copy; the raw code never reaches the page.
   assert.doesNotMatch(elements['three-d-secure-status'].textContent, /authenticate_/);
-  // The proof table carries the same raw status in its Technical-only row, and never in the plain cell.
-  assert.equal(elements['three-d-secure-raw-proof'].textContent, 'authenticate_frictionless_failed');
-  assert.equal(elements['three-d-secure-raw-proof-row'].hidden, false);
-  assert.doesNotMatch(elements['three-d-secure-status-proof'].textContent, /authenticate_/);
 });
 
 test('a bank check that moved liability still reads as passed (item 1)', async () => {
@@ -3620,12 +3416,6 @@ test('the Pay Later config never carries a label, and every label is one the SDK
   const payLater = harness.calls.paypalButtonConfigs.filter((config) => config.fundingSource === 'paylater');
   assert.ok(payLater.length >= 1);
   for (const config of payLater) assert.equal(Object.hasOwn(config.style, 'label'), false);
-});
-
-test('the raw bank check status row is marked Technical only, and the Business copy stays plain', () => {
-  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../views/demo.hbs'), 'utf8');
-  assert.match(html, /<div id="three-d-secure-raw-proof-row" data-audience="technical" hidden>/);
-  assert.match(html, /<dd id="three-d-secure-status-proof">Not performed<\/dd>/);
 });
 
 // A minimal one-time payment reply, for the proof headline and narration tests.
@@ -3780,12 +3570,12 @@ test('a matched approval keeps the green Confirmed headline and tick', async () 
   assert.equal(card.classList.values.has('is-neutral'), false);
 });
 
-test('How this payment ran is hidden until a run, then shows the server steps in order, with the API name only as Technical', async () => {
+test('How this payment ran is hidden until a run, then shows the server steps in order in plain words', async () => {
   const narration = {
     steps: [
-      { key: 'fields', kind: 'done', business: 'Payment details loaded', technical: 'hostedFields.tokenize' },
-      { key: 'token', kind: 'done', business: 'Card details turned into a one-time token', technical: 'nonce' },
-      { key: 'answer', kind: 'error', business: 'Declined by the bank', technical: 'processor_declined' },
+      { key: 'fields', kind: 'done', business: 'Payment details loaded' },
+      { key: 'token', kind: 'done', business: 'Card details turned into a one-time token' },
+      { key: 'answer', kind: 'error', business: 'Declined by the bank' },
     ],
   };
   const harness = createClientHarness('authorized', {
@@ -3808,9 +3598,8 @@ test('How this payment ran is hidden until a run, then shows the server steps in
   assert.deepEqual(items.map((item) => item.children[0].textContent), ['1', '2', '3']);
   const copy = items.map((item) => item.children[1]);
   assert.equal(copy[0].children[0].textContent, 'Payment details loaded');
-  assert.equal(copy[0].children[1].textContent, 'hostedFields.tokenize');
-  assert.equal(copy[0].children[1].attributes.get('data-audience'), 'technical', 'the API name is Technical only');
-  assert.equal(copy[2].children[1].textContent, 'processor_declined');
+  assert.equal(copy[2].children[0].textContent, 'Declined by the bank');
+  assert.equal(copy[0].children.length, 1, 'each step shows its plain sentence only');
 });
 
 test('a run with no narration keeps How this payment ran hidden, and an unknown step kind falls back to info', async () => {
@@ -3831,32 +3620,4 @@ test('a run with no narration keeps How this payment ran hidden, and an unknown 
   const items = odd.elements['narration-steps'].children;
   assert.deepEqual(items.map((item) => item.className), ['narration-step is-info', 'narration-step is-success']);
   assert.equal(items[1].children[1].children[0].textContent, 'Order confirmed');
-});
-
-test('the Business and Technical choice is remembered for the browser session only (sessionStorage)', () => {
-  const loadCommon = (target) => {
-    const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'console', 'common.js'), 'utf8');
-    const context = vm.createContext(target);
-    vm.runInContext(source, context, { filename: 'common.js' });
-    return context;
-  };
-  const memoryStorage = (initial = {}) => {
-    const data = { ...initial };
-    return {
-      getItem: (key) => (Object.hasOwn(data, key) ? data[key] : null),
-      setItem: (key, value) => { data[key] = String(value); },
-      data,
-    };
-  };
-
-  const session = memoryStorage();
-  const local = memoryStorage();
-  const context = loadCommon({ sessionStorage: session, localStorage: local });
-  context.MerchantDemo.setAudience(null, 'technical', context);
-
-  assert.equal(session.data[context.MerchantDemo.AUDIENCE_KEY], 'technical');
-  assert.equal(Object.hasOwn(local.data, context.MerchantDemo.AUDIENCE_KEY), false, 'not kept across sessions');
-
-  const newSession = loadCommon({ sessionStorage: memoryStorage(), localStorage: memoryStorage({ [context.MerchantDemo.AUDIENCE_KEY]: 'technical' }) });
-  assert.equal(newSession.MerchantDemo.getAudience(newSession), 'business', 'a new session starts on Business');
 });

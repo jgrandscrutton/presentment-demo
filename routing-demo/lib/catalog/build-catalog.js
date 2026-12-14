@@ -4,8 +4,8 @@ const { deepFreeze } = require('./copies');
 const { PAYMENT_TYPES } = require('../payments/payment-types');
 const { warning } = require('./policy');
 
-// Business view shows the plain message; the raw text (with account and
-// gateway IDs) is kept for the Technical view only.
+// The page shows the plain message; the raw text (with account and gateway
+// IDs) is kept in the API response only.
 function plainWarning(code, message, technicalDetail = message) {
   return Object.freeze({ ...warning(code, message), technicalDetail });
 }

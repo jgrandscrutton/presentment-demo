@@ -865,10 +865,6 @@ async function auditRunnerFirstScreen(client, sessionId) {
     client,
     sessionId,
     `(() => {
-      const isHiddenByCss = (selector) => {
-        const element = document.querySelector(selector);
-        return Boolean(element) && getComputedStyle(element).display === 'none';
-      };
       const runButton = document.querySelector('#run-payment');
       const rect = runButton ? runButton.getBoundingClientRect() : null;
       const bar = document.querySelector('.checkout-actionbar');
@@ -877,11 +873,10 @@ async function auditRunnerFirstScreen(client, sessionId) {
         Boolean(bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING);
       const previewRoute = document.querySelector('#preview-route');
       return {
-        audience: document.documentElement.getAttribute('data-audience') || 'business',
         runInView: Boolean(rect) && rect.top >= 0 && rect.bottom <= innerHeight,
-        advancedOptionsHidden: isHiddenByCss('.advanced-options'),
-        cardProofHidden: isHiddenByCss('#card-proof'),
-        threeDSecureProofHidden: isHiddenByCss('#three-d-secure-proof'),
+        technicalMarkupCount: document.querySelectorAll(
+          '[data-audience], .audience-switch, #request-json, #result-json, #decision-trace, #card-proof, #three-d-secure-proof, #transaction-mode, #three-d-secure-enabled, #three-d-secure-exemption-control'
+        ).length,
         runnerSteps: document.querySelectorAll('.runner-steps').length,
         barHeight: barRect ? barRect.height : null,
         currencyAndAmountAboveBar: precedesBar(document.querySelector('#currency')) && precedesBar(document.querySelector('#amount')),
@@ -890,18 +885,15 @@ async function auditRunnerFirstScreen(client, sessionId) {
       };
     })()`
   );
-  assert.equal(report.audience, 'business', 'the runner opens in Business view');
   assert.equal(report.runInView, true, 'the Run the test payment button is on the 1280x720 first screen');
-  assert.equal(report.advancedOptionsHidden, true, 'More options is hidden in Business view');
-  assert.equal(report.cardProofHidden, true, 'the card proof panel is hidden in Business view');
-  assert.equal(report.threeDSecureProofHidden, true, 'the 3D Secure proof panel is hidden in Business view');
+  assert.equal(report.technicalMarkupCount, 0, 'the runner carries no Technical-only markup');
   assert.equal(report.runnerSteps, 0, 'the runner has no four-step bar');
   assert.ok(report.barHeight !== null && report.barHeight <= 72, `the card-mode action bar is 72px or less at 1280x720 (got ${report.barHeight})`);
   assert.equal(report.currencyAndAmountAboveBar, true, 'the currency and amount come before the action bar');
   assert.equal(report.previewRouteHidden, true, 'Check again is hidden on a normal start');
   assert.equal(report.paypalActionsHidden, true, 'the PayPal action bar is hidden in card mode');
   await setViewport(client, sessionId, 1440, 1000);
-  process.stdout.write('✓ The runner’s first 1280x720 screen holds the test payment button, with technical detail hidden in Business view\n');
+  process.stdout.write('✓ The runner’s first 1280x720 screen holds the test payment button, with no Technical-only markup\n');
 }
 
 async function auditActivityLayout(client, sessionId, screenshotDirectory, url) {
@@ -1116,24 +1108,22 @@ async function runSmoke(
   await waitFor(
     client,
     sessionId,
-    'Boolean(document.querySelector("[data-audience-option=technical]"))',
-    'the Business / Technical switch'
+    'Boolean(document.querySelector("#run-payment"))',
+    'the payment runner'
   );
-  const audience = await evaluate(
+  const businessOnly = await evaluate(
     client,
     sessionId,
-    `(() => {
-      const technical = document.querySelector('#request-json').closest('[data-audience="technical"]');
-      const before = { view: document.documentElement.getAttribute('data-audience'), hidden: getComputedStyle(technical).display === 'none' };
-      document.querySelector('[data-audience-option=technical]').click();
-      const after = { view: document.documentElement.getAttribute('data-audience'), shown: getComputedStyle(technical).display !== 'none' };
-      document.querySelector('[data-audience-option=business]').click();
-      return { before, after };
-    })()`
+    `({
+      switches: document.querySelectorAll('.audience-switch, [data-audience-option]').length,
+      audienceAttributes: document.querySelectorAll('[data-audience]').length,
+      header: document.querySelector('.header-tools')?.textContent || '',
+    })`
   );
-  assert.deepEqual(audience.before, { view: 'business', hidden: true }, 'business view hides technical detail by default');
-  assert.deepEqual(audience.after, { view: 'technical', shown: true }, 'technical view reveals technical detail');
-  process.stdout.write('✓ Business view hides technical detail and Technical view shows it\n');
+  assert.equal(businessOnly.switches, 0, 'the console has no Business / Technical switch');
+  assert.equal(businessOnly.audienceAttributes, 0, 'no console element carries data-audience');
+  assert.doesNotMatch(businessOnly.header, /Technical|Business/, 'the header offers no detail-level choice');
+  process.stdout.write('✓ The console has no Business / Technical switch and no Technical-only detail\n');
 
   await navigate(client, sessionId, `${baseUrl}/demo/not-a-page`);
   await waitFor(
@@ -1487,7 +1477,8 @@ async function runSmoke(
     sessionId,
     'document.querySelector(\'.dispute-card[data-source="sample"]\').textContent'
   );
-  assert.match(sampleCard, /Sample \(signed locally by the Braintree SDK\)/, 'the sample is labelled everywhere it appears');
+  assert.match(sampleCard, /Sample/, 'the sample is labelled as a sample');
+  assert.doesNotMatch(sampleCard, /Braintree SDK|signed locally/, 'the SDK detail is not shown on the page');
   assert.equal(
     await evaluate(
       client,

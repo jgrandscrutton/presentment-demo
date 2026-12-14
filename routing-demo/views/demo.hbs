@@ -114,7 +114,6 @@
                   <span><strong>PayPal</strong><small>Approve in a PayPal Sandbox window</small></span>
                 </label>
               </div>
-              <p id="payment-method-availability" class="payment-method-availability" aria-live="polite" data-audience="technical">Checking which payment methods this account accepts…</p>
             </fieldset>
 
             <div class="expected-outcome-field">
@@ -128,18 +127,6 @@
               </label>
             </div>
 
-            <details class="advanced-options" data-audience="technical">
-              <summary>More options <small>Timing</small></summary>
-              <div class="advanced-options-grid">
-                <label>
-                  <span>When to take the money</span>
-                  <select id="transaction-mode" name="transactionMode" {{#unless catalogAvailable}}disabled{{/unless}}>
-                    <option value="submit_for_settlement"{{#if (eq initialTransactionMode "submit_for_settlement")}} selected{{/if}}>Charge now</option>
-                    <option value="authorize_only"{{#if (eq initialTransactionMode "authorize_only")}} selected{{/if}}>Authorise now, capture later</option>
-                  </select>
-                </label>
-              </div>
-            </details>
 
             <section id="recurring-options" class="recurring-options" aria-labelledby="recurring-options-title" hidden>
               <div class="recurring-options-heading">
@@ -174,13 +161,8 @@
               </div>
               <p class="plan-discovery-copy">
                 {{planDiscoveryMessage}}
-                <span data-audience="technical">(status <code>{{planDiscoveryStatus}}</code>)</span>
               </p>
             </section>
-
-            <p id="sandbox-outcome-notice" class="fx-disclaimer" data-audience="technical" hidden>
-              This amount triggers a fixed Braintree Sandbox test result. It is not a converted price.
-            </p>
 
             <div id="recurring-notice" class="stage-notice" hidden>
               <strong>Recurring billing</strong>
@@ -202,16 +184,6 @@
                 <span id="three-d-secure-policy-badge" class="three-d-secure-policy-badge">Checking policy</span>
               </div>
               <p id="three-d-secure-policy-copy" class="three-d-secure-policy-copy">Your routing rules decide whether this card needs a bank check.</p>
-              <p id="three-d-secure-optional-note" class="three-d-secure-policy-detail" data-audience="technical" hidden>Optional on this account, so the bank check can be skipped.</p>
-              <p class="three-d-secure-policy-detail" data-audience="technical">This policy is set by the demo's routing rules. Strong customer authentication rules can still apply, and the bank may ask for the check.</p>
-              <label id="three-d-secure-optional-control" class="three-d-secure-toggle" data-audience="technical" hidden>
-                <input id="three-d-secure-enabled" type="checkbox" checked>
-                <span><strong>Run the bank check</strong><small>Untick to pay without it.</small></span>
-              </label>
-              <label id="three-d-secure-exemption-control" class="three-d-secure-toggle" data-audience="technical" hidden>
-                <input id="three-d-secure-exemption" type="checkbox">
-                <span><strong>Ask the bank to skip the check (low-value exemption)</strong><small>The bank decides; if it grants this, fraud chargeback liability stays with Merchant &amp; Co.</small> <small data-audience="technical"><span id="three-d-secure-exemption-limit"></span></small></span>
-              </label>
               <p id="regulation-environment-copy" class="regulation-environment-copy notice notice--info" role="status" aria-live="polite" hidden></p>
               <fieldset id="three-d-secure-scenarios" class="three-d-secure-scenarios" aria-describedby="three-d-secure-card-copy">
                 <legend>Bank check result to test</legend>
@@ -226,7 +198,6 @@
                 <button id="copy-three-d-secure-card" class="copy-card-button" type="button">Copy card number</button>
               </p>
               <p id="three-d-secure-status" class="three-d-secure-status" role="status" aria-live="polite">Bank check status appears here.</p>
-              <p id="three-d-secure-raw-status" class="three-d-secure-raw-status" data-audience="technical" hidden>Braintree status: <code id="three-d-secure-raw-status-code"></code></p>
             </section>
 
             <fieldset id="card-fields" class="card-fields is-disabled" disabled>
@@ -309,14 +280,12 @@
             <div class="route-node account-node">
               <span class="label">Goes to</span>
               <strong id="account-summary" class="route-account">{{#if catalogAvailable}}Working out the account…{{else}}No accounts loaded{{/if}}</strong>
-              <code id="account-id-proof" class="account-id-proof" data-audience="technical">—</code>
             </div>
           </div>
 
           <p id="route-reason" class="route-reason">
             {{#if catalogAvailable}}Checking which merchant account Braintree will use for this payment.{{else}}{{discoveryError}}{{/if}}
           </p>
-          <p id="route-reason-detail" class="route-reason-detail" data-audience="technical" hidden></p>
 
           <p id="proof-placeholder" class="proof-placeholder">Braintree's answer appears here after you pay.</p>
 
@@ -349,55 +318,10 @@
             </a>
           </div>
 
-          <dl id="three-d-secure-proof" class="proof-list" data-audience="technical" hidden>
-            <div><dt>Bank check policy</dt><dd id="three-d-secure-policy-proof">—</dd></div>
-            <div id="three-d-secure-result-rows" class="proof-result-rows" hidden>
-              <div data-audience="technical"><dt>Applies to</dt><dd id="three-d-secure-scope-proof">This payment</dd></div>
-              <div><dt>Bank check result</dt><dd id="three-d-secure-status-proof">Not performed</dd></div>
-              <div id="three-d-secure-raw-proof-row" data-audience="technical" hidden><dt>Braintree status</dt><dd id="three-d-secure-raw-proof">—</dd></div>
-              <div id="vault-check-proof-row" hidden><dt>Card checked when saved</dt><dd id="vault-check-proof">—</dd></div>
-              <div id="exemption-proof-row" hidden><dt>Low-value exemption</dt><dd id="exemption-proof">—</dd></div>
-              <div data-audience="technical"><dt>Fraud chargeback liability could move to the bank</dt><dd id="liability-shift-possible-proof">—</dd></div>
-              <div><dt>Fraud chargeback liability moved to the bank</dt><dd id="liability-shifted-proof">—</dd></div>
-            </div>
-          </dl>
-
           <dl id="recurring-proof" class="proof-list" hidden>
             <div><dt>Billing</dt><dd id="recurring-model-proof">—</dd></div>
             <div><dt>Charge type</dt><dd id="transaction-source-proof">—</dd></div>
-            <div data-audience="technical"><dt>Technical value</dt><dd><code id="transaction-source-code">—</code></dd></div>
           </dl>
-
-          <dl id="card-proof" class="proof-list card-proof" data-audience="technical" hidden>
-            <div><dt>Fraud screening</dt><dd id="card-proof-fraud">—</dd></div>
-            <div data-audience="technical"><dt>Device data captured</dt><dd id="card-proof-device">—</dd></div>
-            <div data-audience="technical"><dt>Processed with a network token</dt><dd id="card-proof-network-token">—</dd></div>
-            <div data-audience="technical"><dt>Stored-credential source</dt><dd id="card-proof-stored">—</dd></div>
-            <div><dt>Postal code check</dt><dd id="card-proof-postal">—</dd></div>
-            <div><dt>Street address check</dt><dd id="card-proof-street">—</dd></div>
-            <div><dt>Security code check</dt><dd id="card-proof-security-code">—</dd></div>
-            <div data-audience="technical"><dt>Fraud tool</dt><dd id="card-proof-tool">—</dd></div>
-            <div data-audience="technical"><dt>Risk score</dt><dd id="card-proof-risk-score">—</dd></div>
-            <div data-audience="technical"><dt>Fraud decision reasons</dt><dd id="card-proof-reasons">—</dd></div>
-            <div data-audience="technical"><dt>Network transaction ID</dt><dd id="card-proof-network-transaction-id">—</dd></div>
-            <div data-audience="technical"><dt>Stored-credential value sent</dt><dd><code id="card-proof-stored-code">—</code></dd></div>
-          </dl>
-
-          <details class="inspector-details" data-audience="technical">
-            <summary>Decision trace <span id="trace-count">0 checks</span></summary>
-            <ol id="decision-trace" class="decision-trace"></ol>
-          </details>
-
-          <details class="inspector-details" data-audience="technical">
-            <summary>Request the browser sent (sensitive data removed)</summary>
-            <pre id="request-json">{}</pre>
-          </details>
-
-          <details class="inspector-details" id="result-details" data-audience="technical">
-            <summary>Braintree's response (sensitive data removed)</summary>
-            <pre id="result-json">No payment has been sent.</pre>
-          </details>
-
         </section>
       </div>
 

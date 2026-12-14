@@ -25,8 +25,7 @@
 }
 
 /* Each select is at least as wide as its longest option, so no option text is
- * cut off. The row wraps (Technical view adds a fourth filter) rather than
- * shrinking a select. The Show select has the longest option, so it grows most. */
+ * cut off. The row wraps rather than shrinking a select. */
 .log-filters label {
   display: grid;
   flex: 1 1 auto;
@@ -76,8 +75,7 @@
   padding: 12px 0;
 }
 
-/* The header row and each summary share one column template. Business view has
- * six columns; the Account check column is Technical-only and adds a seventh. */
+/* The header row and each summary share one column template. */
 .log-columns,
 .transaction-log-entry > summary {
   --log-grid: minmax(200px, 1fr) 136px 112px 104px 192px 76px;
@@ -86,13 +84,6 @@
   display: grid;
   grid-template-columns: var(--log-grid);
   padding: 0 var(--space-2);
-}
-
-@media (min-width: 1100px) {
-  html[data-audience="technical"] .log-columns,
-  html[data-audience="technical"] .transaction-log-entry > summary {
-    --log-grid: minmax(200px, 1fr) 136px 112px 104px 192px 112px 76px;
-  }
 }
 
 .log-columns {
@@ -165,13 +156,6 @@
 .log-amount strong {
   font-size: var(--text-md);
   line-height: 24px;
-}
-
-.log-cell code {
-  display: block;
-  font-size: var(--text-xs);
-  line-height: 16px;
-  overflow-wrap: anywhere;
 }
 
 .log-cell .status {
@@ -342,25 +326,6 @@ details[open] .log-chevron {
   display: inline-flex;
   font-size: var(--text-sm);
   min-height: 44px;
-}
-
-/* Technical view only: the redacted event, flat under a hairline. */
-.log-inspector {
-  border-top: 1px solid var(--color-border);
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  padding-top: var(--space-2);
-}
-
-.log-inspector pre {
-  color: var(--color-text);
-  font: 12px/1.5 var(--font-mono);
-  margin: 0;
-  max-height: 360px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 /* Empty state: the shared message with one action. */

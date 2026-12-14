@@ -15,18 +15,6 @@
 
       {{#unless nothingRecorded}}
       <form class="log-filters" action="/demo/log" method="get">
-        <label data-audience="technical">
-          <span>Show</span>
-          <select name="view">
-            {{#each viewOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
-        </label>
-        <label data-audience="technical">
-          <span>Gateway</span>
-          <select name="gateway">
-            {{#each gatewayOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
-        </label>
         <label>
           <span>Currency</span>
           <select name="currency">
@@ -42,7 +30,7 @@
         <button class="secondary-button" type="submit">Apply filters</button>
       </form>
 
-      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events<span data-audience="technical"> · current gateway <code>{{currentGateway}}</code></span>{{#if hiddenNote}}<span data-audience="technical">. {{hiddenNote}}{{#unless hiddenRoutesOnly}}. <a href="/demo/log?view=all">Show all events</a>{{/unless}}.</span>{{/if}}</p>
+      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events</p>
       {{/unless}}
 
       {{#if hasRows}}
@@ -52,7 +40,6 @@
           <span class="numeric">Amount</span>
           <span>Bank check</span>
           <span>Status</span>
-          <span data-audience="technical">Account check</span>
           <span></span>
         </div>
         <div class="log-list">
@@ -63,10 +50,8 @@
                   <span class="log-label">Payment</span>
                   <strong>{{rowTitle}}</strong>{{#if sample}} <span class="log-sample-tag">Sample</span>{{/if}}
                   <span class="log-subtle">{{timestampLabel}} · {{rowContext}}</span>
-                  <code class="log-type" data-audience="technical">{{eventTypeLabel}}</code>
-                  <code class="log-technical" data-audience="technical">{{technicalReference}}</code>
                 </div>
-                <div class="log-cell log-account"><span class="log-label">Merchant account</span><strong>{{accountLabel}}</strong>{{#if accountId}}<code data-audience="technical">{{accountId}}</code>{{/if}}</div>
+                <div class="log-cell log-account"><span class="log-label">Merchant account</span><strong>{{accountLabel}}</strong></div>
                 <div class="log-cell log-amount numeric"><span class="log-label">Amount</span><strong>{{amountLabel}}</strong></div>
                 <div class="log-cell log-3ds">
                   <span class="log-label">Bank check</span>
@@ -75,11 +60,6 @@
                 <div class="log-cell log-status">
                   <span class="log-label">Status</span>
                   <span class="status status--{{statusTone}}"><span class="status-icon" aria-hidden="true">{{statusIcon}}</span>{{statusLabel}}</span>
-                  {{#if statusRaw}}<code class="log-technical" data-audience="technical">{{statusRaw}}</code>{{/if}}
-                </div>
-                <div class="log-cell log-check" data-audience="technical">
-                  <span class="log-label">Account check</span>
-                  <span class="status status--{{verificationTone}}"><span class="status-icon" aria-hidden="true">{{verificationIcon}}</span>{{verificationLabel}}</span>
                 </div>
                 <span class="log-toggle"><span>Details</span><span class="log-chevron" aria-hidden="true">▾</span></span>
               </summary>
@@ -90,16 +70,6 @@
                 {{#if threeDSecureRecorded}}
                 <dl class="log-facts">
                   <div><dt>3D Secure</dt><dd>{{threeDSecureLabel}}</dd></div>
-                </dl>
-                {{#if threeDSecureStatusRaw}}
-                <dl class="log-facts" data-audience="technical">
-                  <div><dt>3D Secure status</dt><dd><code>{{threeDSecureStatusRaw}}</code></dd></div>
-                </dl>
-                {{/if}}
-                {{/if}}
-                {{#if currency}}
-                <dl class="log-facts" data-audience="technical">
-                  <div><dt>Currency</dt><dd>{{currency}}</dd></div>
                 </dl>
                 {{/if}}
                 <section class="operation-panel" aria-label="Transaction operations">
@@ -143,13 +113,8 @@
                     <p class="readonly-note">{{operationReason}}</p>
                   {{/if}}
                   <div class="log-links">
-                    {{#if controlPanelOnly}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer">Open in Sandbox Control Panel ↗</a>{{else}}{{#if controlPanelUrl}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel ↗</a>{{/if}}{{/if}}
-                    {{#if relatedEventId}}<a href="#event-{{relatedEventId}}" data-audience="technical">View original audit event</a>{{/if}}
+                    {{#if controlPanelOnly}}<a href="{{controlPanelUrl}}" target="_blank" rel="noreferrer">Open in Sandbox Control Panel ↗</a>{{/if}}
                   </div>
-                </section>
-                <section class="log-inspector" aria-label="Redacted event inspector" data-audience="technical">
-                  <h3>Redacted persisted event</h3>
-                  <pre>{{inspectorJson}}</pre>
                 </section>
               </div>
             </details>
@@ -163,7 +128,6 @@
           {{else if hiddenRoutesOnly}}
             <strong>No payments yet</strong>
             <p>Run a payment to see it here.</p>
-            <p data-audience="technical">{{hiddenNote}}. <a href="/demo/log?view=all">Show all events</a></p>
           {{else}}
             <strong>No events match these filters</strong>
             <p>Try other filters to see more.</p>

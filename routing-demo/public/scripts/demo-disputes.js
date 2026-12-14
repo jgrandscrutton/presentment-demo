@@ -65,22 +65,7 @@
     return { response, payload };
   }
 
-  // Technical-only rows. rawKey marks the value cell so a later poll can update it in place.
-  function detail(label, value, rawKey = null) {
-    const wrapper = node('div');
-    const valueCell = node('dd', '', value || '—');
-    if (rawKey) valueCell.dataset[rawKey] = '';
-    wrapper.append(node('dt', '', label), valueCell);
-    return wrapper;
-  }
-
-  const SOURCE_LABELS = Object.freeze({
-    disputes_api: 'Found with the Disputes API',
-    signed_webhook: 'Signed webhook',
-    sample: 'Sample (signed locally by the Braintree SDK)',
-  });
-
-  // Plain names for Braintree statuses. Raw values stay in the Technical view.
+  // Plain names for Braintree statuses.
   const STATUS_LABELS = Object.freeze({
     open: 'Open',
     disputed: 'Disputed',
@@ -125,10 +110,6 @@
   function plainStatus(value) {
     const key = String(value ?? '').trim().toLowerCase();
     return STATUS_LABELS[key] || plainText(key) || 'Unknown';
-  }
-
-  function sourceLabel(dispute) {
-    return SOURCE_LABELS[dispute.source] || SOURCE_LABELS.signed_webhook;
   }
 
   // A status badge is a glyph and a label. setStatusBadge updates it in place.
@@ -293,8 +274,6 @@
     const status = payload.dispute?.status || actions.status || 'unknown';
     const badge = card.querySelector('[data-dispute-status]');
     if (badge) setStatusBadge(badge, status);
-    const rawStatus = card.querySelector('[data-raw-status]');
-    if (rawStatus) rawStatus.textContent = status;
 
     const allowed = {};
     for (const action of ['accept', 'evidence', 'finalize']) {
@@ -437,7 +416,6 @@
   }
 
   // A short reference tells two sales with the same preset and minute apart.
-  // The full transaction ID stays in the Technical view.
   function shortSaleReference(transactionId) {
     const text = String(transactionId ?? '').trim();
     return text.length >= 4 ? text.slice(-4).toUpperCase() : null;
@@ -536,15 +514,13 @@
       textarea.dataset.disputeAction = 'evidence';
       textarea.dataset.focusKey = 'evidence-text';
       describedBy(textarea);
-      const note = node('p', 'dispute-technical-note', 'Sandbox examples: compelling_evidence or losing_evidence');
-      note.setAttribute('data-audience', 'technical');
       const submitEvidence = node('button', 'secondary-button', 'Submit evidence');
       submitEvidence.type = 'button';
       submitEvidence.dataset.disputeAction = 'evidence';
       submitEvidence.dataset.focusKey = 'submit-evidence';
       describedBy(submitEvidence);
       submitEvidence.addEventListener('click', () => performAction(card, 'evidence'));
-      evidenceForm.append(evidenceLabel, textarea, note, submitEvidence);
+      evidenceForm.append(evidenceLabel, textarea, submitEvidence);
       evidence.append(evidenceToggle, evidenceForm);
       buttons.append(evidence);
 
@@ -567,19 +543,7 @@
       actions.append(saleLink);
     }
 
-    const technical = node('dl', 'dispute-technical');
-    technical.setAttribute('data-audience', 'technical');
-    technical.append(
-      detail('Source', sourceLabel(dispute)),
-      detail('Transaction ID', dispute.transactionId || 'Not linked'),
-      detail('Merchant account ID', dispute.merchantAccountId || 'Not linked'),
-      detail('Notification type', dispute.webhookKind || 'Dispute event'),
-      detail('Dispute ID', dispute.disputeId || 'Not reported'),
-      detail('Reason code', dispute.disputeReason || 'Not reported'),
-      detail('Braintree status', dispute.disputeStatus || 'unknown', 'rawStatus')
-    );
-
-    card.append(summary, actions, technical);
+    card.append(summary, actions);
     syncControls(card);
     syncEvidence(card);
     return card;

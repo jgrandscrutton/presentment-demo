@@ -210,7 +210,6 @@ const LOCAL_ONLY_SINGLE_HOST_MESSAGE =
 const LOCAL_ONLY_SINGLE_HOST_COPY = Object.freeze({
   heading: 'The merchant console runs on the presenting computer.',
   message: 'The console only opens on the presenting computer. Open it there. The storefront is still available here.',
-  technical: 'HOST is set to a single address. Set HOST=0.0.0.0, restart the demo, then open the console on that computer.',
 });
 function localOnlyRefusal(environment = process.env) {
   const host = String(environment.HOST || '').trim();
@@ -232,7 +231,7 @@ function renderForbiddenPage(res, copy) {
   const fallback = `${copy.heading} ${copy.message}`;
   res.status(403).render(
     'forbidden',
-    { layout: false, title: copy.heading, heading: copy.heading, message: copy.message, technical: copy.technical },
+    { layout: false, title: copy.heading, heading: copy.heading, message: copy.message },
     (error, html) => {
       if (error) {
         if (!res.headersSent) res.type('text/plain').send(fallback);

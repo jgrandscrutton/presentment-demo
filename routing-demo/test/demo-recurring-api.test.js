@@ -1967,7 +1967,8 @@ test('the merchant-run first charge carries "How this payment ran" and stays fre
   const steps = started.body.narration.steps;
   assert.equal(steps.find((entry) => entry.key === 'answer').kind, 'success');
   assert.equal(steps.find((entry) => entry.key === 'answer').business, 'Approved.');
-  assert.equal(steps.find((entry) => entry.key === 'details').technical, 'POST recurring/start');
+  assert.equal(steps.find((entry) => entry.key === 'details').business, 'Payment details received.');
+  assert.doesNotMatch(JSON.stringify(steps), /recurring\/start/);
   assert.equal(steps.some((entry) => entry.kind === 'success' && /subscription/i.test(entry.business)), false);
   assertNoSensitiveOutput(started.body.narration);
 });

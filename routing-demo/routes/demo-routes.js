@@ -131,14 +131,12 @@ function validCsrf(expected, submitted) {
 }
 
 // Business copy is fixed here. The raw error text (which may name internal
-// terms) only ever reaches the technical-view detail.
-function problemView(code, technicalDetail = null) {
+// terms) is never sent to the page.
+function problemView(code) {
   const copy = PROBLEM_COPY[code] || DEFAULT_PROBLEM_COPY;
   return {
-    code,
     headline: copy.headline,
     message: copy.message,
-    technicalDetail,
   };
 }
 
@@ -376,7 +374,6 @@ function buildRouteMappingViewModel(
           paymentType,
           paymentTypeLabel: PAYMENT_TYPE_LABELS[paymentType],
           fieldName: `route_${currency}_${paymentType}`,
-          currentAccountId: current,
           currentAccountLabel: current ? labelById.get(current) || current : null,
           isUnassigned: !selected,
           options: eligible.map((account) => ({
@@ -396,15 +393,10 @@ function buildRouteMappingViewModel(
     catalogStatusLabel: catalogAvailable
       ? 'Merchant accounts ready'
       : 'Merchant accounts unavailable',
-    gatewayMerchantId:
-      typeof state?.gatewayMerchantId === 'string'
-        ? state.gatewayMerchantId
-        : 'Not configured',
     lastChecked:
       typeof state?.discoveredAt === 'string'
         ? `Checked ${displayTimestamp(state.discoveredAt)}`
         : 'Not yet checked',
-    policyStatus: typeof state?.policyStatus === 'string' ? state.policyStatus : 'not_loaded',
     policyStatusLabel: policyStatusLabel(state?.policyStatus),
     routeGroups,
     hasRoutes: routeGroups.length > 0,
@@ -656,10 +648,7 @@ function createDemoRoutesRouter({
     try {
       if (!passcode) {
         return res.status(503).render('demo-routes', loginModel(req, {
-          problem: problemView(
-            'PASSCODE_NOT_CONFIGURED',
-            'Set DEMO_PRESENTER_PASSCODE in the local environment, then restart the demo. No default passcode exists.'
-          ),
+          problem: problemView('PASSCODE_NOT_CONFIGURED'),
         }));
       }
       if (throttle.lockedUntil > now()) {
@@ -720,7 +709,7 @@ function createDemoRoutesRouter({
           'demo-routes',
           await editorModel(req, {
             submittedAssignments,
-            problem: problemView(problem.code, problem.message),
+            problem: problemView(problem.code),
           })
         );
       } catch (renderError) {
@@ -758,7 +747,7 @@ function createDemoRoutesRouter({
         return res.status(problem.status).render(
           'demo-routes',
           await editorModel(req, {
-            problem: problemView(problem.code, problem.message),
+            problem: problemView(problem.code),
           })
         );
       } catch (renderError) {

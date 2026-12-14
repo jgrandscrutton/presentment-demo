@@ -153,7 +153,6 @@ function webhook(overrides = {}) {
 function businessText(html) {
   return html
     .replace(/<script[\s\S]*?<\/script>/g, ' ')
-    .replace(/<(\w+)\b[^>]*data-audience="technical"[^>]*>[\s\S]*?<\/\1>/g, ' ')
     .replace(/<[^>]+>/g, ' ');
 }
 
@@ -180,21 +179,14 @@ test('route decisions are hidden by default and shown only by the all-events vie
   assert.equal(payments.visibleCount, 1);
   assert.equal(payments.totalCount, 1);
   assert.equal(payments.hiddenCount, 1);
-  assert.match(payments.hiddenNote, /1 route decision hidden/);
 
   assert.equal(all.selectedView, VIEW_ALL);
   assert.deepEqual(all.rows.map((row) => row.id), ['transaction-1', 'route-1']);
   assert.equal(all.visibleCount, 2);
   assert.equal(all.totalCount, 2);
-  assert.equal(all.hiddenNote, '');
+  assert.equal(all.hiddenCount, 0);
 
   assert.equal(unknown.selectedView, VIEW_PAYMENTS);
-  assert.deepEqual(unknown.viewOptions.map((option) => option.value), [VIEW_PAYMENTS, VIEW_ALL]);
-  assert.equal(unknown.viewOptions.find((option) => option.selected).value, VIEW_PAYMENTS);
-  assert.equal(
-    all.viewOptions.find((option) => option.value === VIEW_ALL).label,
-    'Include route decisions'
-  );
 });
 
 test('the show filter composes with gateway, currency and account filters', () => {
@@ -219,7 +211,7 @@ test('the show filter composes with gateway, currency and account filters', () =
   assert.equal(model.hiddenCount, 0);
 });
 
-test('persisted statuses read as plain words, with the raw value kept for technical view', async () => {
+test('persisted statuses read as plain words in the Business view', async () => {
   const store = storeWith([
     transaction({ id: 'settling', response: { transaction: { status: 'submitted_for_settlement' } } }),
     transaction({ id: 'authorised', response: { transaction: { status: 'authorized' } } }),
@@ -253,10 +245,10 @@ test('persisted statuses read as plain words, with the raw value kept for techni
   assert.equal(byId.get('voided').statusLabel, 'Voided');
   assert.equal(byId.get('unmapped').statusLabel, 'Some new state');
   assert.equal(byId.get('past-due').statusLabel, 'Past due');
-  assert.equal(byId.get('settling').statusRaw, 'submitted_for_settlement');
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
-  assert.match(html, /<code class="log-technical" data-audience="technical">submitted_for_settlement<\/code>/);
+  assert.match(html, /<span class="status status--passed"><span class="status-icon" aria-hidden="true">✓<\/span>Submitted for settlement<\/span>/);
+  assert.doesNotMatch(businessText(html), /submitted_for_settlement|some_new_state/);
 });
 
 test('dispute_opened and dispute_search rows read as plain disputes with their reason humanised', async () => {
@@ -281,18 +273,15 @@ test('dispute_opened and dispute_search rows read as plain disputes with their r
   const byId = rowsById(model);
   const search = byId.get('dispute-search-1');
 
-  assert.equal(search.eventTypeLabel, 'Dispute · found with the Disputes API');
   assert.equal(search.categoryLabel, 'Disputes');
   assert.equal(search.statusLabel, 'Dispute opened');
   assert.equal(search.scenarioLabel, 'Reason · Product not received');
   assert.equal(search.canOperate, false);
   assert.equal(search.operationHeading, 'Recorded event');
-  assert.equal(byId.get('dispute-action-1').eventTypeLabel, 'Dispute accepted');
   assert.equal(byId.get('dispute-action-1').categoryLabel, 'Disputes');
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
-  assert.match(html, /Dispute · found with the Disputes API/);
-  assert.match(html, /<code class="log-technical" data-audience="technical">[^<]*Dispute dispute-abc[^<]*Reason code product_not_received · Type dispute_search<\/code>/);
+  assert.match(html, /<strong>Reason · Product not received<\/strong>/);
   assert.doesNotMatch(businessText(html), /product_not_received|dispute_opened/);
 });
 
@@ -306,19 +295,18 @@ test('sample webhooks are labelled as sample, never operable, and never linked t
   const sample = byId.get('sample-hook');
   const real = byId.get('real-hook');
 
-  assert.equal(sample.eventTypeLabel, SAMPLE_LABEL);
+  assert.equal(sample.sample, true);
   assert.doesNotMatch(sample.operationReason, /signed locally|Braintree SDK/, 'business copy names no SDK detail');
   assert.match(sample.operationReason, /made for this demo only and do not exist in Braintree/);
   assert.equal(sample.canOperate, false);
   assert.equal(sample.controlPanelUrl, null);
   assert.equal(sample.scenarioLabel, 'Subscription went past due');
-  assert.equal(real.eventTypeLabel, 'Signed webhook');
   assert.equal(real.canOperate, false);
   assert.equal(real.scenarioLabel, 'Dispute won');
   assert.equal(real.categoryLabel, 'Webhooks');
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
-  assert.match(html, new RegExp(SAMPLE_LABEL.replace(/[()]/g, '\\$&')));
+  assert.match(html, /<span class="log-sample-tag">Sample<\/span>/);
   assert.doesNotMatch(
     html,
     /id="event-sample-hook"[^>]*data-operable="true"/
@@ -352,10 +340,11 @@ test('preset titles replace scenario IDs, and an unknown scenario falls back to 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   const visible = businessText(html);
   assert.doesNotMatch(visible, /gbp-one-time|retired-scenario-id/);
-  assert.match(html, /<code class="log-technical" data-audience="technical">Scenario gbp-one-time/);
+  assert.match(html, /<strong>GBP one-time purchase<\/strong>/);
+  assert.match(html, /<strong>Recurring billing<\/strong>/);
 });
 
-test('business view has no snake_case words and technical detail stays in technical elements', async () => {
+test('business view has no snake_case words and no Technical-only detail', async () => {
   const store = storeWith([
     routeDecision(),
     transaction(),
@@ -384,23 +373,24 @@ test('business view has no snake_case words and technical detail stays in techni
   assert.match(visible, /Authentication rejected/);
   assert.match(visible, /Route matched/);
   assert.doesNotMatch(visible, /Open in Sandbox Control Panel/);
-  assert.match(html, /<a href="https:\/\/sandbox\.braintreegateway\.com\/merchants\/gateway-current\/transactions\/txn-1" target="_blank" rel="noreferrer" data-audience="technical">/);
+  assert.doesNotMatch(html, /Open in Sandbox Control Panel/);
+  assert.doesNotMatch(html, /data-audience/);
 });
 
-test('the show select is labelled and kept in the filter form with the other filters', async () => {
+test('the filter form keeps Currency and Merchant account, with no Show or Gateway select', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
     store: storeWith([transaction()]),
   });
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
 
-  assert.match(html, /<span>Show<\/span>\s*<select name="view">/);
-  assert.match(html, /<option value="payments" selected>Payments, disputes and webhooks<\/option>/);
-  assert.match(html, /<option value="all" >Include route decisions<\/option>/);
-  assert.match(html, /<select name="gateway">/);
+  assert.match(html, /<span>Currency<\/span>\s*<select name="currency">/);
+  assert.match(html, /<span>Merchant account<\/span>\s*<select name="account">/);
+  assert.match(html, /<button class="secondary-button" type="submit">Apply filters<\/button>/);
+  assert.doesNotMatch(html, /<select name="view">|<select name="gateway">/);
 });
 
-test('the empty state links to Run a payment and keeps the no-match heading', async () => {
+test('the empty state links to Run a payment, with no hidden-route note or Show all link', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
     store: storeWith([routeDecision()]),
@@ -410,10 +400,9 @@ test('the empty state links to Run a payment and keeps the no-match heading', as
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   assert.match(html, /<strong>No payments yet<\/strong>/);
   assert.match(html, /<a class="primary-link" href="\/demo\/payments">Run a payment<\/a>/);
-  assert.match(html, /1 route decision hidden in this view\./);
-  assert.match(html, /<a href="\/demo\/log\?view=all">Show all events<\/a>/);
+  assert.match(html, /<p>Run a payment to see it here\.<\/p>/);
   assert.doesNotMatch(html, /No events match these filters/);
-  assert.equal(html.match(/Show all events/g).length, 1);
+  assert.doesNotMatch(html, /Show all events|route decision hidden/);
 });
 
 test('a filter that hides every payment says so, and the route-only message stays for no filter', async () => {
@@ -553,32 +542,6 @@ test('a read-only row on an inactive account uses plain copy, not catalog jargon
   assert.doesNotMatch(row.operationReason, /catalog/);
 });
 
-test('dispute steps read in the same words as the Disputes page', () => {
-  const model = buildDemoLogViewModel({
-    service: catalogService(),
-    store: storeWith([
-      transaction({ id: 'payment-for-dispute' }),
-      ...['accept', 'evidence', 'finalize'].map((action) => ({
-        id: `dispute-${action}`,
-        timestamp: '2026-10-20T10:30:00.000Z',
-        gatewayMerchantId: 'gateway-current',
-        type: 'dispute_action',
-        action,
-        verified: true,
-        amount: '10.00',
-        currency: 'GBP',
-        outcome: 'succeeded',
-        braintreeId: 'txn-1',
-        relatedEventId: 'payment-for-dispute',
-      })),
-    ]),
-  });
-  const byId = rowsById(model);
-  assert.equal(byId.get('dispute-accept').eventTypeLabel, 'Dispute accepted');
-  assert.equal(byId.get('dispute-evidence').eventTypeLabel, 'Evidence added');
-  assert.equal(byId.get('dispute-finalize').eventTypeLabel, 'Evidence finalised');
-});
-
 test('the Activity list is not a live region and has no reset control', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
@@ -603,8 +566,8 @@ test('Business view shows the bank check and hides the account check, the filter
   assert.doesNotMatch(business, /Account check|Account matched/);
   assert.doesNotMatch(business, /route decision/);
   assert.doesNotMatch(business, /Show\s+Payments, disputes/);
-  assert.match(html, /<span data-audience="technical">Account check<\/span>/);
-  assert.match(html, /<label data-audience="technical">\s*<span>Show<\/span>/);
+  assert.doesNotMatch(html, /Account check/);
+  assert.doesNotMatch(html, /<span>Show<\/span>/);
 });
 
 test('the account check is green only for a matched account on a payment that did not fail', () => {
@@ -820,10 +783,10 @@ test('a one-off charge from a saved card is named as Control Panel only, with it
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   assert.match(html, /<p class="readonly-note">This charge was taken from a saved card/);
   assert.match(html, /<a href="[^"]+" target="_blank" rel="noreferrer">Open in Sandbox Control Panel/);
-  assert.doesNotMatch(html, /data-audience="technical">Open in Sandbox Control Panel/);
+  assert.doesNotMatch(html, /data-audience/);
 });
 
-test('a root payment keeps its live controls and no Control Panel-only note', async () => {
+test('a root payment keeps its live controls and no Control Panel link', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
     store: storeWith([authorisedPayment()]),
@@ -833,7 +796,7 @@ test('a root payment keeps its live controls and no Control Panel-only note', as
   assert.equal(row.controlPanelOnly, false);
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   assert.doesNotMatch(html, /taken from a saved card/);
-  assert.match(html, /<a href="[^"]+" target="_blank" rel="noreferrer" data-audience="technical">Open in Sandbox Control Panel/);
+  assert.doesNotMatch(html, /Open in Sandbox Control Panel/);
 });
 
 test('a passed bank check on a declined payment is never marked as liability moved', () => {
@@ -864,7 +827,7 @@ test('a passed bank check on a declined payment is never marked as liability mov
   assert.notEqual(row.threeDSecureClass, 'is-verified');
 });
 
-test('a failed bank check without a challenge reads in plain words in business view, with the raw status in technical view', async () => {
+test('a failed bank check without a challenge reads in plain words, and the raw status never appears', async () => {
   const model = buildDemoLogViewModel({
     service: catalogService(),
     store: storeWith([
@@ -892,17 +855,13 @@ test('a failed bank check without a challenge reads in plain words in business v
   );
   assert.equal(row.threeDSecureShortLabel, 'Bank check failed without a challenge');
   assert.equal(row.threeDSecureClass, 'is-failed');
-  assert.equal(row.threeDSecureStatusRaw, 'authenticate_frictionless_failed');
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   const visible = businessText(html);
   assert.match(html, /<span class="log-three-d-secure is-failed">Bank check failed without a challenge<\/span>/);
   assert.match(visible, /Bank check failed without a challenge/);
   assert.doesNotMatch(visible, /Authenticate frictionless failed|authenticate_frictionless_failed/i);
-  assert.match(
-    html,
-    /<dl class="log-facts" data-audience="technical">\s*<div><dt>3D Secure status<\/dt><dd><code>authenticate_frictionless_failed<\/code><\/dd><\/div>/
-  );
+  assert.doesNotMatch(html, /authenticate_frictionless_failed/);
 });
 
 test('an unrecognised Braintree 3D Secure status reads as a recorded bank check, never as a raw code', async () => {
@@ -919,7 +878,6 @@ test('an unrecognised Braintree 3D Secure status reads as a recorded bank check,
   });
   const row = rowsById(model).get('unknown-3ds-status');
   assert.equal(row.threeDSecureShortLabel, 'Bank check result recorded');
-  assert.equal(row.threeDSecureStatusRaw, 'authenticate_some_new_outcome');
 
   const html = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), model);
   assert.doesNotMatch(businessText(html), /authenticate_some_new_outcome|Authenticate some new outcome/);

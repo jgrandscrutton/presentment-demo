@@ -39,7 +39,7 @@ Pages (the labels below are the same in the top navigation and on each page):
 | URL | Purpose |
 | --- | --- |
 | `/demo` | Redirects (302) to `/demo/log` (Activity). `/demo?preset=<id>` still redirects to `/demo/payments?preset=<id>` |
-| `/demo/payments` | Runner ("Run a payment"): the four lead presets (home purchase, bank check, PayPal, recurring), then a collapsed "More payment types"; payment fields, decision trace, proof, "How this payment ran" (after a run), inspector, presenter notes (opened from the Presenter menu on every console page) |
+| `/demo/payments` | Runner ("Run a payment"): the four lead presets (home purchase, bank check, PayPal, recurring), then a collapsed "More payment types"; payment fields, routing and proof, "How this payment ran" (after a run), inspector, presenter notes (opened from the Presenter menu on every console page) |
 | `/demo/log` | Activity: redacted event log with filters. The local reset ("Clear activity history") is on the Readiness check |
 | `/demo/disputes` | Disputes: "Check for disputes now", "Send a sample notification" (a collapsed form with the "Send sample" button), dispute inbox (polls the activity feed every 5 seconds) |
 | `/demo/reports` | Reports: read-only payment totals and settlement batches for "Last 24 hours" or "Last 7 days" |
@@ -52,7 +52,7 @@ Console API (all JSON, under `/api/demo`):
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/demo/catalog/refresh` | Re-run read-only discovery |
-| `POST /api/demo/route-preview` | Resolve a route and return the decision trace. No Braintree call |
+| `POST /api/demo/route-preview` | Resolve a route and return the account, the reason and the decision trace in the response. The console does not show the trace. No Braintree call |
 | `POST /api/demo/client-token` | Resolve the route, then create a client token for the resolved account |
 | `POST /api/demo/payments/one-time` | Resolve again, run the sale, verify the returned account, currency and instrument |
 | `GET /api/demo/transactions/:eventId/status` | Live status of an original transaction, looked up from the trusted event |
@@ -67,8 +67,8 @@ Console API (all JSON, under `/api/demo`):
 Other endpoints used by the pages:
 
 - `GET /demo/payments`: the runner. Accepts `?preset=<scenario id>` to open with a preset selected.
-- `GET /demo/log`: filters are query parameters from the log form (`view`, `gateway`, `currency`, `account`). `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" calls this endpoint.
-- `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). A sale settled today appears in the batch for the next settlement date, so it may not show yet. Order IDs are shown only in the Technical view.
+- `GET /demo/log`: filters are query parameters. The log form sends `currency` and `account`. The route still reads `view` (default `payments`, which hides route-decision events) and `gateway` (default: the current gateway), but the form does not offer them. `POST /demo/log/reset` (JSON only) needs header `X-Demo-Reset-Confirmation: clear-local-demo-events` and body `scope: "local_event_store"`. The Readiness check's "Clear activity history" calls this endpoint.
+- `GET /demo/reports`: query parameter `window` (`24h` or `7d`). Read-only. Per merchant account and currency, the totals show attempts, completed value, refunded, and net after refunds (completed minus refunded). Sales that are authorised but not yet captured are shown as "Awaiting capture". The settlement section lists Braintree's settlement batches for today (UTC). A sale settled today appears in the batch for the next settlement date, so it may not show yet.
 - `POST /demo/disputes/check`: Disputes API check of up to 10 recent verified sales (one check at a time; a second request returns `409 DISPUTE_CHECK_IN_PROGRESS`).
 - `POST /demo/disputes/sample-webhook`: body `kind` (`dispute_opened`, `dispute_won`, `dispute_lost`, `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`). Signed locally, recorded with `sample: true`, read-only. The Disputes page offers only the first three.
 - `GET /demo/disputes/:eventId/status` and `POST /demo/disputes/:eventId/actions/:action`, where action is `accept`, `evidence` or `finalize`. Accept and finalize need explicit confirmation.
@@ -384,7 +384,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 | File | Responsibility |
 | --- | --- |
 | `story.js` | Exports `ALSO_AVAILABLE`: the products this demo does not show live, with their status. The presenter notes panel, which every console page opens from the Presenter menu, uses it |
-| `narration.js` | "How this payment ran": a pure function that turns a returned payment result, its route and the audience into `narration.steps` (`key`, `kind`, `business`, `technical`). Attached to the one-time and recurring first-payment responses only |
+| `narration.js` | "How this payment ran": a pure function that turns a returned payment result and its route into `narration.steps` (`key`, `kind`, `business`), with plain copy and no raw IDs, codes or JSON. Attached to the one-time and recurring first-payment responses only |
 
 ### Library (`lib/`)
 
@@ -423,7 +423,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 | `demo-log.js` | The activity page: operation buttons and confirmations |
 | `demo-disputes.js` | The disputes page: polling, the dispute list, actions and sample notifications |
 | `presenter-reset.js` | The Readiness check's "Clear activity history" control |
-| `console/common.js` | Shared code: Business or Technical view (remembered in the browser), storefront and console |
+| `console/common.js` | Shared code for the storefront presenter bar and the console: presenter notes panel, console tab name, and the way back to the storefront |
 | `console/presenter-bar.js` | The storefront presenter bar's hide and show controls |
 
 ### Scripts (`scripts/`)

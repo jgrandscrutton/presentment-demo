@@ -218,8 +218,6 @@ function webhookConfiguration(environment = process.env) {
       stateClass: 'is-warning',
       label: 'Notification address not set up',
       shortLabel: 'Not set up',
-      technicalDetail:
-        'WEBHOOK_PUBLIC_URL is not set. Start the dedicated receiver and approved HTTPS tunnel before a live webhook demo.',
     };
   }
 
@@ -240,8 +238,6 @@ function webhookConfiguration(environment = process.env) {
       stateClass: 'is-failed',
       label: 'Notification address needs attention',
       shortLabel: 'Needs attention',
-      technicalDetail:
-        'WEBHOOK_PUBLIC_URL must be an HTTPS URL ending at /api/webhooks/braintree.',
     };
   }
 
@@ -250,8 +246,6 @@ function webhookConfiguration(environment = process.env) {
     stateClass: 'is-warning',
     label: 'Address set up · not yet confirmed',
     shortLabel: 'Not confirmed',
-    technicalDetail:
-      'WEBHOOK_PUBLIC_URL is configured. This page does not call it.',
   };
 }
 
@@ -313,9 +307,7 @@ function buildPreflightViewModel({
   const activeAccounts = rawAccounts.filter((account) => account?.status === 'active');
   const warnings = Array.isArray(state.warnings)
     ? state.warnings.map((item) => ({
-        code: safeText(item?.code, 'CATALOG_WARNING'),
         message: safeText(item?.message, 'Braintree reported a warning for this account.'),
-        technicalDetail: typeof item?.technicalDetail === 'string' ? item.technicalDetail : '',
       }))
     : [];
   const coverage = planCoverage(state, rawAccounts);
@@ -386,8 +378,6 @@ function buildPreflightViewModel({
     readiness,
     refreshResult,
     catalogAvailable,
-    catalogStatus: safeText(state.status, 'not_run'),
-    gatewayMerchantId: safeText(state.gatewayMerchantId, 'Not configured'),
     discoveredAtLabel: state.discoveredAt
       ? displayTimestamp(state.discoveredAt)
       : 'Not yet checked',
@@ -398,7 +388,6 @@ function buildPreflightViewModel({
           state.error?.message,
           'Merchant account details have not been loaded yet.'
         ),
-    policyStatusRaw: safeText(state.policyStatus, 'not_loaded'),
     warnings,
     hasWarnings: warnings.length > 0,
     accountCount: accounts.length,

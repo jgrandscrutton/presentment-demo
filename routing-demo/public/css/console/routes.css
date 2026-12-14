@@ -36,14 +36,6 @@
   margin-top: var(--space-1);
 }
 
-.route-technical-note {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  margin: var(--space-3) 0 0;
-  max-width: 64ch;
-}
-
 /* ---- Messages: the shared notice, with its glyph beside the text ---- */
 
 .route-message {
@@ -158,20 +150,6 @@
   font-size: var(--text-md);
   padding: 10px 12px;
   width: 100%;
-}
-
-.route-current {
-  color: var(--color-text-muted);
-  display: block;
-  font-size: var(--text-xs);
-  line-height: 16px;
-  margin-top: var(--space-0-5);
-  overflow-wrap: anywhere;
-}
-
-.route-current code {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
 }
 
 .route-table select:focus-visible,

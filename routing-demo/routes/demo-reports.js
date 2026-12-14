@@ -272,8 +272,6 @@ async function buildReportViewModel({
       label: option.label,
       selected: value === window.key,
     })),
-    windowStartLabel: londonTime(window.start),
-    windowEndLabel: londonTime(window.end),
     listLimit: LIST_LIMIT,
     scanLimit: SCAN_LIMIT,
     catalogAvailable: state.status === 'ok',
@@ -289,7 +287,7 @@ async function buildReportViewModel({
     listNote: null,
     totalsNote: null,
     searchError: null,
-    settlement: { state: 'not_run', records: [], rawJson: '[]', dateLabel: null },
+    settlement: { state: 'not_run', records: [] },
   };
 
   // Check the catalog first: when merchant accounts are unavailable, nothing
@@ -348,9 +346,6 @@ async function buildReportViewModel({
         statusTone: statusTone(transaction.status),
         statusIcon: STATUS_ICONS[statusTone(transaction.status)],
         methodLabel: methodLabel(transaction.paymentInstrumentType),
-        orderId: transaction.orderId || '—',
-        transactionId: transaction.id,
-        refundOfTransactionId: transaction.refundedTransactionId || null,
       }));
       base.hasRows = base.rows.length > 0;
       base.truncated = truncated;
@@ -382,7 +377,6 @@ async function buildReportViewModel({
   }
 
   const settlementDate = now.toISOString().slice(0, 10);
-  base.settlement.dateLabel = `${settlementDate} (UTC)`;
   // The heading uses the same UTC day as the query, so it always matches the batches.
   base.settlement.headingDate = humanDate(new Date(`${settlementDate}T00:00:00Z`), 'UTC');
   try {
@@ -393,16 +387,12 @@ async function buildReportViewModel({
       base.settlement = {
         state: records.length > 0 ? 'ok' : 'empty',
         records,
-        rawJson: JSON.stringify(summary.records, null, 2),
-        dateLabel: base.settlement.dateLabel,
         headingDate: base.settlement.headingDate,
       };
     } else {
       base.settlement = {
         state: 'unavailable',
         records: [],
-        rawJson: '[]',
-        dateLabel: base.settlement.dateLabel,
         headingDate: base.settlement.headingDate,
         message: 'Braintree did not return a settlement summary for today yet.',
       };
@@ -412,8 +402,6 @@ async function buildReportViewModel({
     base.settlement = {
       state: 'unavailable',
       records: [],
-      rawJson: '[]',
-      dateLabel: base.settlement.dateLabel,
       headingDate: base.settlement.headingDate,
       message: 'The settlement summary is unavailable right now. The payments above are still current.',
     };

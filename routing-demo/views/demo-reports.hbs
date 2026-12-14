@@ -22,7 +22,6 @@
     {{#if searchError}}
       <div class="notice notice--failed reports-notice" role="status">
         <p><strong>{{searchError.message}}</strong></p>
-        <p data-audience="technical">Technical code: <code>{{searchError.code}}</code></p>
       </div>
     {{/if}}
 
@@ -32,7 +31,6 @@
         {{#if (eq paymentCount 1)}}payment attempt{{else}}payment attempts{{/if}}
         {{#if (eq windowKey "7d")}}in the last 7 days{{else}}in the last 24 hours{{/if}},
         across {{accountCount}} {{#if (eq accountCount 1)}}merchant account{{else}}merchant accounts{{/if}}
-        <span class="reports-range" data-audience="technical">({{windowStartLabel}} to {{windowEndLabel}})</span>
       </p>
 
       <section class="reports-section" aria-labelledby="totals-title">
@@ -58,7 +56,6 @@
                   <th scope="row">
                     <span class="reports-account">{{accountLabel}}</span>
                     {{#if breakdownLabel}}<span class="reports-subtle">{{breakdownLabel}}</span>{{/if}}
-                    <code data-audience="technical">{{merchantAccountId}} · {{currency}}</code>
                   </th>
                   <td class="numeric">{{count}}</td>
                   <td class="numeric">{{completedAmountLabel}}</td>
@@ -87,19 +84,17 @@
                 <th scope="col" class="numeric">Amount</th>
                 <th scope="col">Status</th>
                 <th scope="col">Payment method</th>
-                <th scope="col" data-audience="technical">Order ID</th>
               </tr>
             </thead>
             <tbody>
               {{#each rows}}
                 <tr>
                   <td>{{timeLabel}}</td>
-                  <td>{{typeLabel}}{{#if refundOfTransactionId}}<code data-audience="technical">refunds {{refundOfTransactionId}}</code>{{/if}}</td>
-                  <td>{{accountLabel}}<code data-audience="technical">{{merchantAccountId}} · {{currency}}</code><code data-audience="technical">{{transactionId}}</code></td>
+                  <td>{{typeLabel}}</td>
+                  <td>{{accountLabel}}</td>
                   <td class="numeric">{{amountLabel}}</td>
                   <td><span class="status status--{{statusTone}}"><span class="status-icon" aria-hidden="true">{{statusIcon}}</span>{{statusLabel}}</span></td>
                   <td>{{methodLabel}}</td>
-                  <td data-audience="technical">{{orderId}}</td>
                 </tr>
               {{/each}}
             </tbody>
@@ -118,7 +113,7 @@
 
     <section class="reports-section" aria-labelledby="settlement-title">
       <div class="reports-section-head">
-        <h2 id="settlement-title">Settlement batches for {{#if settlement.headingDate}}{{settlement.headingDate}}{{else}}today{{/if}}<span class="reports-range" data-audience="technical"> · {{settlement.dateLabel}}</span></h2>
+        <h2 id="settlement-title">Settlement batches for {{#if settlement.headingDate}}{{settlement.headingDate}}{{else}}today{{/if}}</h2>
         <p class="reports-caption">Braintree groups this by settlement date and merchant account.</p>
       </div>
       {{#if (eq settlement.state "ok")}}
@@ -137,7 +132,7 @@
             <tbody>
               {{#each settlement.records}}
                 <tr>
-                  <td>{{accountLabel}}<code data-audience="technical">{{merchantAccountId}} · {{currency}}</code></td>
+                  <td>{{accountLabel}}</td>
                   <td>{{typeLabel}}</td>
                   <td>{{method}}</td>
                   <td class="numeric">{{count}}</td>
@@ -154,10 +149,6 @@
       {{else}}
         <p class="reports-empty">Settlement summary not requested.</p>
       {{/if}}
-      <details class="reports-technical" data-audience="technical">
-        <summary>Raw settlement summary records</summary>
-        <pre>{{settlement.rawJson}}</pre>
-      </details>
     </section>
 
     <aside class="reports-boundary" role="note">

@@ -27,8 +27,6 @@ const ROUTE_DECISION_TYPE = 'route_resolution';
 const RESET_CONFIRMATION_HEADER = 'X-Demo-Reset-Confirmation';
 const RESET_CONFIRMATION_VALUE = 'clear-local-demo-events';
 const RESET_SCOPE = 'local_event_store';
-// Business wording. The SDK detail (signed locally by the Braintree SDK) stays in the disputes Technical view.
-const SAMPLE_WEBHOOK_LABEL = 'Sample (made for this demo)';
 
 // Row titles for follow-up actions, so a presenter can see what each row did.
 // The original payment's preset name stays on the row as context.
@@ -171,12 +169,12 @@ function paymentMethodLabel(value) {
   return PAYMENT_METHOD_LABELS[canonical] || humanise(value) || '—';
 }
 
-// Unknown Braintree statuses never reach the business view as raw codes.
+// Unknown Braintree statuses never reach the page as raw codes.
 function readableThreeDSecureStatus(value) {
   return merchantLabels.threeDSecureStatusLabel(value);
 }
 
-// The Braintree status as recorded, for Technical view only.
+// The Braintree status as recorded. It sets the bank-check colour and is never shown as text.
 function rawThreeDSecureStatus(event) {
   const verification = event.threeDSecureVerification &&
     typeof event.threeDSecureVerification === 'object' &&
@@ -375,37 +373,8 @@ function isSampleRecord(event) {
   return event.sample === true;
 }
 
-// Dispute steps read the same as the Disputes page ("Finalise evidence").
-const DISPUTE_ACTION_LABELS = Object.freeze({
-  accept: 'Dispute accepted',
-  evidence: 'Evidence added',
-  finalize: 'Evidence finalised',
-});
-
-function eventTypeLabel(event) {
-  if (event.type === 'webhook') {
-    return isSampleRecord(event) ? SAMPLE_WEBHOOK_LABEL : 'Signed webhook';
-  }
-  if (event.type === 'dispute_search') {
-    return 'Dispute · found with the Disputes API';
-  }
-
-  const labels = {
-    route_resolution: 'Route decision',
-    transaction: 'Payment',
-    transaction_action: `Action · ${humanise(event.action) || 'Operation'}`,
-    three_d_secure: '3D Secure',
-    vault: 'Vault verification',
-    subscription: 'Subscription',
-    subscription_action: `Subscription · ${humanise(event.action) || 'Operation'}`,
-    dispute_action: DISPUTE_ACTION_LABELS[event.action] || `Dispute · ${humanise(event.action) || 'Operation'}`,
-  };
-
-  return labels[event.type] || humanise(event.type) || 'Recorded event';
-}
-
 // Plain scenario wording: a preset title when the scenario is known, otherwise
-// a description built from the event itself. Raw IDs stay in technical detail.
+// a description built from the event itself. Raw IDs are never shown.
 function scenarioLabelFor(event, presetTitles) {
   const preset = event.scenarioId ? presetTitles.get(event.scenarioId) : null;
   if (preset) return preset;
@@ -416,16 +385,6 @@ function scenarioLabelFor(event, presetTitles) {
   if (event.intent?.paymentType === 'one_time') return 'One-time payment';
   if (event.intent?.paymentType === 'recurring') return 'Recurring billing';
   return humanise(event.intent?.paymentType) || 'Manual';
-}
-
-function technicalReferenceFor(event) {
-  return [
-    event.scenarioId ? `Scenario ${event.scenarioId}` : null,
-    event.webhookKind ? `Webhook kind ${event.webhookKind}` : null,
-    event.disputeId ? `Dispute ${event.disputeId}` : null,
-    event.disputeReason ? `Reason code ${event.disputeReason}` : null,
-    `Type ${event.type || 'unknown'}`,
-  ].filter(Boolean).join(' · ');
 }
 
 // Later actions change where a payment is, so its row shows the latest
@@ -605,18 +564,13 @@ function buildDemoLogViewModel({
       rowTitle: actionTitle || scenarioLabel,
       rowContext: actionTitle ? scenarioLabel : paymentMethod,
       scenarioId: event.scenarioId || null,
-      technicalReference: technicalReferenceFor(event),
-      eventTypeLabel: eventTypeLabel(event),
       webhookExplanation: explainWebhookKind(event.webhookKind),
       categoryLabel: CATEGORY_BY_TYPE.get(event.type) || 'Activity',
       accountLabel: account.label,
-      accountId: account.raw,
       statusLabel: statusLabelForRow(event, statusRaw),
-      statusRaw,
       paymentMethodLabel: paymentMethod,
       threeDSecureLabel: threeDSecure.label,
       threeDSecureRecorded: threeDSecure.label !== 'Not recorded',
-      threeDSecureStatusRaw: rawThreeDSecureStatus(event),
       threeDSecureClass: threeDSecure.className,
       threeDSecureToneClass: `is-${threeDSecureTone(event, threeDSecure)}`,
       verificationLabel: accountCheckLabel(event.verified),
@@ -653,33 +607,13 @@ function buildDemoLogViewModel({
                         ? 'This account is no longer in use, so this payment is read-only.'
                         : 'The original route was not verified.',
       isFollowUp: Boolean(event.relatedEventId),
-      inspectorJson: JSON.stringify(event, null, 2),
       controlPanelUrl,
       // The one read-only charge whose refund or void happens in the Control
-      // Panel. Its link is shown to the business view too, not only the technical view.
+      // Panel. Its link is shown on the page.
       controlPanelOnly: Boolean(savedCardCharge && !sample && controlPanelUrl),
     };
   });
 
-  const historicalOptions = historicalGateways.map((gateway, index) =>
-    option(
-      gateway,
-      historicalGateways.length > 1
-        ? `Historical gateway ${index + 1}`
-        : 'Historical gateway',
-      gatewayFilter
-    )
-  );
-  const gatewayOptions = [
-    option(ALL_FILTER, 'All gateways', gatewayFilter),
-    ...(currentGateway
-      ? [option(currentGateway, 'Current gateway', gatewayFilter)]
-      : []),
-    ...historicalOptions,
-    ...(hasLegacy
-      ? [option(LEGACY_FILTER, 'Legacy · gateway not recorded', gatewayFilter)]
-      : []),
-  ];
   const currencyOptions = [
     option(ALL_FILTER, 'All currencies', currencyFilter),
     ...currencies.map((currency) => option(currency, currency, currencyFilter)),
@@ -702,13 +636,6 @@ function buildDemoLogViewModel({
       );
     }),
   ];
-  const viewOptions = [
-    option(VIEW_PAYMENTS, 'Payments, disputes and webhooks', viewFilter),
-    option(VIEW_ALL, 'Include route decisions', viewFilter),
-  ];
-  const hiddenNote = viewFilter === VIEW_PAYMENTS && hiddenCount > 0
-    ? `${hiddenCount} route ${hiddenCount === 1 ? 'decision' : 'decisions'} hidden in this view`
-    : '';
   // Only route decisions exist and the presenter chose no filter: nothing was
   // filtered out, so the empty state must not say it was.
   const filtersApplied = currencyFilter !== ALL_FILTER ||
@@ -720,13 +647,10 @@ function buildDemoLogViewModel({
     title: 'Activity',
     catalogAvailable: state.status === 'ok',
     catalogStatus: state.status || 'not_run',
-    currentGateway: currentGateway || 'Unavailable',
     selectedView: viewFilter,
     selectedGateway: gatewayFilter,
     selectedCurrency: currencyFilter,
     selectedAccount: accountFilter,
-    viewOptions,
-    gatewayOptions,
     currencyOptions,
     accountOptions,
     rows,
@@ -735,7 +659,6 @@ function buildDemoLogViewModel({
     visibleCount: rows.length,
     totalCount: inView.length,
     hiddenCount,
-    hiddenNote,
     hiddenRoutesOnly,
   };
 }

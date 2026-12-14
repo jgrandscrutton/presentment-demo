@@ -170,43 +170,35 @@ function memoryStorage(initial = {}) {
   };
 }
 
-test('the Business / Technical choice lasts for the browser session, defaults to Business, and validates input', () => {
-  const storage = memoryStorage();
+test('the console is Business only: common.js keeps no audience choice and writes no audience attribute', () => {
+  const storage = memoryStorage({ 'merchantCo.consoleView': 'technical' });
   const doc = fakeDocument();
   const context = loadCommonScript({ sessionStorage: storage, localStorage: memoryStorage(), document: doc });
   const demo = context.MerchantDemo;
 
-  assert.equal(demo.getAudience(context), 'business', 'business is the default');
-  demo.setAudience(doc, 'technical', context);
-  assert.equal(doc.attributes['data-audience'], 'technical');
-  assert.equal(storage.data[demo.AUDIENCE_KEY], 'technical');
-  assert.equal(demo.getAudience(context), 'technical');
-
-  assert.throws(() => demo.setAudience(doc, "admin", context), { name: "RangeError" });
-  assert.equal(demo.getAudience(context), 'technical', 'invalid input is ignored');
+  assert.equal(demo.setAudience, undefined, 'no setAudience');
+  assert.equal(demo.getAudience, undefined, 'no getAudience');
+  assert.equal(doc.attributes['data-audience'], undefined, 'no data-audience is written, even from an old stored value');
 });
 
-test('a choice for this session is applied before the page is shown, even without a DOM', () => {
-  const session = memoryStorage({ 'merchantCo.consoleView': 'technical', 'merchantCo.presenterBar': 'hidden' });
+test('the presenter bar choice is applied before the page is shown, even without a DOM', () => {
+  const session = memoryStorage({ 'merchantCo.presenterBar': 'hidden' });
   const doc = fakeDocument();
   loadCommonScript({ sessionStorage: session, localStorage: memoryStorage(), document: doc });
 
-  assert.equal(doc.attributes['data-audience'], 'technical');
   assert.equal(doc.classes.has('presenter-bar-hidden'), true);
 
-  // A new session starts on Business with the bar shown, even when an older
-  // browser store (localStorage) says Technical and hidden. Both choices use sessionStorage.
+  // A new session shows the bar, even when an older browser store (localStorage) says hidden.
   const newSession = fakeDocument();
   loadCommonScript({
     sessionStorage: memoryStorage(),
-    localStorage: memoryStorage({ 'merchantCo.consoleView': 'technical', 'merchantCo.presenterBar': 'hidden' }),
+    localStorage: memoryStorage({ 'merchantCo.presenterBar': 'hidden' }),
     document: newSession,
   });
-  assert.equal(newSession.attributes['data-audience'], 'business', 'a new session starts on Business');
   assert.equal(newSession.classes.has('presenter-bar-hidden'), false, 'a new session shows the presenter bar');
 
   const headless = loadCommonScript({});
-  assert.equal(headless.MerchantDemo.getAudience(headless), 'business', 'works with blocked storage');
+  assert.equal(headless.MerchantDemo.setPresenterBarHidden(null, true, headless), true, 'works with blocked storage');
 });
 
 test('the presenter bar choice is written to sessionStorage, not localStorage', () => {
@@ -221,14 +213,51 @@ test('the presenter bar choice is written to sessionStorage, not localStorage', 
   assert.equal(doc.classes.has('presenter-bar-hidden'), true);
 });
 
-test('the console header offers both views as buttons with pressed state', () => {
+test('the console header has no Business / Technical switch, and the head partial links no audience.css', () => {
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
-  assert.match(header, /data-audience-option="business"[^>]*aria-pressed="true"/);
-  assert.match(header, /data-audience-option="technical"[^>]*aria-pressed="false"/);
-  assert.match(header, /aria-label="Detail level"/);
+  assert.doesNotMatch(header, /audience-switch|audience-option|data-audience|Detail level|Technical/);
 
-  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'audience.css'), 'utf8');
-  assert.match(css, /html:not\(\[data-audience="technical"\]\) \[data-audience="technical"\]\s*{\s*display: none/);
+  const head = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'head.hbs'), 'utf8');
+  assert.doesNotMatch(head, /audience\.css/);
+});
+
+// The Business view is the only console view. These checks keep the switch,
+// the attribute and the stylesheet from coming back.
+function filesUnder(dir, extension) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return filesUnder(full, extension);
+    return entry.name.endsWith(extension) ? [full] : [];
+  });
+}
+
+test('no console view carries the audience switch, data-audience or audience.css', () => {
+  const views = ['demo.hbs', 'demo-log.hbs', 'demo-reports.hbs', 'demo-disputes.hbs', 'demo-preflight.hbs', 'demo-routes.hbs', 'forbidden.hbs', 'error.hbs']
+    .map((name) => path.join(ROOT, 'views', name));
+  const files = [...views, ...filesUnder(path.join(ROOT, 'views', 'partials', 'console'), '.hbs')];
+  assert.ok(files.length >= 10, 'the console views were found');
+  for (const file of files) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const pattern of [/data-audience/, /audience-switch/, /audience-option/, /audience\.css/]) {
+      assert.doesNotMatch(source, pattern, `${path.relative(ROOT, file)}: ${pattern}`);
+    }
+  }
+});
+
+test('no console script mentions the audience choice or the Technical view', () => {
+  const files = filesUnder(path.join(ROOT, 'public', 'scripts'), '.js');
+  assert.ok(files.some((file) => file.endsWith(path.join('console', 'common.js'))), 'common.js was found');
+  for (const file of files) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /data-audience|setAudience|AUDIENCE|audience|Technical view/, path.relative(ROOT, file));
+  }
+});
+
+test('no console stylesheet mentions data-audience or audience', () => {
+  const files = filesUnder(path.join(ROOT, 'public', 'css', 'console'), '.css');
+  assert.ok(files.length > 0, 'the console stylesheets were found');
+  for (const file of files) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /data-audience|audience/, path.relative(ROOT, file));
+  }
 });
 
 test('the header collapses into the Menu below one width, the same width the disclosure script uses', () => {
@@ -266,10 +295,9 @@ test('the navigation has the agreed sections and no in-console link to the old r
   assert.match(header, /<a class="brand" href="\/demo\/log">/, 'the logo opens Activity');
 });
 
-test('the runner preview markup marks technical detail for the Technical view', () => {
+test('the runner preview has no Technical-only request inspector', () => {
   const runner = fs.readFileSync(path.join(ROOT, 'views', 'demo.hbs'), 'utf8');
-  assert.match(runner, /<details class="inspector-details" data-audience="technical">\s*<summary>Request the browser sent/);
-  assert.match(runner, /<pre id="request-json">/);
+  assert.doesNotMatch(runner, /data-audience|inspector-details|request-json|Request the browser sent/);
 });
 
 test('storefront presenter bar partial is registered with the storefront engine', () => {
@@ -481,11 +509,9 @@ test('error pages load no start stylesheet and show one action from the copy tab
   assert.match(css, /\.error-actions \{[^}]*margin-top: var\(--space-3\);/);
 });
 
-test('the storefront explains Apple Pay in Safari only while Apple Pay is not offered, and names no browser it cannot verify', () => {
+test('the storefront wallet script names no browser it cannot verify and carries no availability note', () => {
   const script = fs.readFileSync(path.join(ROOT, '..', 'public', 'scripts', 'storefront-payment.js'), 'utf8');
-  assert.match(script, /if \(!results\[3\]\.value\) notes\.push\('Apple Pay appears in Safari on Apple devices, on secure \(HTTPS\) pages\.'\);/);
-  assert.match(script, /if \(!results\[4\]\.value\) notes\.push\('Google Pay appears in supported browsers when enabled for this store\.'\);/);
-  assert.doesNotMatch(script, /Apple Pay and Google Pay appear on supported devices/);
+  assert.doesNotMatch(script, /data-wallet-availability/);
   assert.doesNotMatch(script, /Chrome/);
 });
 
@@ -503,12 +529,6 @@ test('progress text during a card payment uses the neutral busy colour, and only
   assert.match(busy[1], /color: #2C2E2F/);
 });
 
-test('the selected Business / Technical chip follows the html data-audience attribute, not aria-pressed', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'audience.css'), 'utf8');
-  assert.match(css, /html\[data-audience="business"\] \[data-audience-option="business"\],\s*html\[data-audience="technical"\] \[data-audience-option="technical"\] \{/);
-  assert.doesNotMatch(css, /aria-pressed="true"\]/, 'the chip no longer depends on aria-pressed');
-});
-
 test('the console uses the storefront indigo accent, with one focus ring and no blue', () => {
   const tokens = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'tokens.css'), 'utf8');
   assert.match(tokens, /--color-accent:\s*#2e2da8;/);
@@ -518,7 +538,7 @@ test('the console uses the storefront indigo accent, with one focus ring and no 
   assert.match(tokens, /--color-primary-soft:\s*var\(--color-accent-soft\);/);
   assert.match(tokens, /--color-accent-decor:\s*#6c6bdd;/);
   assert.match(tokens, /--text-3xl:\s*40px;/);
-  for (const file of ['tokens.css', 'base.css', 'audience.css']) {
+  for (const file of ['tokens.css', 'base.css']) {
     const source = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', file), 'utf8');
     // The old blue is written with a character class so this file does not
     // itself trip a plain-text grep for the retired colour.
@@ -627,7 +647,7 @@ test('the recurring proof row names the payment type, not a Braintree field', ()
   const view = fs.readFileSync(path.join(ROOT, 'views', 'demo.hbs'), 'utf8');
   assert.doesNotMatch(view, /Sent to Braintree as/);
   assert.match(view, /<div><dt>Charge type<\/dt><dd id="transaction-source-proof">—<\/dd><\/div>/);
-  assert.match(view, /<div data-audience="technical"><dt>Technical value<\/dt><dd><code id="transaction-source-code">/, 'the code value stays technical');
+  assert.doesNotMatch(view, /data-audience|Technical value|transaction-source-code/, 'the raw code value is not shown in the Business view');
 });
 
 test('the forbidden page carries the brand and the demo footer, names no URL, and links no console page', () => {
