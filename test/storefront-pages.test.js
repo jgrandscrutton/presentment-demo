@@ -1,5 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const devices = require('../data/devices');
 const { quote, total, basketItems } = require('../services/storefront-quote');
 
@@ -116,17 +118,15 @@ test('the basket summary runs Total, Pay Later, Checkout, then the express payme
   assert.ok(!/href="#"/.test(cart.text));
 });
 
-test('the basket puts the wallet note after the PayPal buttons, and the note is Technical-only', async () => {
+test('the basket puts Checkout before the PayPal buttons, and shows no wallet availability note', async () => {
   const request = browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const cart = await request('/cart');
   const paypalAt = cart.text.indexOf('data-paypal-buttons');
-  const availabilityAt = cart.text.indexOf('data-wallet-availability');
   const checkoutAt = cart.text.indexOf('class="btn btn-primary cart-checkout"');
-  assert.ok(paypalAt > 0 && availabilityAt > 0 && checkoutAt > 0);
+  assert.ok(paypalAt > 0 && checkoutAt > 0);
   assert.ok(checkoutAt < paypalAt, 'Checkout comes before the PayPal buttons');
-  assert.ok(paypalAt < availabilityAt, 'the wallet note comes after the PayPal buttons');
-  assert.match(cart.text, /<p data-wallet-availability class="payment-demo-note" data-audience="technical">/);
+  assert.doesNotMatch(cart.text, /data-wallet-availability|data-audience/);
 });
 
 test('the basket is titled Your basket, with Continue shopping as a text link under the items', async () => {
@@ -229,7 +229,7 @@ test('no shopper page carries an unbacked delivery, returns or support offer', a
   }
 });
 
-// The confirmation page renders with a fixed order, so the Technical-only rule is tested without a payment.
+// The confirmation page renders with a fixed order, so its receipt rule is tested without a payment.
 function renderConfirmation(order) {
   return new Promise((resolve, reject) => {
     app.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order }, (error, html) => (error ? reject(error) : resolve(html)));
@@ -244,7 +244,7 @@ test('the confirmation page has one heading, Order confirmed, and labels the tot
   assert.doesNotMatch(html, /Total paid/);
   assert.doesNotMatch(html, /Thank you for your order!<\/h2>/);
   assert.match(html, /Thank you for your order\. Your payment has been processed successfully\./);
-  const template = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'views', 'checkout-confirmation.hbs'), 'utf8');
+  const template = fs.readFileSync(path.join(__dirname, '..', 'views', 'checkout-confirmation.hbs'), 'utf8');
   assert.doesNotMatch(template, /<h2/, 'the confirmation page has no second heading');
 });
 
@@ -256,22 +256,13 @@ test('the confirmation shows size and colour only when the line has them', async
   assert.match(device, /<p class="co-summary-meta">256GB · Black Eclipse × 1<\/p>/);
 });
 
-test('the confirmation page hides the transaction ID in Business view and shows it only in Technical view', async () => {
+test('the confirmation page never shows the transaction ID', async () => {
   const html = await renderConfirmation({ transactionId: 'preview-txn-0001', total: 1199, cart: [] });
-  const line = '<p class="payment-receipt" data-audience="technical">Transaction: <strong>preview-txn-0001</strong></p>';
-  assert.ok(html.includes(line), 'the transaction line is still in the markup for the Technical view');
-  // The rule the storefront relies on lives once, in the storefront-wide style.css: the line is display:none unless
-  // common.js has set data-audience="technical" on <html>. The confirmation page no longer repeats it.
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const rule = 'html:not([data-audience="technical"]) [data-audience="technical"] { display: none !important; }';
-  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
-  assert.ok(css.includes(rule), 'the storefront-wide rule in style.css hides the Technical-only line in Business view');
-  assert.equal(html.includes(rule), false, 'the confirmation page does not repeat the rule');
+  assert.doesNotMatch(html, /preview-txn-0001/);
+  assert.doesNotMatch(html, /Transaction:/);
+  assert.match(html, /Order summary/, 'the rest of the receipt still renders');
 });
 
-const fs = require('node:fs');
-const path = require('node:path');
 const readFile = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('a failed payment setup or quote hides the billing terms and consent, so "Preparing" never stays on screen', () => {
@@ -320,4 +311,13 @@ test('the home Pay Later band is slim: 10px or less of vertical padding around t
   assert.ok(band, 'the band keeps one padding rule');
   assert.ok(Number(band[1]) <= 10, `band padding ${band[1]}px is more than 10px`);
   assert.match(css, /\[data-paylater-band\] \[data-paylater-message\]:not\(\[hidden\]\) \{ aspect-ratio: 20 \/ 1; \}/, 'the message still reserves its 20/1 height');
+});
+
+test('no storefront view carries an audience attribute, so nothing is hidden by a Business or Technical switch', () => {
+  const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+  const files = walk(path.join(__dirname, '..', 'views'));
+  assert.ok(files.length > 10, 'the views are found');
+  for (const file of files) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /data-audience|Technical/, `${path.relative(path.join(__dirname, '..'), file)} has no audience or Technical wording`);
+  }
 });

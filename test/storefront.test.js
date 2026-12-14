@@ -145,7 +145,9 @@ test('successful Braintree payment records a receipt and clears the paid basket'
   assert.equal(sales.at(-1).amount, device.storage[0].upfrontPrice.toFixed(2));
   assert.equal(sales.at(-1).merchantAccountId, 'gbp-sandbox');
   assert.equal(sales.at(-1).options.submitForSettlement, true);
-  assert.match((await request('/checkout/confirmation')).text, /sandbox-transaction/);
+  const confirmation = (await request('/checkout/confirmation')).text;
+  assert.match(confirmation, /Your payment has been processed successfully/);
+  assert.doesNotMatch(confirmation, /sandbox-transaction/, 'the transaction ID is not shown to the shopper');
   assert.match((await request('/cart')).text, /Your basket is empty/);
   const count = sales.length;
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-approved' })).status, 200);

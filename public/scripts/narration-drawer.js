@@ -13,16 +13,12 @@
 
   var OPEN_KEY = 'merchantCo.narrationOpen';
   var LOG_KEY = 'merchantCo.narrationLog';
-  // The same key as the console's Business/Technical choice (common.js), so one choice follows the presenter.
-  var DETAIL_KEY = 'merchantCo.consoleView';
-  var DETAILS = ['business', 'technical'];
-  var DEFAULT_DETAIL = 'business';
   var KINDS = ['done', 'success', 'error', 'info'];
   var MAX_STEPS = 30;
   var MAX_TEXT = 300;
 
   var doc = root.document;
-  var memory = { log: null, open: null, detail: null };
+  var memory = { log: null, open: null };
 
   function storage() {
     try { return root.sessionStorage || null; } catch (error) { return null; }
@@ -54,11 +50,6 @@
 
   function writeLog(steps) {
     write(LOG_KEY, 'log', JSON.stringify(steps.slice(-MAX_STEPS)));
-  }
-
-  function detail() {
-    var stored = read(DETAIL_KEY, 'detail');
-    return DETAILS.indexOf(stored) >= 0 ? stored : DEFAULT_DETAIL;
   }
 
   function isOpen() {
@@ -101,7 +92,6 @@
       var body = element('div', 'narration-body');
       body.appendChild(element('p', 'narration-title', step.title));
       body.appendChild(element('p', 'narration-business', step.business));
-      if (step.technical) body.appendChild(element('p', 'narration-technical', step.technical));
       var time = element('time', 'narration-time', formatTime(step.at));
       if (step.at) time.setAttribute('datetime', step.at);
       item.appendChild(marker);
@@ -133,21 +123,6 @@
     else drawer.scrollTop = top;
   }
 
-  function setDetail(value) {
-    var choice = DETAILS.indexOf(value) >= 0 ? value : DEFAULT_DETAIL;
-    write(DETAIL_KEY, 'detail', choice);
-    var drawer = $('narration-drawer');
-    if (drawer) drawer.setAttribute('data-detail', choice);
-    var buttons = doc && doc.querySelectorAll ? doc.querySelectorAll('[data-narration-detail]') : [];
-    for (var index = 0; index < buttons.length; index += 1) {
-      buttons[index].setAttribute('aria-pressed', buttons[index].getAttribute('data-narration-detail') === choice ? 'true' : 'false');
-    }
-    // The same choice switches the page's Business and Technical lines (common.js), so the shop and the drawer change together.
-    var shared = root.MerchantDemo;
-    if (shared && typeof shared.setAudience === 'function') shared.setAudience(doc, choice, root);
-    return choice;
-  }
-
   function applyOpen(open) {
     var drawer = $('narration-drawer');
     if (drawer) drawer.hidden = !open;
@@ -177,14 +152,13 @@
   }
 
   // The one entry point. Storefront code calls it for each real event:
-  // step({ title, business, technical, kind }).
+  // step({ title, business, kind }).
   function step(input) {
     if (!input || typeof input !== 'object') return null;
     var kind = KINDS.indexOf(input.kind) >= 0 ? input.kind : 'done';
     var entry = {
       title: text(input.title, 80),
       business: text(input.business),
-      technical: text(input.technical),
       kind: kind,
       at: new Date().toISOString(),
     };
@@ -206,7 +180,6 @@
     var writable = Boolean(doc.querySelector && doc.querySelector('[data-storefront-payment]'));
     drawer.setAttribute('data-writable', writable ? 'true' : 'false');
     if (writable) writeLog([]);
-    setDetail(detail());
     applyOpen(isOpen());
     render();
 
@@ -216,12 +189,6 @@
     if (closeButton) closeButton.addEventListener('click', function (event) { close(!(event && event.detail > 0)); });
     var clearButton = $('narration-clear');
     if (clearButton) clearButton.addEventListener('click', clear);
-    var buttons = doc.querySelectorAll('[data-narration-detail]');
-    for (var index = 0; index < buttons.length; index += 1) {
-      buttons[index].addEventListener('click', function (event) {
-        setDetail(event.currentTarget.getAttribute('data-narration-detail'));
-      });
-    }
     doc.addEventListener('keydown', function (event) {
       if ((event.key === 'Escape' || event.key === 'Esc') && isOpen()) close(true);
     });
@@ -234,7 +201,6 @@
     close: close,
     toggle: toggle,
     isOpen: isOpen,
-    setDetail: setDetail,
     readLog: readLog,
     init: init,
   };

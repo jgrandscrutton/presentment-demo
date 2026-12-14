@@ -12,7 +12,6 @@
     {{#if order.localPayment}}<p class="confirmation-note">Charged in euros: {{euro order.localPayment.amount}} at a demo exchange rate of {{order.localPayment.rate}}. No real money moves.</p>{{/if}}
 
     <div class="confirmation-receipt">
-      {{#if order.transactionId}}<p class="payment-receipt" data-audience="technical">Transaction: <strong>{{order.transactionId}}</strong></p>{{/if}}
       <h3 class="confirmation-receipt-title">Order summary</h3>
       {{#each order.cart}}
       <div class="co-summary-item">

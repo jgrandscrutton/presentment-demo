@@ -44,7 +44,7 @@ function el(options = {}) {
 // Builds the page the script expects: a payment container, the card form, the save box (checkout only), the Pay by bank panel and the wallet slots.
 function page({ kind = 'cart', saveCard = false } = {}) {
   const container = el({ dataset: { storefrontPayment: '', kind } });
-  const feedback = el(), cardFeedback = el(), cardSubmit = el(), wallets = el(), paypalRoot = el(), availability = el();
+  const feedback = el(), cardFeedback = el(), cardSubmit = el(), wallets = el(), paypalRoot = el();
   const expressLabel = el({ hidden: true });
   const form = el();
   const local = el({ hidden: true });
@@ -59,7 +59,7 @@ function page({ kind = 'cart', saveCard = false } = {}) {
   local.queryAll['[data-local-method]'] = [ideal, bancontact];
   container.query = {
     '[data-payment-feedback]': feedback, '[data-card-feedback]': cardFeedback, '[data-card-submit]': cardSubmit, '[data-card-form]': form,
-    '[data-express-wallets]': wallets, '[data-paypal-buttons]': paypalRoot, '[data-wallet-availability]': availability,
+    '[data-express-wallets]': wallets, '[data-paypal-buttons]': paypalRoot,
     '[data-express-label]': expressLabel, '[data-local-payments]': local, '[data-local-feedback]': localFeedback,
     '[data-saved-methods]': savedRoot,
     ...(saveCard ? { '[data-save-card]': saveBox } : {}),
@@ -284,7 +284,7 @@ test('the euro charge uses en-GB formatting with a thousands separator', async (
   assert.equal(parts.localCopy.textContent, 'Charged in euros: €1,414.82 at a demo exchange rate of 1.18 euros to the pound. No real money moves.');
 });
 
-test('a Pay by bank start failure says the bank payment could not start, and the Technical line carries Braintree\'s code', async () => {
+test('a Pay by bank start failure says the bank payment could not start, and the drawer shows no Braintree code', async () => {
   const parts = page();
   const log = mount(parts, { localPayment: { amount: '13.92', currency: 'EUR', rate: '1.18', methods: ['ideal'] }, lpStartFails: true });
   await flush();
@@ -297,24 +297,24 @@ test('a Pay by bank start failure says the bank payment could not start, and the
   assert.deepEqual(step, {
     title: 'Bank payment did not start', kind: 'error',
     business: 'The bank payment could not start. This Sandbox may not have iDEAL or Bancontact switched on for the euro account.',
-    technical: 'localPayment.startPayment: LOCAL_PAYMENT_START_FAILED',
   });
+  assert.equal(JSON.stringify(log.steps).includes('LOCAL_PAYMENT_START_FAILED'), false, 'Braintree\'s code stays out of the drawer');
   assert.equal(JSON.stringify(log.steps).includes('buyer@example.test'), false, 'the raw email never reaches the panel');
 });
 
-test('a Google Pay create failure is narrated with the error code, and no Google Pay button is offered', async () => {
+test('a Google Pay create failure is narrated in plain words, and no Google Pay button is offered', async () => {
   const log = mount(page(), { googleError: 'GOOGLE_PAY_NOT_ENABLED', secureContext: true });
   await flush();
   const step = stepNamed(log, 'Google Pay unavailable');
   assert.deepEqual(step, {
     title: 'Google Pay unavailable', kind: 'info',
     business: 'Google Pay is not offered on this checkout.',
-    technical: 'googlePayment.create: GOOGLE_PAY_NOT_ENABLED',
   });
+  assert.equal(JSON.stringify(log.steps).includes('GOOGLE_PAY_NOT_ENABLED'), false, 'Braintree\'s code stays out of the drawer');
   assert.equal(log.steps.some(item => item.title === 'Google Pay ready'), false, 'no Google Pay readiness is claimed');
 });
 
-// Narration stays on the plain API: title, business, technical and kind only
+// Narration stays on the plain API: title, business and kind only
 
 test('every step the storefront script reports uses the plain drawer API', async () => {
   const parts = page();
@@ -324,7 +324,7 @@ test('every step the storefront script reports uses the plain drawer API', async
   await flush();
   assert.ok(log.steps.length > 0);
   for (const step of log.steps) {
-    for (const key of Object.keys(step)) assert.ok(['title', 'business', 'technical', 'kind'].includes(key), `${step.title} carries ${key}`);
+    for (const key of Object.keys(step)) assert.ok(['title', 'business', 'kind'].includes(key), `${step.title} carries ${key}`);
     assert.ok(['info', 'done', 'success', 'error'].includes(step.kind), step.kind);
   }
   assert.doesNotMatch(scriptSource, /setStage|technicalOnly|redact|trace|scenario|journey/i);
@@ -432,12 +432,12 @@ test('the payment step runs the button payments, then Pay by card, then Pay by b
   assert.doesNotMatch(checkout.replace(/\{\{!--[\s\S]*?--\}\}/g, ''), /Express checkout/);
 });
 
-test('the express block is one partial, in order: saved methods, PayPal, wallets, a Technical-only note, then feedback', () => {
+test('the express block is one partial, in order: saved methods, PayPal, wallets, then feedback', () => {
   const partial = view('partials/express-checkout.hbs');
-  const order = ['<div class="express-block">', 'data-saved-methods', 'data-paypal-buttons', 'data-express-wallets', 'data-wallet-availability', 'data-payment-feedback'].map(marker => partial.indexOf(marker));
+  const order = ['<div class="express-block">', 'data-saved-methods', 'data-paypal-buttons', 'data-express-wallets', 'data-payment-feedback'].map(marker => partial.indexOf(marker));
   assert.ok(order.every(index => index !== -1), 'every part is present');
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'the parts come in the planned order');
-  assert.match(partial, /<p data-wallet-availability class="payment-demo-note" data-audience="technical"><\/p>/, 'the wallet note is Technical-only');
+  assert.doesNotMatch(partial, /data-wallet-availability|data-audience/, 'the express block has no wallet availability note');
   assert.match(partial, /<p data-payment-feedback class="payment-feedback" role="status" aria-live="polite">Loading secure payment options…<\/p>/);
 });
 
@@ -446,7 +446,7 @@ test('the device page, basket and checkout payment include the shared block insi
     const text = view(name);
     assert.match(text, /\{\{> express-checkout\}\}/, `${name} includes the partial`);
     assert.ok(text.indexOf('data-storefront-payment') < text.indexOf('{{> express-checkout}}'), `${name} includes it inside the payment container`);
-    assert.doesNotMatch(text, /<p data-wallet-availability/, `${name} takes its wallet note from the partial`);
+    assert.doesNotMatch(text, /data-wallet-availability/, `${name} has no wallet availability note of its own`);
   }
 });
 
@@ -457,13 +457,12 @@ test('the express label sits above the wallets on the device page and the basket
   assert.doesNotMatch(view('cart.hbs'), /data-stage/);
 });
 
-test('the stylesheet hides Technical-only detail in Business view, and the layout loads the view setting before first paint', () => {
+test('the stylesheet has no audience rules, and the layout still loads the shared console script for the presenter bar', () => {
   const css = fs.readFileSync(path.join(root, 'public', 'css', 'style.css'), 'utf8');
-  assert.match(css, /html:not\(\[data-audience="technical"\]\) \[data-audience="technical"\] \{ display: none !important; \}/);
+  assert.doesNotMatch(css, /data-audience/, 'no rule hides or shows by audience');
   assert.match(css, /\.local-method-options \{ display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; \}/);
   assert.doesNotMatch(css, /scenario-/);
-  assert.match(view('partials/express-checkout.hbs'), /data-wallet-availability class="payment-demo-note" data-audience="technical"/, 'the wallet note is Technical-only on every page that shows it');
   const layout = view('layouts/main.hbs');
   const head = layout.slice(0, layout.indexOf('</head>'));
-  assert.match(head, /<script src="\/scripts\/console\/common\.js"><\/script>/, 'common.js sets data-audience in the head');
+  assert.match(head, /<script src="\/scripts\/console\/common\.js"><\/script>/, 'common.js stays in the head for the presenter bar');
 });

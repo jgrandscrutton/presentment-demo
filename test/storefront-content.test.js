@@ -189,18 +189,16 @@ test('device prices use the grouped format, and the raw amounts stay in data att
   assert.match(detail, /data-paylater-amount="1199"/);
 });
 
-test('the device page puts the wallet note after the PayPal buttons and marks it for the Technical view only', async () => {
+test('the device page shows the PayPal buttons and no wallet availability note', async () => {
   const detail = (await browser()('/devices/iphone-16-pro')).text;
-  const paypalAt = detail.indexOf('data-paypal-buttons');
-  const noteAt = detail.indexOf('data-wallet-availability');
-  assert.ok(paypalAt > 0 && noteAt > 0);
-  assert.ok(paypalAt < noteAt, 'the wallet note comes after the PayPal buttons');
-  assert.match(detail, /<p data-wallet-availability class="payment-demo-note" data-audience="technical"><\/p>/);
+  assert.ok(detail.indexOf('data-paypal-buttons') > 0);
+  assert.doesNotMatch(detail, /data-wallet-availability/);
+  assert.doesNotMatch(detail, /data-audience/);
 });
 
-test('the transaction ID on the confirmation page is Technical only', () => {
+test('the confirmation page shows no transaction ID', () => {
   const confirmation = read('views/checkout-confirmation.hbs');
-  assert.match(confirmation, /<p class="payment-receipt" data-audience="technical">Transaction: <strong>/);
+  assert.doesNotMatch(confirmation, /Transaction:|payment-receipt|transactionId/);
 });
 
 test('the consent text names no page the shopper cannot see, and uses the pence format', () => {

@@ -131,11 +131,27 @@ test('the drawer hears only real events: token, PayPal and Pay Later ready, and 
   assert.deepEqual(titles, ['Payment connection ready', 'PayPal ready', 'Returning PayPal customer', 'Pay Later available']);
   const token = returning.narrations[0];
   assert.equal(token.business, 'Connected to Braintree for a returning customer.');
-  assert.equal(token.technical, 'clientToken.generate with customerId');
 
   const plain = await runStorefrontPayment({ kind: 'device', returningPayPal: false });
   assert.deepEqual(plain.narrations.map(step => step.title), ['Payment connection ready', 'PayPal ready', 'Pay Later available']);
   assert.equal(plain.narrations[0].business, 'Connected to Braintree.');
+});
+
+test('every narrated step carries only a title, business wording and a kind, with no Braintree wording', async () => {
+  const returning = await runStorefrontPayment({ kind: 'device', returningPayPal: true });
+  const plain = await runStorefrontPayment({ kind: 'cart', returningPayPal: false });
+  const steps = [...returning.narrations, ...plain.narrations];
+  assert.ok(steps.length >= 4);
+  for (const step of steps) {
+    assert.deepEqual(Object.keys(step).sort(), ['business', 'kind', 'title'], `${step.title} carries only the business fields`);
+  }
+});
+
+test('no storefront script passes a technical field to narrate, or mentions a Technical view', () => {
+  for (const file of ['public/scripts/storefront-payment.js', 'public/scripts/storefront.js', 'public/scripts/narration-drawer.js']) {
+    const source = read(file);
+    assert.doesNotMatch(source, /technical/i, `${file} has no technical wording`);
+  }
 });
 
 test('pages without a payment container add nothing to the drawer, so order confirmation ends on Order confirmed', async () => {
@@ -225,11 +241,6 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
   toggle.focused = false;
   toggle.focus = () => { toggle.focused = true; };
   const closeButton = fakeElement();
-  const detailButtons = ['business', 'technical'].map(name => {
-    const button = fakeElement();
-    button.setAttribute('data-narration-detail', name);
-    return button;
-  });
   const documentListeners = {};
   const drawer = fakeElement();
   byId['narration-drawer'] = drawer;
@@ -248,7 +259,6 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
     },
     querySelectorAll: selector => {
       if (selector === '[data-narration-toggle]') return [toggle];
-      if (selector === '[data-narration-detail]') return detailButtons;
       return [];
     },
     createElement: () => fakeElement(),
@@ -267,12 +277,11 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
   context.window = context;
   vm.createContext(context);
   vm.runInContext(read('public/scripts/narration-drawer.js'), context);
-  return { api: context.MerchantNarration, drawer, toggle, closeButton, detailButtons, byId, documentListeners, sessionStorage, context };
+  return { api: context.MerchantNarration, drawer, toggle, closeButton, byId, documentListeners, sessionStorage, context };
 }
 
 const LOG = 'merchantCo.narrationLog';
 const OPEN = 'merchantCo.narrationOpen';
-const DETAIL = 'merchantCo.consoleView';
 const seedLog = steps => JSON.stringify(steps);
 
 test('the drawer starts closed, and an open choice is remembered across pages in the session', () => {
@@ -312,7 +321,7 @@ test('steps are appended from real calls only, unknown kinds fall back to done, 
   assert.equal(page.api.step(null), null);
   assert.equal(page.api.step('text'), null);
   assert.equal(page.api.readLog().length, 0, 'nothing appears until a real event');
-  page.api.step({ title: 'Card fields ready', business: 'Card details go straight to Braintree.', technical: 'hostedFields.create', kind: 'mystery' });
+  page.api.step({ title: 'Card fields ready', business: 'Card details go straight to Braintree.', kind: 'mystery' });
   const [first] = page.api.readLog();
   assert.equal(first.kind, 'done');
   assert.match(first.at, /^\d{4}-\d{2}-\d{2}T/);
@@ -325,27 +334,24 @@ test('steps are appended from real calls only, unknown kinds fall back to done, 
 
 test('the newest info step is the current (blue) one, and an earlier info step reads as done', () => {
   const page = drawerPage({ payment: true });
-  page.api.step({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree.', technical: 'transaction.sale', kind: 'info' });
+  page.api.step({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree.', kind: 'info' });
   const list = page.byId['narration-steps'];
   assert.match(list.children[0].className, /is-current/);
   page.api.step({ title: 'Payment approved', business: 'Braintree approved the payment.', kind: 'success' });
   assert.doesNotMatch(list.children[0].className, /is-current/);
   assert.match(list.children[0].className, /is-done/);
   assert.match(list.children[1].className, /is-success/);
-  assert.equal(list.children[0].children[1].children[2].textContent, 'transaction.sale', 'the technical line is in the DOM for the Technical view');
+  assert.equal(list.children[0].children[1].children.length, 2, 'each step shows its title and business line, and nothing else');
 });
 
-test('Business is the default for a new session, and only the two known choices are stored', () => {
-  const fresh = drawerPage();
-  assert.equal(fresh.drawer.getAttribute('data-detail'), 'business');
-  assert.equal(fresh.detailButtons[0].getAttribute('aria-pressed'), 'true');
-  fresh.api.setDetail('technical');
-  assert.equal(fresh.sessionStorage.data[DETAIL], 'technical');
-  assert.equal(fresh.drawer.getAttribute('data-detail'), 'technical');
-  assert.equal(fresh.detailButtons[1].getAttribute('aria-pressed'), 'true');
-  fresh.api.setDetail('console');
-  assert.equal(fresh.sessionStorage.data[DETAIL], 'business', 'an unknown value falls back to Business');
-  assert.equal(drawerPage({ storage: { [DETAIL]: 'nonsense' } }).drawer.getAttribute('data-detail'), 'business');
+test('the drawer has no Business or Technical switch and stores no detail choice', () => {
+  const script = read('public/scripts/narration-drawer.js');
+  const css = read('public/css/narration.css');
+  const layout = read('views/layouts/main.hbs');
+  const aside = layout.match(/<aside class="narration-drawer"[\s\S]*?<\/aside>/)[0];
+  assert.doesNotMatch(aside, /Business|Technical|data-detail|narration-detail/, 'the drawer markup has no detail switch');
+  assert.doesNotMatch(script, /setDetail|DETAIL_KEY|DETAILS|consoleView|setAudience|technical|data-narration-detail/, 'the drawer script has no detail choice');
+  assert.doesNotMatch(css, /narration-detail|narration-technical|data-detail/, 'the drawer stylesheet has no detail rules');
 });
 
 test('Escape closes the open drawer and returns focus to the toggle', () => {
@@ -479,29 +485,9 @@ test('the drawer opens on the left when the page says so, and the default stays 
   const css = read('public/css/narration.css');
   assert.match(css, /\.narration-drawer\[data-drawer-side="left"\] \{\s*left: 16px;\s*right: auto;\s*\}/);
   const layout = read('views/layouts/main.hbs');
-  assert.match(layout, /<aside class="narration-drawer" id="narration-drawer" data-detail="business" data-writable="false" aria-labelledby="narration-heading" data-drawer-side="\{\{drawerSide\}\}" hidden>/);
+  assert.match(layout, /<aside class="narration-drawer" id="narration-drawer" data-writable="false" aria-labelledby="narration-heading" data-drawer-side="\{\{drawerSide\}\}" hidden>/);
   const base = css.match(/\.narration-drawer \{([^}]*)\}/)[1];
   assert.match(base, /right: 16px;/, 'the base rule is unchanged');
-});
-
-test('choosing Business or Technical in the drawer also switches the page audience', () => {
-  const calls = [];
-  const demo = { setAudience: (doc, audience, target) => calls.push({ audience, hasDocument: Boolean(doc), target }) };
-  const page = drawerPage({ demo });
-  page.api.setDetail('technical');
-  assert.equal(calls.length >= 1, true);
-  const last = calls.at(-1);
-  assert.equal(last.audience, 'technical');
-  assert.equal(last.hasDocument, true);
-  assert.ok(last.target && last.target.MerchantNarration, 'the helper gets the window, where the drawer lives');
-  page.api.setDetail('business');
-  assert.equal(calls.at(-1).audience, 'business');
-});
-
-test('the drawer still works on a page without the shared helper', () => {
-  const page = drawerPage();
-  assert.doesNotThrow(() => page.api.setDetail('technical'));
-  assert.equal(page.drawer.getAttribute('data-detail'), 'technical');
 });
 
 test('a new step scrolls the open panel to the newest step, and a closed panel does not scroll', () => {
@@ -554,6 +540,6 @@ test('the drawer has no stage tracker, request and response blocks, or Technical
   const css = read('public/css/narration.css');
   assert.doesNotMatch(script, /setStage|redact|technicalOnly|narration-stage|narration-raw|narration-compare/);
   assert.doesNotMatch(css, /narration-stages|narration-stage|narration-raw|narration-pre|narration-compare/);
-  assert.doesNotMatch(css, /data-detail="technical"\] \{/, 'Technical view keeps the same width');
+  assert.doesNotMatch(css, /data-detail="technical"\] \{/, 'no Technical width change');
   assert.match(css, /\.narration-drawer \{[^}]*width: 340px;/);
 });

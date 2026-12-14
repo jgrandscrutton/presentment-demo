@@ -116,32 +116,6 @@
   padding: 10px 16px;
 }
 
-.narration-detail {
-  background: #f2f3f7;
-  border-radius: 8px;
-  display: inline-flex;
-  padding: 2px;
-}
-
-.narration-detail button {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  color: #4b5160;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  min-height: 32px;
-  padding: 0 10px;
-}
-
-.narration-detail button[aria-pressed="true"] {
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.12);
-  color: #2e2da8;
-}
-
 .narration-empty {
   color: #4b5160;
   padding: 16px;
@@ -187,18 +161,6 @@
 .narration-business {
   color: #2c2e2f;
   margin-top: 2px;
-}
-
-.narration-technical {
-  color: #5b6170;
-  display: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  margin-top: 4px;
-}
-
-.narration-drawer[data-detail="technical"] .narration-technical {
-  display: block;
 }
 
 .narration-time {

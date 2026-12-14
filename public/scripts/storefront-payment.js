@@ -105,15 +105,15 @@
   }
   // Braintree's answer as the server reports it. Unknown statuses use the plain fallback line.
   function braintreeAnswer(status) {
-    if (!status) return { title: 'Payment approved', business: 'Braintree approved the payment.', technical: 'transaction.sale: approved', kind: 'success' };
-    if (status === 'active') return { title: 'Plan accepted', business: 'Braintree accepted the plan.', technical: 'subscription: active', kind: 'success' };
-    if (status === 'setup_pending') return { title: 'Plan accepted', business: 'Braintree accepted the plan. Recurring billing is being set up.', technical: 'subscription: setup_pending', kind: 'success' };
-    return { title: 'Braintree answered', business: 'The payment record has the details.', technical: `billingStatus: ${status}`, kind: 'done' };
+    if (!status) return { title: 'Payment approved', business: 'Braintree approved the payment.', kind: 'success' };
+    if (status === 'active') return { title: 'Plan accepted', business: 'Braintree accepted the plan.', kind: 'success' };
+    if (status === 'setup_pending') return { title: 'Plan accepted', business: 'Braintree accepted the plan. Recurring billing is being set up.', kind: 'success' };
+    return { title: 'Braintree answered', business: 'The payment record has the details.', kind: 'done' };
   }
   async function complete(nonce, options = {}) {
     feedback.classList.add('is-busy');
     feedback.textContent = 'Processing securely…';
-    narrate({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree to take the payment.', technical: recurring ? 'paymentMethod.create, subscription.create' : 'transaction.sale', kind: 'info' });
+    narrate({ title: 'Payment sent to Braintree', business: 'Our server is asking Braintree to take the payment.', kind: 'info' });
     let result;
     try {
       result = await request('/api/storefront/pay', {
@@ -124,11 +124,11 @@
         email: container.querySelector('[data-billing-email]')?.value || undefined,
       });
     } catch (error) {
-      narrate({ title: 'Payment not completed', business: 'The payment did not go through. The payment record has the details.', technical: 'transaction.sale: not approved', kind: 'error' });
+      narrate({ title: 'Payment not completed', business: 'The payment did not go through. The payment record has the details.', kind: 'error' });
       throw error;
     }
     narrate(braintreeAnswer(result.billingStatus));
-    narrate({ title: 'Order confirmed', business: 'Your order is confirmed.', technical: 'checkout confirmation page', kind: 'success' });
+    narrate({ title: 'Order confirmed', business: 'Your order is confirmed.', kind: 'success' });
     if (options.redirect !== false) window.location.assign(result.redirect);
     return result;
   }
@@ -146,12 +146,12 @@
         billingAddress: activeQuote.billingAddress, onLookupComplete: (_data, next) => next(),
       });
     } catch (error) {
-      narrate({ title: 'Bank check did not complete', business: 'The payment was not sent. Try again or use another payment method.', technical: 'threeDSecure.verifyCard: error', kind: 'error' });
+      narrate({ title: 'Bank check did not complete', business: 'The payment was not sent. Try again or use another payment method.', kind: 'error' });
       throw error;
     }
     const shifted = Boolean(verified.liabilityShifted ?? verified.threeDSecureInfo?.liabilityShifted);
-    if (shifted) narrate({ title: 'Bank check passed', business: 'The shopper\'s bank confirmed their identity, so fraud liability moved to the bank.', technical: 'threeDSecure.verifyCard: liabilityShifted true', kind: 'success' });
-    else narrate({ title: 'Bank check did not pass', business: 'The payment was not sent. Try another card or payment method.', technical: 'threeDSecure.verifyCard: liabilityShifted false', kind: 'error' });
+    if (shifted) narrate({ title: 'Bank check passed', business: 'The shopper\'s bank confirmed their identity, so fraud liability moved to the bank.', kind: 'success' });
+    else narrate({ title: 'Bank check did not pass', business: 'The payment was not sent. Try another card or payment method.', kind: 'error' });
     if (!shifted) throw new Error('Card authentication was not completed. Please try again.');
     return verified.nonce;
   }
@@ -251,8 +251,8 @@
         },
         onApprove: async data => {
           narrate(recurring
-            ? { title: 'Approved for future charges', business: 'The shopper agreed to PayPal billing for future charges.', technical: 'paypalCheckout.tokenizePayment, vault: true', kind: 'done' }
-            : { title: 'Approved in PayPal', business: 'The shopper approved the payment in PayPal.', technical: 'paypalCheckout.tokenizePayment', kind: 'done' });
+            ? { title: 'Approved for future charges', business: 'The shopper agreed to PayPal billing for future charges.', kind: 'done' }
+            : { title: 'Approved in PayPal', business: 'The shopper approved the payment in PayPal.', kind: 'done' });
           try { const payload = await wallet.tokenizePayment(data); await complete(payload.nonce); }
           catch (error) { feedback.textContent = error.message; freeze(false); }
         },
@@ -265,14 +265,14 @@
     const shown = [];
     for (const { source, buttons, target } of eligible) { await buttons.render(target); shown.push(source); }
     if (shown.includes(paypal.FUNDING.PAYPAL)) {
-      narrate({ title: 'PayPal ready', business: 'PayPal is ready for checkout.', technical: 'paypalCheckout.loadPayPalSDK, Buttons.render', kind: 'done' });
-      if (returning) narrate({ title: 'Returning PayPal customer', business: 'Returning customer. PayPal was asked to show the saved account.', technical: 'clientToken with customerId; autoSetDataUserIdToken: true', kind: 'done' });
+      narrate({ title: 'PayPal ready', business: 'PayPal is ready for checkout.', kind: 'done' });
+      if (returning) narrate({ title: 'Returning PayPal customer', business: 'Returning customer. PayPal was asked to show the saved account.', kind: 'done' });
       revealExpress();
     }
-    if (shown.includes(paypal.FUNDING.PAYLATER)) narrate({ title: 'Pay Later available', business: 'PayPal Pay Later is available for this order.', technical: 'Buttons fundingSource: paylater, isEligible', kind: 'done' });
+    if (shown.includes(paypal.FUNDING.PAYLATER)) narrate({ title: 'Pay Later available', business: 'PayPal Pay Later is available for this order.', kind: 'done' });
     updateControls();
   }
-  // Braintree's wording stays in the Technical view. The shopper sees one plain line for each kind of card error.
+  // The shopper sees one plain line for each kind of card error.
   const CARD_ERRORS = { HOSTED_FIELDS_FIELDS_EMPTY: 'Enter your card details to continue.', HOSTED_FIELDS_FIELDS_INVALID: 'Check your card details and try again.' };
   async function tokenizeCard(fields) {
     try { return await fields.tokenize(); }
@@ -289,7 +289,7 @@
       }), getThreeDSecure(),
     ]);
     cardReady = true;
-    narrate({ title: 'Card fields ready', business: 'Card details go straight to Braintree, not our server.', technical: 'hostedFields.create', kind: 'done' });
+    narrate({ title: 'Card fields ready', business: 'Card details go straight to Braintree, not our server.', kind: 'done' });
     updateControls();
     form.addEventListener('submit', async () => {
       if (!canStart()) return;
@@ -297,7 +297,7 @@
       try {
         cardFeedback.classList.add('is-busy'); cardFeedback.textContent = 'Authenticating your card…';
         const payload = await tokenizeCard(fields);
-        narrate({ title: 'Card details secured', business: 'Card details were turned into a one-time token. Our server never sees the card number.', technical: 'hostedFields.tokenize', kind: 'done' });
+        narrate({ title: 'Card details secured', business: 'Card details were turned into a one-time token. Our server never sees the card number.', kind: 'done' });
         const nonce = await authenticate(payload);
         await complete(nonce, { savePaymentMethod: container.querySelector('[data-save-card]')?.checked });
       }
@@ -357,7 +357,7 @@
   }
   async function setupApplePay() {
     const root = container?.querySelector('[data-express-wallets]');
-    if (!root || !window.ApplePaySession || location.protocol !== 'https:' || !ApplePaySession.canMakePayments()) return false;
+    if (!root || !window.ApplePaySession || location.protocol !== 'https:' || !ApplePaySession.canMakePayments()) return;
     const apple = await braintree.applePay.create({ client });
     const button = document.createElement('button'); button.type = 'button'; button.className = 'apple-pay-button'; button.dataset.walletAction = ''; button.setAttribute('aria-label', 'Buy with Apple Pay'); button.textContent = 'Apple Pay';
     button.onclick = () => {
@@ -381,17 +381,15 @@
       try { session.begin(); } catch { feedback.textContent = 'Apple Pay could not start. Please use another payment method.'; freeze(false); }
     };
     root.appendChild(button); updateControls(); revealExpress();
-    narrate({ title: 'Apple Pay ready', business: 'Apple Pay is available on this device.', technical: 'applePay.create', kind: 'done' });
-    return true;
+    narrate({ title: 'Apple Pay ready', business: 'Apple Pay is available on this device.', kind: 'done' });
   }
   async function setupGooglePay() {
     const root = container?.querySelector('[data-express-wallets]');
-    if (!root || !window.isSecureContext) return false;
+    if (!root || !window.isSecureContext) return;
     let googlePayment;
     try { googlePayment = await braintree.googlePayment.create({ client, googlePayVersion: 2, ...(tokenData.googleMerchantId ? { googleMerchantId: tokenData.googleMerchantId } : {}) }); }
     catch (error) {
-      // Braintree's code stays in the Technical view. The shopper sees the wallet line from the page's availability note.
-      narrate({ title: 'Google Pay unavailable', business: 'Google Pay is not offered on this checkout.', technical: `googlePayment.create: ${error?.code || 'error'}`, kind: 'info' });
+      narrate({ title: 'Google Pay unavailable', business: 'Google Pay is not offered on this checkout.', kind: 'info' });
       throw error;
     }
     if (!window.google?.payments?.api) await new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = 'https://pay.google.com/gp/p/js/pay.js'; script.onload = resolve; script.onerror = reject; document.head.appendChild(script); });
@@ -403,7 +401,7 @@
     };
     const initial = paymentRequest();
     const ready = await payments.isReadyToPay({ apiVersion: 2, apiVersionMinor: 0, allowedPaymentMethods: initial.allowedPaymentMethods });
-    if (!ready.result) return false;
+    if (!ready.result) return;
     const button = payments.createButton({ buttonColor: 'black', buttonType: 'pay', buttonSizeMode: 'fill', onClick: () => {
       if (!canStart()) return;
       freeze(true);
@@ -413,8 +411,7 @@
       }).catch(error => { feedback.textContent = error.statusCode === 'CANCELED' ? 'Google Pay cancelled.' : error.message || 'Google Pay could not complete checkout.'; freeze(false); });
     } });
     button.dataset.walletAction = ''; root.appendChild(button); updateControls(); revealExpress();
-    narrate({ title: 'Google Pay ready', business: 'Google Pay is available in this browser.', technical: 'googlePayment.create, isReadyToPay', kind: 'done' });
-    return true;
+    narrate({ title: 'Google Pay ready', business: 'Google Pay is available in this browser.', kind: 'done' });
   }
   // Pay by bank (iDEAL and Bancontact). The section shows only when the quote has a EUR amount AND Braintree's local payment client loads.
   const EURO_FORMAT = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' });
@@ -481,11 +478,9 @@
         },
       });
     } catch (error) {
-      // Braintree's code stays in the Technical view. The shopper gets a plain line.
       narrate({
         title: started ? 'Bank payment not completed' : 'Bank payment did not start', kind: 'error',
         business: started ? bankMessage(error) : 'The bank payment could not start. This Sandbox may not have iDEAL or Bancontact switched on for the euro account.',
-        technical: `localPayment.startPayment: ${error?.code || 'error'}`,
       });
       if (bankFeedback) bankFeedback.textContent = started ? bankMessage(error) : 'The bank payment could not start. Try again or use another payment method.';
       freeze(false);
@@ -506,19 +501,11 @@
     }
     tokenData = await request('/api/storefront/client-token');
     // Only payment pages narrate. Other pages load the token for Pay Later messages alone, and order confirmation must end on "Order confirmed".
-    if (container) narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', technical: tokenData.returningCustomer ? 'clientToken.generate with customerId' : 'clientToken.generate', kind: 'done' });
+    if (container) narrate({ title: 'Payment connection ready', business: tokenData.returningCustomer ? 'Connected to Braintree for a returning customer.' : 'Connected to Braintree.', kind: 'done' });
     client = await braintree.client.create({ authorization: tokenData.clientToken });
     renderLocalPayments().catch(() => {});
     const results = await Promise.allSettled([setupWallet(), setupCards(), setupSavedMethods(), setupApplePay(), setupGooglePay()]);
     if (results[0].status === 'rejected') { feedback.textContent = 'PayPal checkout is unavailable. Refresh the page to try again.'; collapseAll(); }
     if (results[1].status === 'rejected' && cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable. Choose another payment option.';
-    const availability = container?.querySelector('[data-wallet-availability]');
-    if (availability) {
-      // Each wallet's line shows only while that wallet is not offered on this device.
-      const notes = [];
-      if (!results[3].value) notes.push('Apple Pay appears in Safari on Apple devices, on secure (HTTPS) pages.');
-      if (!results[4].value) notes.push('Google Pay appears in supported browsers when enabled for this store.');
-      availability.textContent = notes.join(' ');
-    }
   } catch (error) { feedback.textContent = error.message; collapseAll(); showBillingRows(false); if (cardFeedback) cardFeedback.textContent = 'Card payments are currently unavailable.'; freeze(false); }
 })();
