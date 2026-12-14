@@ -2,15 +2,15 @@
 
 The **Disputes** page (`/demo/disputes`) is the inbox of disputes this demo has recorded. A dispute can reach it in three ways. Only one of them is a live notification from Braintree that needs a public address, and that one is optional for a presentation.
 
-Only disputes on sales made in this demo can be acted on. Everything else is read-only. "Technical only" details show when **Detail level** is set to **Technical**.
+Only disputes on sales made in this demo can be acted on. Everything else is read-only.
 
 ## The three ways disputes appear
 
 | Route | Button or source | Where it comes from | How it shows | Can you act on it? |
 | --- | --- | --- | --- | --- |
-| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales made from the console (**Run a payment**) | Technical only: Source "Found with the Disputes API" | Yes, if it is linked to a sale made in this demo and is open |
-| 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | Technical only: Source "Signed webhook" | Yes, on the same condition |
-| 3. Sample | **Send a sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A **Sample** tag on the card. Technical only: Source "Sample (signed locally by the Braintree SDK)" | No. Samples are read-only |
+| 1. Disputes check | **Check for disputes now** | The console asks Braintree directly about the most recent sales made from the console (**Run a payment**) | A card in the inbox, linked to its sale when the sale was made from this console | Yes, if it is linked to a sale made in this demo and is open |
+| 2. Signed webhook | Braintree sends a notification to the receiver, through a tunnel | Braintree's signed notification, checked with the Braintree SDK | A card in the inbox, shown the same way | Yes, on the same condition |
+| 3. Sample | **Send a sample notification** | Signed locally by the Braintree SDK on this computer. Braintree did not send it | A card with a **Sample** tag, and a status line that says it is a sample only | No. Samples are read-only |
 
 ### 1. Check for disputes now
 

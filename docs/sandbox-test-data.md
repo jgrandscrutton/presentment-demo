@@ -2,7 +2,7 @@
 
 Use these values only with the Braintree Sandbox. They are Braintree test data, not real cards or credentials.
 
-Labels below are as shown on screen. "Technical only" means the detail shows only when **Detail level** is set to **Technical**. "Check in rehearsal" means the value is either not confirmed by Braintree's documentation, or depends on how your Sandbox is set up. Confirm it before you present.
+Labels below are as shown on screen. "Check in rehearsal" means the value is either not confirmed by Braintree's documentation, or depends on how your Sandbox is set up. Confirm it before you present.
 
 ## Before a live session
 
@@ -47,8 +47,8 @@ These are not used by a preset, but you can type them into the card fields in th
 | --- | --- | --- | --- |
 | Authentication Insight: Irish-issued card | 4023 4900 0000 0008 | Braintree returns `psd2` (PSD2 strong customer authentication applies) for an EEA acquirer | Yes. The result depends on the route's merchant account, so test on the EUR route |
 | Authentication Insight: US-issued card | 4012 0000 3333 0620 | Braintree returns `unregulated` | Yes |
-| Fraud screening: review | 4111 1400 0000 0002 | If Braintree returns a fraud screening result, it shows in Technical view under **Routing and proof** as **Fraud screening** | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
-| Fraud screening: rejection | 4000 1111 1111 1511 | As above | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
+| Fraud screening: review | 4111 1400 0000 0002 | The console does not display a fraud screening result. Check the transaction in the Sandbox Control Panel | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
+| Fraud screening: rejection | 4000 1111 1111 1511 | As above, in the Control Panel | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
 | Basic fraud tools: security code | Enter `200` in the security code field | Security code check shows `N` | Yes. Basic fraud tools only, and a fraud response only when AVS and CVV rules are enabled in the Sandbox |
 | Basic fraud tools: postal code | Enter `20000` as the postcode | Postal code check shows `N` | Yes. Basic fraud tools only, and a fraud response only when AVS and CVV rules are enabled in the Sandbox |
 
@@ -78,14 +78,13 @@ On checkout, the presenter types one of these cards into the card fields. The ex
 
 Sandbox trigger amounts make a payment fail in a fixed, predictable way. They are not converted prices.
 
-| Outcome | Two-decimal currency (for example GBP, EUR) | Zero-decimal currency (for example JPY) | Option in **Simulate the result** |
+| Outcome | Two-decimal currency (for example GBP, EUR) | Zero-decimal currency (for example JPY) | Option in **Simulate the result** (PayPal), or the preset (cards) |
 | --- | --- | --- | --- |
 | Declined by the bank (cards) or Declined by PayPal (PayPal) | 2001.00 | 2001 | Declined by the bank, or Declined by PayPal with PayPal selected |
 | Rejected by Braintree (cards and PayPal) | 5001.00 | 5001 | Rejected by Braintree |
 
-- The home currency has a **bank decline** preset, which uses the fixed trigger amount. Its subtitle says "fixed Sandbox trigger amount". The other outcomes are chosen with **Simulate the result** on the payment form.
+- The home currency has a **bank decline** preset, which uses the fixed trigger amount. Its subtitle says "fixed Sandbox trigger amount". **Simulate the result** on the payment form appears only for PayPal, so the card outcomes come from presets, and PayPal outcomes are chosen there.
 - **Simulate the result** sets the outcome. A trigger outcome needs its exact trigger amount, and the console refuses any other amount.
-- On **Run a payment**, the note "This amount triggers a fixed Braintree Sandbox test result. It is not a converted price." appears under the amount, in Technical only.
 - Braintree's testing reference documents 2000.00 to 2999.99 as processor declines, and 5001.00 as a gateway rejection (application incomplete). The two-decimal amounts above fall in those ranges.
 - **Check in rehearsal:** the zero-decimal forms (2001 and 5001 for JPY). That reference does not cover them.
 
@@ -99,7 +98,7 @@ Sandbox trigger amounts make a payment fail in a fixed, predictable way. They ar
 
 ## Merchant accounts and routes
 
-The console reads the routes from the connected Sandbox at start-up, and again when you select **Refresh merchant account details** on the **Readiness check**. The table below shows the routes the presenting team's set-up uses. Your labels and policies may differ, and merchant account IDs differ in every Sandbox, so they are not listed here. To see yours, open the **Readiness check** (`/demo/preflight`), and set **Detail level** to **Technical**.
+The console reads the routes from the connected Sandbox at start-up, and again when you select **Refresh merchant account details** on the **Readiness check**. The table below shows the routes the presenting team's set-up uses. Your labels and policies may differ, and merchant account IDs differ in every Sandbox, so they are not listed here. The **Readiness check** (`/demo/preflight`) lists your accounts by label, currency and status, and **Routing rules** (`/demo/routes`) shows the eligible accounts under each route.
 
 | Currency | Payment type | Label | Bank check (3D Secure) |
 | --- | --- | --- | --- |
@@ -114,14 +113,6 @@ The console reads the routes from the connected Sandbox at start-up, and again w
 - The USD split (one account for one-time payments, another for subscriptions) is the merchant's routing policy, not a Braintree limit.
 - PayPal is enabled on all four routes in the routing policy the presenting team uses. That policy is not committed to this repository. The committed example, `routing-demo/config/routing-policies/example.json`, is a shorter two-account illustration and enables PayPal only on the one-time primary account.
 - **Check in rehearsal:** the home currency. It is the currency of the gateway's default merchant account, when that account can take one-time payments, and it sets the first preset. The default is set in Braintree, not in this repository. In the setup this guide describes, it is GBP (**UK Store – GBP**).
-
-## Low-value exemption
-
-On an optional bank check route, the **3D Secure 2 bank check** panel offers **Ask the bank to skip the check (low-value exemption)**. For EUR, the option appears only for payments under 30 EUR. For other currencies it is offered at any amount. The limit line under the option shows only in Technical view: "This payment is under the 30 EUR limit for this request." for EUR, and "No limit is listed for GBP in this demo." for other currencies.
-
-Braintree documents a 30 EUR limit for low-value exemptions and no limit for other currencies. The bank decides. Exemptions are granted at the issuer's discretion and are never guaranteed, and the bank may still ask the customer to confirm.
-
-The option is not offered on a required route, because a granted exemption leaves liability with Merchant & Co. and a required route refuses that result. If the bank grants the exemption, fraud chargeback liability stays with Merchant & Co.
 
 ## PayPal Sandbox buyer
 
@@ -174,7 +165,6 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | Card number, expiry and security code | Run a payment (`/demo/payments`), **Card details** |
 | Standard and dispute card hints | Run a payment, above the card fields |
 | 3D Secure 2 bank check panel: result choices and card to use | Run a payment, above the card fields |
-| Trigger amount note | Run a payment, under the amount (Technical only) |
 | PayPal buyer note | Run a payment, **Pay with PayPal Sandbox** |
 | PayPal and Pay Later buttons, Pay Later message | Run a payment, **Pay with PayPal Sandbox**; storefront device page, basket and checkout (buttons). Pay Later messages are placed as listed under PayPal outcomes and Pay Later |
 | Test cards (summary) | **Presenter notes**, from the Presenter menu on every console page |
@@ -182,7 +172,7 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | Dispute list and actions | Disputes (`/demo/disputes`) |
 | How this payment ran (the steps after a run) | Run a payment, below Routing and proof. Hidden until a payment runs |
 | What's happening (storefront checkout steps) | Storefront, presenter bar, **What's happening**. Closed by default |
-| Redacted route, amount and result evidence | Activity (`/demo/log`), Technical only |
+| Redacted route, amount and result evidence | Activity (`/demo/log`), under each row's **Details** |
 | Pay by bank (iDEAL, Bancontact) | Storefront checkout payment, under **Pay by bank**. Hidden when local payment methods are not available |
 | Bank check cards on the storefront | Storefront checkout payment, typed into the card fields. See [Bank check cards on the storefront](#bank-check-cards-on-the-storefront) |
 | Customer switcher (the customer menu) | Storefront header. Reads **Guest**, or the signed-in name |

@@ -20,7 +20,6 @@ Work through the rehearsal checklist in [presenter-guide.md](../presenter-guide.
 - Run one frictionless pass card payment and one PayPal payment before the session. Mark both **check in rehearsal** until you have seen them work in your Sandbox.
 - Check whether **Pay by bank** appears on checkout. If it does not, say so and skip that part.
 - Keep the Braintree Sandbox Control Panel in a separate window, not on the shared screen.
-- Use **Business** view (the default).
 - Use test cards only from the table in [sandbox-test-data.md](../sandbox-test-data.md#test-cards). Type them into the card fields yourself.
 
 ## 0:00 to 0:30: Set the context (about 30 seconds)

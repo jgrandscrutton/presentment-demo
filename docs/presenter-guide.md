@@ -24,7 +24,7 @@ Items marked **check in rehearsal** depend on your Sandbox or on PayPal's own be
 
 Complete these in the Braintree Sandbox Control Panel before the first session. The gear icon opens **Account Settings** and the other settings named below.
 
-- [ ] **Storefront merchant accounts.** Have an active account for pounds (GBP), with one default account. The storefront card and PayPal payments use it. Check the account IDs on **Readiness check** (`/demo/preflight`), with **Detail level** set to **Technical**.
+- [ ] **Storefront merchant accounts.** Have an active account for pounds (GBP), with one default account. The storefront card and PayPal payments use it. Check the accounts on **Readiness check** (`/demo/preflight`): each should show as passed, with one marked as the default account.
 - [ ] **Euro account for pay by bank.** Pay by bank needs an active EUR account. Without one, the **Pay by bank** section stays hidden.
 - [ ] **Local payment methods (iDEAL and Bancontact).** Check in rehearsal that local payment methods are enabled for this Sandbox. Braintree's notes say local payment methods cannot be vaulted or used for recurring charges. If they are not enabled, the section stays hidden, so say so and move on.
 - [ ] **Bank check cards.** The four storefront bank check cards must behave as listed in [Bank check cards on the storefront](#bank-check-cards-on-the-storefront). Type each one once in rehearsal, including the Sandbox challenge page.
@@ -68,7 +68,7 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 [ ] Returning PayPal customer: after a plan bought with PayPal, the device page shows the saved account (check in rehearsal)
 [ ] Confirmation: "Order confirmed" is the last step in the What's happening drawer
 [ ] Merchant console menu: each of the six links opens in the console tab; repeat clicks reuse that tab
-[ ] Run a payment: a home-currency payment runs; Technical view shows the request and response blocks, with no card number beyond BIN and last 4, no CVV, no full nonce
+[ ] Run a payment: a home-currency payment runs, and **Routing and proof** reads **Confirmed: Braintree processed this as planned**
 [ ] Run a payment: the bank decline and the no merchant account presets stop with a plain reason, and nothing is approved
 [ ] Activity: the console payment appears, and its actions follow Braintree's status
 [ ] Reports: the "Last 24 hours" link loads the totals
@@ -212,7 +212,7 @@ The **Merchant console** menu sits in the storefront header, beside the customer
 
 The presenter bar has no console link. Use the header menu when you want the console in a new tab.
 
-The console header has the same four pages, then **← Storefront**, a **Presenter** menu (**Readiness check**, **Routing rules**, **Reset demo** and **Presenter notes**) and the **Business** and **Technical** switch. **← Storefront** returns to the last storefront page you had open, in the storefront tab. **Presenter notes** opens in place on every console page, and Escape closes it.
+The console header has the same four pages, then **← Storefront** and a **Presenter** menu (**Readiness check**, **Routing rules**, **Reset demo** and **Presenter notes**). **← Storefront** returns to the last storefront page you had open, in the storefront tab. **Presenter notes** opens in place on every console page, and Escape closes it.
 
 Use the console after the sale, to show the back office. The storefront sale itself is not in **Activity**, so start the console part with a payment from **Run a payment**.
 
@@ -223,8 +223,6 @@ Use the console after the sale, to show the back office. The storefront sale its
 **Show:** the home-currency one-time purchase. The route is checked when the preset loads. **Check again** appears only when a fresh check is needed. Under **Routing and proof**, **Goes to** names the account, and the reason sits under it. After the payment, the proof shows **Confirmed: Braintree processed this as planned**.
 
 **Show the bank check:** above the card fields, the **3D Secure 2 bank check** panel shows the result choices and the card to type. The bank check preset uses the currency whose route requires the bank check in this Sandbox's routing rules. In the presenting team's set-up that is EUR.
-
-**Technical view:** switch **Detail level** to **Technical**, then open **Request the browser sent (sensitive data removed)** and **Braintree's response (sensitive data removed)**. The request carries the intent, not the account. The response is the returned transaction.
 
 **Say:** "Every payment run from this console is routed by rule to a merchant account. The browser does not choose the account, and the server checks the account Braintree returns."
 
@@ -295,7 +293,7 @@ Both show in the express area when the browser and device allow them. Apple Pay 
 - **Options.** **iDEAL (Netherlands)** and **Bancontact (Belgium)**.
 - **Copy.** "Charged in euros: €X at a demo exchange rate of Y. No real money moves." The rate is a demo rate, not a live rate.
 - **Flow.** The shopper picks a bank. The bank window opens, and the shopper approves there. The store then takes the payment in euros.
-- **Cancel or block.** If the window is closed or blocked, the drawer's step says so in plain words, and the store does not send the payment. The step reads **Bank payment not completed** or **Bank payment did not start**. In Technical view it gives Braintree's code, for example `localPayment.startPayment: CODE`.
+- **Cancel or block.** If the window is closed or blocked, the drawer's step says so in plain words, and the store does not send the payment. The step reads **Bank payment not completed** or **Bank payment did not start**.
 - **Not vaulted, not recurring.** Braintree does not allow vaulting or recurring charges with local payment methods, so a bank payment never saves a card.
 - **Not available.** If the section is hidden, local payment methods are not enabled, or there is no EUR account. Say so, and continue with the card path.
 
@@ -317,9 +315,7 @@ Guests on plan pages see "Plans save your payment method, so you need to be sign
 
 **How to open it.** Select **What's happening** in the presenter bar. Select **Close**, or press **Escape**, to close it.
 
-**What it shows.** Each step of the payment, as it happens: a title and a plain line for the business audience. Steps include **Card fields ready**, **Card details secured**, **PayPal ready**, **Approved in PayPal**, **Bank check passed** or **Bank check did not pass**, **Payment sent to Braintree**, and **Order confirmed**. The newest step scrolls into view.
-
-**Business and Technical.** The switch at the top of the drawer has two buttons, **Business** and **Technical**. Business is the default. In Technical view each step also names the Braintree method behind it, for example `hostedFields.create` or `threeDSecure.verifyCard()`. The drawer shows no request or response bodies. For those, use the Technical view of **Run a payment** in the console. The choice is remembered for the browser session, and the console uses the same choice.
+**What it shows.** Each step of the payment, as it happens: a title and a plain line. Steps include **Card fields ready**, **Card details secured**, **PayPal ready**, **Approved in PayPal**, **Bank check passed** or **Bank check did not pass**, **Payment sent to Braintree**, and **Order confirmed**. The newest step scrolls into view. The drawer shows no request or response bodies and no Braintree method names.
 
 **Clear.** **Clear** empties the list.
 
@@ -327,7 +323,7 @@ Guests on plan pages see "Plans save your payment method, so you need to be sign
 
 **What it does not do.** It never shows a step that did not happen. It is not for the shopper, so do not leave it open when you hand over the screen.
 
-**Check in rehearsal:** open the drawer on the device page, go through checkout, and confirm the steps, the Business and Technical switch, and the confirmation page.
+**Check in rehearsal:** open the drawer on the device page, go through checkout, and confirm the steps and the confirmation page.
 
 ## Returning PayPal customer
 
@@ -357,7 +353,7 @@ A returning PayPal customer is a shopper whose PayPal account is saved from an e
 | The PayPal window is closed before approval | Nothing is sent. Select PayPal again. Closing the window is safe |
 | "Bank payment cancelled. Nothing was charged." | The window was closed. Select the bank again if you want to show it |
 | "The bank window could not open. Allow pop-ups for this site, then try again." | Allow pop-ups for this site, then select the bank again |
-| **Bank payment did not start** or **Bank payment not completed** in the drawer | Read the plain line. In Technical view, the code shows the Braintree error. Say the bank payment did not go through, and continue with the card path |
+| **Bank payment did not start** or **Bank payment not completed** in the drawer | Read the plain line. Say the bank payment did not go through, and continue with the card path |
 | Pay by bank section is hidden | Local payment methods are not enabled, or there is no EUR account. Say so, and continue with the card path |
 | "Could not switch customer. Please try again." | Refresh and try again. For the first switch to Returning customer, check the Sandbox keys. The customer does not change if it still fails |
 | Nothing in **Disputes** | Run the chargeback dispute preset from **Run a payment**, then select **Check for disputes now**. If there is still nothing, say that disputes appear once Braintree sends them, and move on. **Send a sample notification** is an honest fallback if you label it as a sample |
@@ -369,7 +365,7 @@ A returning PayPal customer is a shopper whose PayPal account is saved from an e
 
 - **Not production.** Everything is Sandbox test data. Do not imply a live launch, live pricing or go-live approvals.
 - **Demo exchange rates are not live rates.** Amounts are converted at fixed demo rates. Say so if the amounts are compared with real prices, including the euro amount on pay by bank.
-- **Bank decisions.** 3D Secure and exemptions are the bank's decision. Do not promise that a payment will be approved, exempted or that liability has moved, unless the drawer shows it.
+- **Bank decisions.** 3D Secure is the bank's decision. Do not promise that a payment will be approved, exempted or that liability has moved, unless the drawer shows it.
 - **Storefront checkout and routing.** Storefront checkout uses the store's own account. Do not say it follows the console's routing rules.
 - **Storefront sales in the console.** Storefront sales are not recorded in **Activity**. Do not say they can be captured, refunded or voided from there.
 - **Pay by bank.** It is not vaulted and not recurring. Do not say it is available to every shopper, or on every Sandbox.

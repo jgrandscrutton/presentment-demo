@@ -68,7 +68,7 @@ The verify commands do not delete what they create. Check the Sandbox Control Pa
 
 - [docs/presenter-guide.md](docs/presenter-guide.md): before the day, Sandbox prerequisites, rehearsal checklist, the customer switcher (guest, first-time and returning customer), the storefront journey (product, basket, checkout, confirmation), the bank check cards, the merchant console menu, pay by bank, the "What's happening" drawer, the returning PayPal customer set-up and recovery tips.
 - [docs/demo-scripts/10-minute-business-demo.md](docs/demo-scripts/10-minute-business-demo.md): timed script for a business audience, following the storefront journey and then the back office (times are estimates until a timed rehearsal).
-- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, with the Braintree methods named in the **What's happening** drawer (Technical view), and the request and response in **Run a payment**.
+- [docs/demo-scripts/15-minute-technical-demo.md](docs/demo-scripts/15-minute-technical-demo.md): timed script for a technical audience, following the storefront path and then the console's proof for a routed payment, the bank check, Activity, Reports and Disputes.
 - [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
 - [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.
 - [docs/sandbox-test-data.md](docs/sandbox-test-data.md): test cards, trigger amounts and test values.
