@@ -66,12 +66,19 @@ router.post('/payment', (req, res) => {
   res.status(400).json({ error: 'Complete payment through Braintree before placing your order.' });
 });
 
-// Confirmation
+// Confirmation. The reference is the first eight hex characters of the quote ID that the sale carries as its order ID, so the presenter can point at it.
+// The Braintree transaction ID is never shown.
+function orderReference(quoteId) {
+  const match = typeof quoteId === 'string' ? /^([0-9a-f]{8})/i.exec(quoteId) : null;
+  return match ? `MC-${match[1].toUpperCase()}` : undefined;
+}
+
 router.get('/confirmation', (req, res) => {
   const order = req.session.lastOrder;
   if (!order) return res.redirect('/');
   const agreement = order.agreementId ? store.get('agreement', order.agreementId, req.session.billingOwner) : undefined;
-  res.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order: { ...order, ...(agreement ? { billingStatus: agreement.status } : {}) } });
+  const reference = orderReference(order.quoteId);
+  res.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order: { ...order, ...(agreement ? { billingStatus: agreement.status } : {}), ...(reference ? { orderReference: reference } : {}) } });
 });
 
 module.exports = router;

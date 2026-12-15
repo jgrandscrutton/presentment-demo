@@ -263,6 +263,20 @@ test('the confirmation page never shows the transaction ID', async () => {
   assert.match(html, /Order summary/, 'the rest of the receipt still renders');
 });
 
+test('the confirmation page shows the order reference under the lead when the route supplies one', async () => {
+  const html = await renderConfirmation({ transactionId: 'preview-txn-0003', orderReference: 'MC-1A2B3C4D', total: 1199, cart: [] });
+  assert.match(html, /<p class="confirmation-reference">Order reference MC-1A2B3C4D<\/p>/);
+  assert.ok(html.indexOf('confirmation-reference') > html.indexOf('confirmation-lead'), 'the reference follows the lead');
+  assert.doesNotMatch(html, /preview-txn-0003/, 'the transaction ID stays hidden next to the reference');
+});
+
+test('the confirmation page shows no order reference when the order has none', async () => {
+  const html = await renderConfirmation({ transactionId: 'preview-txn-0004', total: 1199, cart: [] });
+  assert.doesNotMatch(html, /Order reference/);
+  assert.doesNotMatch(html, /<p class="confirmation-reference">/);
+  assert.match(html, /Order summary/, 'the rest of the receipt still renders');
+});
+
 const readFile = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('a failed payment setup or quote hides the billing terms and consent, so "Preparing" never stays on screen', () => {

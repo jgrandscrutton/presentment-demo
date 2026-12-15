@@ -119,6 +119,8 @@ test('pay by bank quotes the EUR amount, starts the bank payment, and charges th
     const euros = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' }).format(Number(local.amount));
     assert.equal(euros, '€1,414.82');
     assert.match(confirmation.text, new RegExp(`Charged in euros: ${euros.replace(/[.,]/g, '\\$&')} at a demo exchange rate of 1\\.18\\. No real money moves\\.`));
+    assert.match(confirmation.text, new RegExp(`Order reference MC-${prepared.id.slice(0, 8).toUpperCase()}<`), 'a bank payment shows the order reference');
+    assert.doesNotMatch(confirmation.text, /sandbox-transaction|declined-/, 'a bank payment never shows the transaction ID');
 
     assert.equal((await request('/api/storefront/pay', approved)).status, 200, 'a retry returns the receipt');
     assert.equal(sales.length, count + 1, 'a retry never charges again');

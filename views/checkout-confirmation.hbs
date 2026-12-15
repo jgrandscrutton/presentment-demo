@@ -8,6 +8,7 @@
   <div class="container confirmation-body">
     <div class="confirmation-icon">🎉</div>
     <p class="confirmation-lead">Thank you for your order. {{#if order.isSetupOnly}}Your payment method has been saved. Future charges follow the billing terms you approved.{{else}}Your payment has been processed successfully.{{/if}}</p>
+    {{#if order.orderReference}}<p class="confirmation-reference">Order reference {{order.orderReference}}</p>{{/if}}
     {{#if order.agreementId}}<p>Your plan status: <strong>{{order.billingStatus}}</strong>.</p>{{/if}}
     {{#if order.localPayment}}<p class="confirmation-note">Charged in euros: {{euro order.localPayment.amount}} at a demo exchange rate of {{order.localPayment.rate}}. No real money moves.</p>{{/if}}
 
@@ -37,6 +38,7 @@
   .confirmation-body { max-width: 560px; }
   .confirmation-icon { font-size: 4rem; margin-bottom: 16px; }
   .confirmation-lead { color: var(--pp-muted); margin-bottom: 28px; }
+  .confirmation-reference { color: var(--pp-muted); font-size: 0.9rem; margin: -16px 0 24px; }
   .confirmation-note { color: var(--pp-muted); margin-bottom: 24px; }
   .confirmation-receipt {
     background: #fff;

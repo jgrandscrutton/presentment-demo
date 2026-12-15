@@ -18,7 +18,7 @@ const gateway = {
   merchantAccount: { all: callback => callback(null, [account]), find: async () => account },
   clientToken: { generate: async () => ({ clientToken: 'test-client-token' }) },
   customer: { find: async id => customers.get(id) || missing(), create: async data => { customers.set(data.id, data); return { success: true, customer: data }; } },
-  paymentMethod: { delete: async () => ({ success: true }) },
+  paymentMethod: { delete: async () => ({ success: true }), create: async data => ({ success: true, paymentMethod: { token: `vault-${data.customerId}`, email: 'buyer@example.test' } }) },
   plan: { all: async () => [{ id: 'monthly-gbp', currencyIsoCode: 'GBP', billingFrequency: 1 }] },
   subscription: {
     find: async id => subscriptions.get(id) || missing(),
@@ -148,6 +148,7 @@ test('successful Braintree payment records a receipt and clears the paid basket'
   const confirmation = (await request('/checkout/confirmation')).text;
   assert.match(confirmation, /Your payment has been processed successfully/);
   assert.doesNotMatch(confirmation, /sandbox-transaction/, 'the transaction ID is not shown to the shopper');
+  assert.match(confirmation, new RegExp(`Order reference MC-${prepared.id.slice(0, 8).toUpperCase()}<`), 'the order reference is the first eight characters of the quote ID');
   assert.match((await request('/cart')).text, /Your basket is empty/);
   const count = sales.length;
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-approved' })).status, 200);
@@ -193,6 +194,20 @@ test('a USD merchant account is rejected before issuing a storefront token', asy
     assert.equal(response.status, 503);
     assert.match((await response.json()).error, /GBP/);
   } finally { await new Promise(resolve => instance.close(resolve)); }
+});
+
+test('a setup-only usage plan confirms the saved method and shows the order reference, never a transaction ID', async () => {
+  const request = browser();
+  await request('/api/storefront/persona', { mode: 'first-time' });
+  const salesBefore = sales.length;
+  const prepared = (await request('/api/storefront/quote', { kind: 'plan', planId: 'variable' })).json();
+  const paid = await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-plan', billingConsent: true });
+  assert.equal(paid.status, 200);
+  assert.equal(sales.length, salesBefore, 'nothing is charged today');
+  const confirmation = (await request('/checkout/confirmation')).text;
+  assert.match(confirmation, /Your payment method has been saved/);
+  assert.match(confirmation, new RegExp(`Order reference MC-${prepared.id.slice(0, 8).toUpperCase()}<`), 'a setup-only plan shows the order reference');
+  assert.doesNotMatch(confirmation, /sandbox-transaction/, 'a setup-only plan shows no transaction ID');
 });
 
 test('billing API owns saved methods and cancellation; another session cannot access them', async () => {
