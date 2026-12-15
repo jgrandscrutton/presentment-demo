@@ -37,7 +37,7 @@ Complete these in the Braintree Sandbox Control Panel before the first session. 
 - [ ] **Google Pay (optional).** Turn on Google Pay (gear icon, then **Account Settings**, then **Payment Methods**). It needs a secure page, so check it on the presenting computer.
 - [ ] **Disputes.** Storefront sales are not recorded in the console, so **Check for disputes now** looks only at sales made from **Run a payment**. Run the chargeback dispute preset from there early in the session. See the Disputes section below.
 - [ ] **Shared Sandbox.** Other people may use the same merchant accounts. **Reports** counts all their traffic too. Check the Sandbox for other activity, or use **Last 24 hours** and say the numbers include shared Sandbox activity.
-- [ ] **Presenter passcode.** Set `DEMO_PRESENTER_PASSCODE` in `.env` if you will show **Routing rules**. Without it, that page says "Routing rules are switched off". Do not show `.env` on screen.
+- [ ] **Presenter passcode.** Set `DEMO_PRESENTER_PASSCODE` in `.env` if you will edit **Routing rules**. The read-only map shows without it, but the page says "Editing is switched off: no presenter passcode is set for this demo." and nothing can be changed. Do not show `.env` on screen.
 - [ ] **Webhooks (optional).** Only if you want live dispute notifications. See [webhooks-and-disputes.md](webhooks-and-disputes.md). Sample notifications work without this.
 - [ ] **Credentials.** `.env` holds your Sandbox keys. Keep it out of any screen share.
 
@@ -74,7 +74,7 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 [ ] Reports: the "Last 24 hours" link loads the totals
 [ ] Disputes: the chargeback dispute preset's dispute appears after Check for disputes now (or after a short wait)
 [ ] (If used) Apple Pay: device signed into a Sandbox tester; button appears over HTTPS in Safari
-[ ] Routing rules: sign-in works with the passcode; Restore starting routing is tested and reverted
+[ ] Routing rules: the read-only map shows without signing in; sign-in works with the passcode; Restore starting routing is tested and reverted
 [ ] Reset demo: Clear activity history is tested; the Braintree objects are still in the Control Panel
 [ ] Presenter bar: Hide bar and Show presenter bar work; What's happening opens from the bar
 [ ] Presenter notes: open from the Presenter menu on a console page, and Escape closes them
@@ -168,7 +168,7 @@ The payment step has three panels: **Pay with PayPal or a wallet** (the saved ca
 
 **Ends on:** the confirmation page.
 
-**Show:** **Order confirmed** as the last step in the What's happening drawer. For a pay by bank sale, the page shows "Charged in euros: €X at a demo exchange rate of Y. No real money moves."
+**Show:** **Order confirmed** as the last step in the What's happening drawer. The confirmation page shows an order reference, **Order reference MC-** and 8 characters. It is the start of the order ID the store sends to Braintree with the sale. Find the sale in **Reports**, in the **Payments** list (most recent first), by the store's merchant account, the same amount and the same time. Do not claim the reference can be searched for. For a pay by bank sale, the page shows "Charged in euros: €X at a demo exchange rate of Y. No real money moves."
 
 **Say:** "The order is confirmed. The back office is in the Merchant console menu, in the header."
 
@@ -208,7 +208,7 @@ The **Merchant console** menu sits in the storefront header, beside the customer
 | **Disputes** | `/demo/disputes` | The dispute inbox, with **Check for disputes now** |
 | **Reports** | `/demo/reports` | Read-only payment totals across every merchant account, including storefront sales |
 | **Readiness check** (under **Presenter**) | `/demo/preflight` | Merchant accounts, plans and notifications, and **Reset demo** |
-| **Routing rules** (under **Presenter**) | `/demo/routes` | Which merchant account each payment type uses. Changing a rule needs the presenter passcode |
+| **Routing rules** (under **Presenter**) | `/demo/routes` | Which merchant account each payment type uses. The map is read-only and shows without the passcode. Changing a rule needs the presenter passcode |
 
 The presenter bar has no console link. Use the header menu when you want the console in a new tab.
 
@@ -220,9 +220,9 @@ Use the console after the sale, to show the back office. The storefront sale its
 
 **Open:** **Run a payment** in the console menu (`/demo/payments`).
 
-**Show:** the home-currency one-time purchase. The route is checked when the preset loads. **Check again** appears only when a fresh check is needed. Under **Routing and proof**, **Goes to** names the account, and the reason sits under it. After the payment, the proof shows **Confirmed: Braintree processed this as planned**.
+**Show:** the home-currency one-time purchase. A preset sets the amount and the expected result. You type the test card yourself. The route is checked when the preset loads. **Check again** appears only when a fresh check is needed. Under **Routing and proof**, **Goes to** names the account, and the reason sits under it. After the payment, the proof shows **Confirmed: Braintree processed this as planned**.
 
-**Show the bank check:** above the card fields, the **3D Secure 2 bank check** panel shows the result choices and the card to type. The bank check preset uses the currency whose route requires the bank check in this Sandbox's routing rules. In the presenting team's set-up that is EUR.
+**Show the bank check:** above the card fields, the **3D Secure 2 bank check** panel shows the result choices and the card to type. In this demo the bank check preset uses the euro route, because euro accounts require the bank check by default. The routing policy can change this. Present it as the demo's setting, not as a regulation, and make no regulatory claim either way.
 
 **Say:** "Every payment run from this console is routed by rule to a merchant account. The browser does not choose the account, and the server checks the account Braintree returns."
 
@@ -248,14 +248,14 @@ Run the **chargeback dispute** preset from **Run a payment** first, then select 
 
 ### Reports (`/demo/reports`)
 
-Read-only payment totals across every merchant account, for "Last 24 hours" or "Last 7 days". Amounts are never added across currencies. Storefront sales appear here, not in **Activity**, once Braintree has them in its search. The report counts every transaction on the merchant accounts in its window, including other people's. Settled sales appear in a batch on the next settlement date.
+Read-only payment totals across every merchant account, for "Last 24 hours" or "Last 7 days". Amounts are never added across currencies. Storefront sales appear here, not in **Activity**, after a short delay. The report counts every transaction on the merchant accounts in its window, including other people's. Settled sales appear in a batch on the next settlement date.
 
 **Say:** "One report covers every merchant account, grouped by account and currency. Payments can take a short time to appear."
 
 ### Readiness check (`/demo/preflight`) and Routing rules (`/demo/routes`)
 
 - **Readiness check** shows the merchant accounts, plans and notifications. It has a **Reset demo** section, and **Presenter** then **Reset demo** in the console header menu goes straight to it.
-- **Routing rules** shows which merchant account each payment type uses. Changing a rule needs the presenter passcode.
+- **Routing rules** shows which merchant account each payment type uses, as a read-only map that needs no sign-in. Changing, saving or restoring a rule needs the presenter passcode.
 
 ## Payment types
 
@@ -358,7 +358,7 @@ A returning PayPal customer is a shopper whose PayPal account is saved from an e
 | "Could not switch customer. Please try again." | Refresh and try again. For the first switch to Returning customer, check the Sandbox keys. The customer does not change if it still fails |
 | Nothing in **Disputes** | Run the chargeback dispute preset from **Run a payment**, then select **Check for disputes now**. If there is still nothing, say that disputes appear once Braintree sends them, and move on. **Send a sample notification** is an honest fallback if you label it as a sample |
 | "No notifications received yet." (Disputes, Readiness check) | Say so. Do not claim live notifications |
-| "Routing rules are switched off" | The presenter passcode is not set. Set `DEMO_PRESENTER_PASSCODE` in `.env` before the session. Do not show `.env` |
+| "Editing is switched off" on **Routing rules** | The presenter passcode is not set. The read-only map still works. If you need to edit, set `DEMO_PRESENTER_PASSCODE` in `.env` before the session. Do not show `.env` |
 | The drawer shows no steps | Refresh the page you are on. If it stays empty, skip the drawer and say so |
 
 ## What not to claim
@@ -370,7 +370,7 @@ A returning PayPal customer is a shopper whose PayPal account is saved from an e
 - **Storefront sales in the console.** Storefront sales are not recorded in **Activity**. Do not say they can be captured, refunded or voided from there.
 - **Pay by bank.** It is not vaulted and not recurring. Do not say it is available to every shopper, or on every Sandbox.
 - **Saved cards.** A saved card is for a signed-in customer. Do not say a guest's card is saved.
-- **Fraud chargeback liability.** The 3D Secure liability shift covers fraud chargebacks only. It does not cover other disputes, such as item not received or not as described.
+- **Fraud chargeback liability.** When the bank check passes, the proof reads **Fraud chargeback liability moved to the bank**. Only say it moved when the proof shows it. Do not extend this to other disputes.
 - **Apple Pay and Google Pay.** Do not show a payment on a device you have not tested.
 - **Pay Later.** The message and button come from PayPal. Do not write Pay Later terms, offers or eligibility, and do not promise Pay Later for a particular buyer or amount.
 - **Returning PayPal customer.** Do not promise the saved-account button until you have seen it with a Sandbox buyer.

@@ -10,7 +10,7 @@ Before the session, run through the rehearsal checklist in [presenter-guide.md](
 
 - Start the app yourself, then open the storefront on `localhost`. Open the console from the header's **Merchant console** menu in a second tab on `localhost`.
 - Check **Readiness check** (`/demo/preflight`, from the **Merchant console** menu, under **Presenter**): the merchant accounts, plans, notifications, and whether a EUR account exists for pay by bank.
-- If you will edit routes, sign in on **Routing rules** (`/demo/routes`) in a separate tab before the session, so the passcode is not typed on screen.
+- **Routing rules** (`/demo/routes`) shows its read-only map without signing in, so no passcode is needed to show it. If you will edit routes, sign in on that page in a separate tab before the session, so the passcode is not typed on screen.
 - Set the customer switcher to **Guest**. Make sure the first switch to **Returning customer** has already been done in rehearsal.
 - Have the Braintree Sandbox Control Panel open in another window, not on the shared screen.
 - Use test cards only from the table in [sandbox-test-data.md](../sandbox-test-data.md#test-cards). Type them into the card fields yourself.
@@ -37,7 +37,7 @@ Go to checkout. Continue as a guest, enter a shipping address and select **Conti
 
 Point to the Hosted Fields steps, **Card fields ready** and **Card details secured**. The second says the card was turned into a one-time token. The drawer shows plain-language steps only, with no request or response bodies: say that deliberately, because the card data never reaches our server.
 
-Type `4000 0000 0000 2701`, expiry `01/29` and any three digits. Select **Place order**. The drawer's 3D Secure step reads **Bank check passed** when liability shifts to the bank.
+Type `4000 0000 0000 2701`, expiry `01/29` and any three digits. Select **Place order**. The drawer's 3D Secure step reads **Bank check passed** when Braintree reports that fraud chargeback liability moved to the bank.
 
 Then go back to checkout and type `4000 0000 0000 2370`. The step reads **Bank check did not pass**, the payment is not sent, and nothing is charged. Do not place the order.
 

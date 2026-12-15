@@ -74,11 +74,13 @@ Show the **PayPal** button, if time allows, and say that the buyer approves in a
 
 ## 5:30 to 6:00: Confirmation and the back office (about 30 seconds)
 
-Show the confirmation page and the **Order confirmed** step in the drawer.
+Show the confirmation page and the **Order confirmed** step in the drawer. The page shows an order reference, **Order reference MC-** and 8 characters. It is the start of the order ID the store sends to Braintree with the sale.
 
 Say:
 
 > The order is confirmed. The back office is in the header, and it opens in a new tab.
+
+To find this sale in the console, open **Reports** later in the session. In the **Payments** list, which is most recent first, look for the store's merchant account with the same amount and time, once it has appeared. Storefront sales are in Reports, not in **Activity**.
 
 ## 6:00 to 7:30: Run a payment and Activity (about 1.5 minutes)
 
@@ -88,7 +90,7 @@ Say:
 
 > Every payment from the console is routed by rule to a merchant account. The browser does not choose the account, and the server checks the account Braintree returns.
 
-Select **Run the test payment**. Under **Routing and proof**, read **Confirmed: Braintree processed this as planned** when it appears.
+Select **Run the test payment**. Under **Routing and proof**, read the **Goes to** account and the reason line under it. The reason is the server's text, with the account name left off. Then read **Confirmed: Braintree processed this as planned** when it appears.
 
 Open **Activity** from the same menu. The payment is listed. Open its row and show the actions Braintree allows for its status: **Capture full amount**, **Partial capture**, **Void transaction** or **Refund remaining amount**.
 
@@ -96,9 +98,9 @@ Say:
 
 > Capture, void and refund are separate actions, and each one is recorded. The log checks Braintree's status live.
 
-## 7:30 to 8:30: Disputes and Reports (about 1 minute)
+## 7:30 to 8:30: Reports, and Disputes if time allows (about 1 minute)
 
-Open **Reports** from the menu. Point to **By merchant account**. Say:
+Open **Reports** from the menu. Point to **By merchant account**, then to the **Payments** list. The storefront sale appears there after a short delay. Say:
 
 > One report covers every merchant account, grouped by account and currency. Payments can take a short time to appear.
 

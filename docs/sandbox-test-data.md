@@ -45,18 +45,20 @@ These are not used by a preset, but you can type them into the card fields in th
 
 | Use | Card number | What to expect | Check in rehearsal |
 | --- | --- | --- | --- |
-| Authentication Insight: Irish-issued card | 4023 4900 0000 0008 | Braintree returns `psd2` (PSD2 strong customer authentication applies) for an EEA acquirer | Yes. The result depends on the route's merchant account, so test on the EUR route |
+| Authentication Insight: Irish-issued card | 4023 4900 0000 0008 | Braintree returns `psd2` for an EEA acquirer | Yes. The result depends on the route's merchant account, so test on the EUR route |
 | Authentication Insight: US-issued card | 4012 0000 3333 0620 | Braintree returns `unregulated` | Yes |
 | Fraud screening: review | 4111 1400 0000 0002 | The console does not display a fraud screening result. Check the transaction in the Sandbox Control Panel | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
 | Fraud screening: rejection | 4000 1111 1111 1511 | As above, in the Control Panel | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
 | Basic fraud tools: security code | Enter `200` in the security code field | Security code check shows `N` | Yes. Basic fraud tools only, and a fraud response only when AVS and CVV rules are enabled in the Sandbox |
 | Basic fraud tools: postal code | Enter `20000` as the postcode | Postal code check shows `N` | Yes. Basic fraud tools only, and a fraud response only when AVS and CVV rules are enabled in the Sandbox |
 
-The Authentication Insight line appears in the **3D Secure 2 bank check** panel, above the test result choices. It reads:
+The Authentication Insight line appears in the **3D Secure 2 bank check** panel, above the test result choices, once the card is secured. It reports Braintree's result for the card:
 
-- `psd2`: "Braintree expects this payment to fall under PSD2 strong customer authentication, so the bank check is needed."
-- `unregulated`: "Braintree does not expect this payment to fall under any strong customer authentication rules."
-- `unavailable`: "Braintree could not tell whether strong customer authentication rules apply to this payment."
+- `psd2`: "Authentication Insight: Braintree expects strong customer authentication rules to apply to this card payment."
+- `unregulated`: "Authentication Insight: Braintree does not expect strong customer authentication rules to apply to this card payment."
+- `unavailable`: "Authentication Insight: Braintree could not tell whether strong customer authentication rules apply to this card payment."
+
+The line is for information only. The account's setting decides whether the bank check runs.
 
 ## Bank check cards on the storefront
 
@@ -98,7 +100,7 @@ Sandbox trigger amounts make a payment fail in a fixed, predictable way. They ar
 
 ## Merchant accounts and routes
 
-The console reads the routes from the connected Sandbox at start-up, and again when you select **Refresh merchant account details** on the **Readiness check**. The table below shows the routes the presenting team's set-up uses. Your labels and policies may differ, and merchant account IDs differ in every Sandbox, so they are not listed here. The **Readiness check** (`/demo/preflight`) lists your accounts by label, currency and status, and **Routing rules** (`/demo/routes`) shows the eligible accounts under each route.
+The console reads the routes from the connected Sandbox at start-up, and again when you select **Refresh merchant account details** on the **Readiness check**. The table below shows the routes the presenting team's set-up uses. Your labels and policies may differ, and merchant account IDs differ in every Sandbox, so they are not listed here. The **Readiness check** (`/demo/preflight`) lists your accounts by label, currency and status, and **Routing rules** (`/demo/routes`) shows the eligible accounts under each route. The routing map on that page is read-only and needs no passcode; only changes need it.
 
 | Currency | Payment type | Label | Bank check (3D Secure) |
 | --- | --- | --- | --- |
@@ -107,8 +109,8 @@ The console reads the routes from the connected Sandbox at start-up, and again w
 | USD | One-time | US Store – One-time | Optional |
 | USD | Recurring | US Store – Subscriptions | Optional |
 
-- **The bank check preset uses the euro route in this Sandbox.** EUR is the currency whose route requires a bank check here, so the bank check preset is a euro payment. Say so. **Routing rules** chooses which account takes each route. It does not change the bank check setting, which comes from the routing policy file (EUR defaults to required, other currencies to optional). Change it there before the session, not on stage.
-- **Required** means the panel says "Required for this payment" and "The payment only goes ahead if the bank confirms the customer." **Optional** lets you untick **Run the bank check** to pay without it.
+- **In this demo the bank check preset uses the euro route.** Euro accounts require the bank check by default in this demo, which is why it uses that route. The routing policy can change this. Present it as the demo's setting, not as a regulation, and make no regulatory claim either way. **Routing rules** chooses which account takes each route. It does not change the bank check setting, which comes from the routing policy file (EUR defaults to required, other currencies to optional). Change it there before the session, not on stage.
+- **Required** means the panel's badge reads "Required on this account", and the panel says "This account requires the bank check, so the payment only goes ahead if the bank confirms the customer." **Optional** (the badge reads "Optional on this account") still runs the bank check when you pay. Only if the bank check cannot load does the panel say "The optional bank check is unavailable. You can still pay without it."
 - An unsupported currency (the first of JPY, CHF, SEK, NOK, PLN and CZK that your Sandbox does not include) gets a "no merchant account" preset, for example "JPY no merchant account". Its subtitle says "No merchant account takes this currency, so nothing is sent to Braintree." It stops before Braintree is called. In the Sandbox used for the rehearsal, which has GBP, EUR and USD accounts, that is JPY.
 - The USD split (one account for one-time payments, another for subscriptions) is the merchant's routing policy, not a Braintree limit.
 - PayPal is enabled on all four routes in the routing policy the presenting team uses. That policy is not committed to this repository. The committed example, `routing-demo/config/routing-policies/example.json`, is a shorter two-account illustration and enables PayPal only on the one-time primary account.

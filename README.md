@@ -18,7 +18,7 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
    cp .env.example .env
    ```
    Set `MERCHANT_ID`, `PUBLIC_KEY` and `PRIVATE_KEY` from your Braintree **Sandbox** Control Panel. The app will not start without them.
-4. (Optional) Set `DEMO_PRESENTER_PASSCODE` in `.env` to unlock the Routing rules page at `/demo/routes`.
+4. (Optional) Set `DEMO_PRESENTER_PASSCODE` in `.env` to edit the Routing rules at `/demo/routes`. The page shows a read-only routing map without it, and the passcode is needed only to change, save or restore the rules.
 5. Start the app:
    ```bash
    npm start
@@ -36,7 +36,7 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
 | `http://localhost:3000/demo/disputes` | **Disputes**: dispute inbox, "Check for disputes now", "Send a sample notification" |
 | `http://localhost:3000/demo/reports` | **Reports**: payments across every account (read-only) |
 | `http://localhost:3000/demo/preflight` | **Readiness check** (includes **Reset demo**) |
-| `http://localhost:3000/demo/routes` | **Routing rules** (presenter passcode) |
+| `http://localhost:3000/demo/routes` | **Routing rules**: a read-only map, with editing behind the presenter passcode |
 | `http://localhost:3000/health` | Local liveness check (does not call Braintree) |
 
 Port `3000` is the default (`PORT`). Storefront paths include `/devices`, `/cart`, `/checkout`, `/billing` and `/basic?type=subscription`.
