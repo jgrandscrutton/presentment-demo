@@ -23,10 +23,17 @@ const ALSO_AVAILABLE = Object.freeze([
   }),
   Object.freeze({
     id: 'local-payment-methods',
-    name: 'iDEAL, Bancontact and BLIK',
+    name: 'iDEAL and Bancontact',
     availability: 'Euro account needed',
     reason:
-      'The payer completes these in their own bank app, so the result arrives later by webhook. Live completion needs a euro merchant account, a public HTTPS receiver and a payer who approves the bank step.',
+      'The storefront offers these on Pay by bank for one-off orders, and only when the Sandbox has an active euro account. This console does not run them. The payer approves in their bank app, and the result can arrive later by webhook.',
+  }),
+  Object.freeze({
+    id: 'blik',
+    name: 'BLIK',
+    availability: 'Polish zloty account needed',
+    reason:
+      'BLIK takes Polish zloty, not euros, so it is not on the euro Pay by bank list and the storefront does not offer it. This console does not run it. The payer approves in their bank app, and the result can arrive later by webhook.',
   }),
   Object.freeze({
     id: 'sepa-direct-debit',

@@ -249,7 +249,8 @@ test('demo template keeps the routing workflow focused and keyboard discoverable
   assert.match(html, /<h2 id="runner-title" class="visually-hidden">Choose a payment<\/h2>/);
   assert.doesNotMatch(html, /<h3>Choose a payment<\/h3>/);
   assert.doesNotMatch(html, /scenario-picker-heading/);
-  assert.match(html, /<summary>More payment types <small>[^<]*Each fills in safe test values\.<\/small><\/summary>/);
+  assert.match(html, /<summary>More payment types <small>[^<]*Each sets the amount and the expected result\. You type the test card\.<\/small><\/summary>/);
+  assert.doesNotMatch(html, /fills in safe test values/);
   assert.match(html, /aria-current="page"[^>]*>Run a payment<\/a>/);
   assert.doesNotMatch(html, /id="account-registry"|registry-title/);
 
@@ -724,4 +725,26 @@ test('both preset groups render the same preset button attributes through one pa
     assert.match(button, /data-expected-outcome="[^"]*"/);
     assert.match(button, /aria-pressed="(true|false)"/);
   }
+});
+
+test('a planned decline or rejection tile reads as an expected result, not a failure', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  const buttons = html.match(/<button class="scenario-preset[\s\S]*?<\/button>/g) || [];
+  const expectedFailures = buttons.filter((button) =>
+    /data-expected-outcome="(processor_declined|gateway_rejected)"/.test(button)
+  );
+  assert.ok(expectedFailures.length >= 1);
+  for (const button of expectedFailures) {
+    assert.match(button, /Expected: (declined by the bank|rejected by Braintree)\s*<\/span>/);
+    assert.match(button, /class="preset-outcome status status--neutral"/);
+    assert.doesNotMatch(button, /status--failed/);
+    assert.doesNotMatch(button, /✕/);
+  }
+});
+
+test('the bank check line attributes the requirement to the account, with no regulation claim', async () => {
+  const html = await render(buildDemoViewModel(serviceWith()));
+  assert.match(html, /The account's setting decides whether this card needs a bank check\./);
+  assert.doesNotMatch(html, /routing rules decide/);
+  assert.doesNotMatch(html, /PSD2|SCA\b|Strong Customer/);
 });

@@ -146,7 +146,7 @@ test('liabilityState: the full matrix', () => {
 test('a declined payment after a passed bank check never reads as moved', () => {
   const state = labels.liabilityState({ paymentApproved: false, liabilityShifted: true });
   assert.notEqual(state, 'moved');
-  assert.equal(labels.LIABILITY_LABELS[state], 'No liability shift, because the payment was not approved');
+  assert.equal(labels.LIABILITY_LABELS[state], 'Fraud chargeback liability did not move, because the payment was not approved');
   assert.equal(labels.LIABILITY_SHORT_LABELS[state], 'Not applicable');
 });
 
@@ -164,5 +164,10 @@ test('liability labels and short labels cover every state', () => {
   assert.equal(labels.LIABILITY_SHORT_LABELS.moved, 'Yes');
   assert.equal(labels.LIABILITY_SHORT_LABELS.stayed, 'No');
   assert.equal(labels.LIABILITY_SHORT_LABELS.unconfirmed, 'Not confirmed');
+  assert.equal(
+    labels.LIABILITY_LABELS.unconfirmed,
+    'Not confirmed whether fraud chargeback liability moved to the bank'
+  );
+  assert.doesNotMatch(labels.LIABILITY_LABELS.unconfirmed, /liability shift/i);
   assert.equal(labels.LIABILITY_SHORT_LABELS.not_returned, 'Not returned yet');
 });

@@ -102,6 +102,14 @@
   display: flex;
   font-size: var(--text-sm);
   line-height: 20px;
+  /* Two-line labels ("Expected: declined by the bank") split evenly, not one word alone. */
+  text-wrap: balance;
+}
+
+/* A planned decline or rejection: an expected result, so neutral grey, not red. */
+.status--neutral,
+.status--neutral .status-icon {
+  color: var(--color-text-muted);
 }
 
 /* ---- Workbench: payment form beside the routing proof ---- */
@@ -766,8 +774,9 @@
     z-index: 2;
   }
 
+  /* 160px, not 200px: the status and the 308px PayPal buttons must share one row at 1024px. */
   .checkout-actionbar .checkout-status {
-    flex: 1 1 200px;
+    flex: 1 1 160px;
     margin-top: 0;
     padding: 6px 12px;
   }

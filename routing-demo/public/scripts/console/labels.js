@@ -184,8 +184,8 @@
   const LIABILITY_LABELS = Object.freeze({
     moved: 'Fraud chargeback liability moved to the bank',
     stayed: 'Fraud chargeback liability stayed with Merchant & Co.',
-    not_approved: 'No liability shift, because the payment was not approved',
-    unconfirmed: 'Liability shift not confirmed',
+    not_approved: 'Fraud chargeback liability did not move, because the payment was not approved',
+    unconfirmed: 'Not confirmed whether fraud chargeback liability moved to the bank',
     not_returned: 'Bank result not returned',
     not_applicable: 'Not applicable',
   });

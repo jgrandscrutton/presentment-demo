@@ -12,8 +12,8 @@
   aria-pressed="{{#if isActive}}true{{else}}false{{/if}}">
   <span class="preset-copy">
     <strong class="preset-title">{{title}}</strong>
-    <span class="preset-outcome status{{#if (eq outcomeClass "processor_declined")}} status--failed{{else if (eq outcomeClass "gateway_rejected")}} status--failed{{else if (eq outcomeClass "approved")}} status--passed{{else}} status--warning{{/if}}">
-      <span class="status-icon" aria-hidden="true">{{#if (eq outcomeClass "approved")}}✓{{else if (eq outcomeClass "processor_declined")}}✕{{else if (eq outcomeClass "gateway_rejected")}}✕{{else}}!{{/if}}</span>{{outcomeLabel}}
+    <span class="preset-outcome status{{#if (eq outcomeClass "processor_declined")}} status--neutral{{else if (eq outcomeClass "gateway_rejected")}} status--neutral{{else if (eq outcomeClass "approved")}} status--passed{{else}} status--warning{{/if}}">
+      <span class="status-icon" aria-hidden="true">{{#if (eq outcomeClass "approved")}}✓{{else if (eq outcomeClass "processor_declined")}}•{{else if (eq outcomeClass "gateway_rejected")}}•{{else}}!{{/if}}</span>{{outcomeLabel}}
     </span>
   </span>
 </button>

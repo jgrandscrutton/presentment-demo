@@ -44,7 +44,7 @@ Pages (the labels below are the same in the top navigation and on each page):
 | `/demo/disputes` | Disputes: "Check for disputes now", "Send a sample notification" (a collapsed form with the "Send sample" button), dispute inbox (polls the activity feed every 5 seconds) |
 | `/demo/reports` | Reports: read-only payment totals and settlement batches for "Last 24 hours" or "Last 7 days" |
 | `/demo/preflight` | Readiness check: read-only status, "Refresh merchant account details", and "Reset demo" (`#reset-demo`) |
-| `/demo/routes` | Routing rules: presenter route editor, passcode-protected |
+| `/demo/routes` | Routing rules: a read-only map of the account for each currency and payment type (shown without the passcode). The route editor, save and restore need the presenter passcode |
 | `/health` | Local liveness and last discovery state |
 
 Console API (all JSON, under `/api/demo`):
@@ -73,7 +73,7 @@ Other endpoints used by the pages:
 - `POST /demo/disputes/sample-webhook`: body `kind` (`dispute_opened`, `dispute_won`, `dispute_lost`, `subscription_charged_successfully`, `subscription_charged_unsuccessfully`, `subscription_went_past_due`). Signed locally, recorded with `sample: true`, read-only. The Disputes page offers only the first three.
 - `GET /demo/disputes/:eventId/status` and `POST /demo/disputes/:eventId/actions/:action`, where action is `accept`, `evidence` or `finalize`. Accept and finalize need explicit confirmation.
 - `POST /demo/preflight/refresh`: read-only discovery of merchant accounts and plans.
-- `GET /demo/routes` (passcode form when signed out), `POST /demo/routes/login`, `/logout`, `/save`, `/restore`. Login and save/restore are CSRF-protected. Without `DEMO_PRESENTER_PASSCODE`, the page answers 503 "Routing rules are switched off".
+- `GET /demo/routes` (200 whether or not a passcode is set: the read-only map, with the passcode form under it when signed out), `POST /demo/routes/login`, `/logout`, `/save`, `/restore`. Login and save/restore are CSRF-protected. Without `DEMO_PRESENTER_PASSCODE`, login answers 503 and the page says "Editing is switched off".
 
 Unknown paths under `/demo` and `/api/demo` return 404. Other paths fall through to the host app.
 
@@ -124,7 +124,7 @@ Environment variables read by the console (`.env` at the repository root; `confi
 | `BRAINTREE_ENVIRONMENT` | unset | Optional. Read first. If it is unset, a lowercase `environment` line in `.env` is read instead, because older local files use it (`.env.example` says the same). If the value is anything other than `sandbox` (or `braintree.environment.sandbox`), the console enters its "gateway unavailable" state and makes no payment calls. The gateway is always Sandbox. |
 | `HOST` | `127.0.0.1` | Must be a valid hostname or IP. `0.0.0.0` (or `::`) listens on every interface so the storefront can be shared on your network. Without `ROUTING_DEMO_ALLOW_REMOTE`, the console answers only at `http://localhost` on this computer, so a LAN IP or hostname does not let it work (start-up warns). With the flag, devices can open the console by IP address or by this computer's name. Only `/demo/routes` has a passcode and the other console pages have no sign-in, so keep the console on loopback unless `ROUTING_DEMO_ALLOW_REMOTE` is set. |
 | `PORT` | `3000` | Main app port (set in `server.js`). |
-| `DEMO_PRESENTER_PASSCODE` | unset | Unset means `/demo/routes` returns 503 and cannot be used. After 5 failed sign-ins the form locks for 60 seconds. The sign-in form expires after 30 minutes. A signed-in cookie lasts up to 8 hours from sign-in; activity does not extend it. |
+| `DEMO_PRESENTER_PASSCODE` | unset | Unset means the read-only routing map still shows on `/demo/routes`, but nobody can sign in to edit, save or restore: login answers 503 and the page says "Editing is switched off". After 5 failed sign-ins the form locks for 60 seconds. The sign-in form expires after 30 minutes. A signed-in cookie lasts up to 8 hours from sign-in; activity does not extend it. |
 | `WEBHOOK_PORT` | `3001` | Integer from 1 to 65535. The receiver always binds to loopback. |
 | `WEBHOOK_PUBLIC_URL` | unset | Display only, on `/demo/preflight`. Configuration is not reachability. |
 | `ROUTING_DEMO_DATA_DIR` | `data/runtime/routing-demo` | Relative paths resolve from the repository root. |

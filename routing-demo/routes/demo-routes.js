@@ -42,8 +42,8 @@ const NOTICE_COPY = Object.freeze({
 });
 const PROBLEM_COPY = Object.freeze({
   PASSCODE_NOT_CONFIGURED: {
-    headline: 'Routing rules are switched off',
-    message: 'Routing rules are not switched on for this demo host yet.',
+    headline: 'Editing is switched off',
+    message: 'No presenter passcode is set for this demo, so the routing rules cannot be changed.',
   },
   LOGIN_FAILED: {
     headline: 'Passcode not accepted',
@@ -571,8 +571,11 @@ function createDemoRoutesRouter({
     return catalogService || getCatalogService();
   }
 
+  // Signed-out pages show the read-only routing map from the cached catalog
+  // state. Reading it never refreshes the catalog or calls Braintree.
   function loginModel(req, additions = {}) {
     return {
+      ...buildRouteMappingViewModel(safeCatalogState(service())),
       layout: false,
       title: 'Routing rules',
       loginMode: true,
@@ -633,10 +636,7 @@ function createDemoRoutesRouter({
   router.get('/', async (req, res, next) => {
     try {
       if (req.presenter?.authenticated !== true) {
-        return res.status(passcode ? 200 : 503).render(
-          'demo-routes',
-          loginModel(req)
-        );
+        return res.status(200).render('demo-routes', loginModel(req));
       }
       return res.render('demo-routes', await editorModel(req));
     } catch (error) {

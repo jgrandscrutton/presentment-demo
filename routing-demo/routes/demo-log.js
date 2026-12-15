@@ -658,6 +658,9 @@ function buildDemoLogViewModel({
     nothingRecorded: allEvents.length === 0,
     visibleCount: rows.length,
     totalCount: inView.length,
+    // The count says "of N" only when the filters hide rows from the view.
+    filtersHideRows: filtered.length < inView.length,
+    entryNoun: inView.length === 1 ? 'entry' : 'entries',
     hiddenCount,
     hiddenRoutesOnly,
   };

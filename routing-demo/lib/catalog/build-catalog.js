@@ -305,9 +305,9 @@ function autoReason(currency, activeAccounts, primary) {
     return `Matched automatically: the only active ${currency} account`;
   }
   if (primary.isDefault) {
-    return `Matched automatically: the gateway default for ${currency}`;
+    return `Matched automatically: the default ${currency} account`;
   }
-  return `Matched automatically: the first active ${currency} account in the list`;
+  return `Matched automatically: the first active ${currency} account`;
 }
 
 function finalizeAccount(account) {

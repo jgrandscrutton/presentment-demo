@@ -139,12 +139,15 @@
   });
   const standardSandboxCardNumber = '4111 1111 1111 1111';
   const disputeSandboxCardNumber = '4023 8984 9398 8028';
-  // Braintree Authentication Insight regulationEnvironment values.
+  // Braintree Authentication Insight regulationEnvironment values, said as Braintree's
+  // own result. They inform only: the account's setting decides whether the bank check runs.
   const regulationLabels = Object.freeze({
-    psd2: 'Braintree expects this payment to fall under PSD2 strong customer authentication, so the bank check is needed.',
-    unregulated: 'Braintree does not expect this payment to fall under any strong customer authentication rules.',
-    unavailable: 'Braintree could not tell whether strong customer authentication rules apply to this payment.',
+    psd2: 'Authentication Insight: Braintree expects strong customer authentication rules to apply to this card payment.',
+    unregulated: 'Authentication Insight: Braintree does not expect strong customer authentication rules to apply to this card payment.',
+    unavailable: 'Authentication Insight: Braintree could not tell whether strong customer authentication rules apply to this card payment.',
   });
+  const regulationNotReported =
+    'Authentication Insight: Braintree did not report whether strong customer authentication rules apply to this card payment.';
   const copyButtonLabel = 'Copy card number';
   const copiedLabel = 'Copied';
   const settledStatuses = ['settled', 'settling', 'submitted_for_settlement'];
@@ -305,15 +308,15 @@
     const required = threeDSecurePolicy === 'required';
     if (elements.threeDSecurePolicyBadge) {
       elements.threeDSecurePolicyBadge.textContent = required
-        ? 'Required for this payment'
-        : 'Optional for this payment';
+        ? 'Required on this account'
+        : 'Optional on this account';
       elements.threeDSecurePolicyBadge.className =
         `three-d-secure-policy-badge ${required ? 'is-required' : 'is-optional'}`;
     }
     // A required check says what it means; an optional one says nothing more than the badge.
     if (elements.threeDSecurePolicyCopy) {
       elements.threeDSecurePolicyCopy.textContent = required
-        ? 'The payment only goes ahead if the bank confirms the customer.'
+        ? 'This account requires the bank check, so the payment only goes ahead if the bank confirms the customer.'
         : '';
       elements.threeDSecurePolicyCopy.hidden = !required;
     }
@@ -1206,6 +1209,15 @@
     return `${currency} ${type} payments go to this account.`;
   }
 
+  // The server's plain reason for a matched route ("<Account> takes CAD one-time
+  // payments. Your routing rules set this."). The account name already sits on
+  // the line above, so it is dropped here. Falls back to the headline.
+  function matchedRouteReason(route) {
+    const reason = typeof route.reason === 'string' ? route.reason.trim() : '';
+    if (reason === '') return routeHeadline(route);
+    return reason.replace(/^.+? takes (?=[A-Z]{3} )/, 'This account takes ');
+  }
+
   function renderDecision(payload) {
     const route = payload.route;
     const request = payload.request || {};
@@ -1224,7 +1236,9 @@
     elements.accountSummary.textContent = route.matched
       ? route.account.label
       : 'No merchant account';
-    elements.routeReason.textContent = routeHeadline(route);
+    elements.routeReason.textContent = route.matched
+      ? matchedRouteReason(route)
+      : routeHeadline(route);
     threeDSecurePolicy = route.matched
       ? normalizeThreeDSecurePolicy(route.account?.threeDSecurePolicy)
       : null;
@@ -1337,8 +1351,6 @@
         state: methodCheck.passed === true
           ? 'match'
           : returnedMethod ? 'mismatch' : 'pending',
-        // Not shown as a row in Business view, but its result still counts in the summary.
-        hiddenRow: true,
       });
     }
 
@@ -1387,7 +1399,7 @@
 
     const mismatches = rows.filter((row) => row.state === 'mismatch');
     const pending = rows.filter((row) => row.state === 'pending');
-    const tableRows = rows.filter((row) => !row.hiddenRow).map((row) => {
+    const tableRows = rows.map((row) => {
       const tr = document.createElement('tr');
       tr.dataset.state = row.state;
 
@@ -3151,22 +3163,29 @@
       : [];
     const paypalSelected =
       submittedIntent?.paymentMethod === paymentMethodPayPalId;
+    // Hosted Fields rejects a tokenize call when every card field is empty.
+    const cardFieldsEmpty = error?.code === 'HOSTED_FIELDS_FIELDS_EMPTY';
+    const focusField = invalidFieldKeys.length > 0
+      ? invalidFieldKeys[0]
+      : cardFieldsEmpty ? 'number' : null;
     setCheckoutStatus(
       invalidFields.length > 0
         ? `Check the ${invalidFields.join(', ')} and try again.`
-        : paypalSelected
-          ? error?.message || 'PayPal approval was not completed. You can safely try again.'
-          : submittedRecurring
-            ? 'Recurring billing could not start. Check the card details and try again.'
-            : 'The payment could not be completed. Check the card details and try again.',
+        : cardFieldsEmpty && !paypalSelected
+          ? 'Enter the card number, expiry date and security code.'
+          : paypalSelected
+            ? error?.message || 'PayPal approval was not completed. You can safely try again.'
+            : submittedRecurring
+              ? 'Recurring billing could not start. Check the card details and try again.'
+              : 'The payment could not be completed. Check the card details and try again.',
       'blocked'
     );
     if (
-      invalidFieldKeys.length > 0 &&
+      focusField &&
       typeof hostedFieldsInstance?.focus === 'function'
     ) {
       try {
-        hostedFieldsInstance.focus(invalidFieldKeys[0], () => undefined);
+        hostedFieldsInstance.focus(focusField, () => undefined);
       } catch {
         // The status message remains the fallback if the hosted iframe cannot focus.
       }
@@ -3240,15 +3259,15 @@
       : undefined;
   }
 
-  // Shown before the bank check: whether Braintree expects PSD2 strong customer
-  // authentication to apply (Authentication Insight).
+  // Shown before the bank check: what Braintree's Authentication Insight reports
+  // for this card. It never says the result decides the bank check.
   function showRegulationEnvironment(paymentMethod) {
     if (!elements.regulationCopy) return;
     const environment = paymentMethod?.authenticationInsight?.regulationEnvironment;
     const key = typeof environment === 'string' ? environment.trim().toLowerCase() : '';
     elements.regulationCopy.textContent = Object.hasOwn(regulationLabels, key)
       ? regulationLabels[key]
-      : 'Braintree did not report whether strong customer authentication rules apply to this payment.';
+      : regulationNotReported;
     elements.regulationCopy.hidden = !authenticationInsightOptions();
   }
 

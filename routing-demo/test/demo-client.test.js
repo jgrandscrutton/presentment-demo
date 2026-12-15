@@ -357,9 +357,10 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
         paymentMethods: options.paymentMethods || ['card', 'paypal'],
         threeDSecurePolicy: options.threeDSecurePolicy || 'optional',
       },
-      reason: recurring
-        ? `${currency} recurring billing uses its recurring route.`
-        : `${currency} one-time payments use their purchase route.`,
+      // The server's wording: "<Account> takes <CUR> <type> payments. <basis>"
+      reason: options.routeReason !== undefined
+        ? options.routeReason
+        : `${recurring ? `${currency} recurring account` : `${currency} one-time account`} takes ${currency} ${recurring ? 'recurring' : 'one-time'} payments. Your routing rules set this.`,
       trace: [],
     };
   }
@@ -435,6 +436,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     dataCollectorCreates: [],
     dataCollectorTeardowns: 0,
     tokenizeOptions: [],
+    hostedFieldsFocus: [],
     preview: 0,
     token: 0,
     payment: 0,
@@ -1037,8 +1039,22 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
           calls.hostedFields += 1;
           calls.hostedFieldsCreates.push(createOptions);
           return {
+            // Hosted Fields focus a field by key; the harness records the key.
+            focus(field, callback) {
+              calls.hostedFieldsFocus.push(field);
+              if (typeof callback === 'function') callback();
+            },
             async tokenize(tokenizeOptions) {
               calls.tokenizeOptions.push(structuredClone(tokenizeOptions ?? null));
+              if (options.hostedFieldsTokenizeError) {
+                throw Object.assign(
+                  new Error(options.hostedFieldsTokenizeError.message),
+                  {
+                    code: options.hostedFieldsTokenizeError.code,
+                    details: options.hostedFieldsTokenizeError.details,
+                  }
+                );
+              }
               return {
                 nonce: 'test-payment-method-reference',
                 details: { bin: '400000' },
@@ -1340,7 +1356,7 @@ test('required 3D Secure shares the Hosted Fields client and submits only the up
   );
   assert.equal(
     harness.elements['three-d-secure-policy-badge'].textContent,
-    'Required for this payment'
+    'Required on this account'
   );
   assert.equal(
     harness.elements['three-d-secure-status'].textContent,
@@ -2847,13 +2863,13 @@ test('a returned payment that matches the plan shows every check in an expected-
   const rows = elements['expected-returned-rows'].children;
   assert.deepEqual(
     rows.map((row) => row.dataset.state),
-    ['match', 'match', 'neutral'],
+    ['match', 'match', 'match', 'neutral'],
     'an optional bank check is shown as not required, not as a mismatch'
   );
   assert.deepEqual(
     rows.map((row) => row.children[0].textContent),
-    ['Merchant account', 'Currency', 'Bank check (3D Secure)'],
-    'the payment method check is counted in the summary but has no Business row'
+    ['Merchant account', 'Currency', 'Payment method', 'Bank check (3D Secure)'],
+    'the payment method check has its own row, shown beside the other checks'
   );
   assert.equal(elements['expected-returned-summary'].textContent, 'All checks match the plan.');
   assert.equal(elements['expected-returned-summary'].attributes.has('role'), false);
@@ -3080,7 +3096,7 @@ test('without a Data Collector the payment still runs and sends no deviceData fi
   assert.equal(harness.calls.payment, 1);
 });
 
-test('Authentication Insight is requested for the routed account and its PSD2 result is shown before the bank check', async () => {
+test('Authentication Insight is requested for the routed account and its psd2 result is shown as Braintree\'s, without claiming it decides the bank check', async () => {
   const harness = createClientHarness('authorized', {
     threeDSecurePolicy: 'optional',
     regulationEnvironment: 'psd2',
@@ -3092,10 +3108,12 @@ test('Authentication Insight is requested for the routed account and its PSD2 re
     authenticationInsight: { merchantAccountId: 'paypal2' },
   });
   assert.equal(harness.elements['regulation-environment-copy'].hidden, false);
-  assert.match(
+  assert.equal(
     harness.elements['regulation-environment-copy'].textContent,
-    /fall under PSD2 strong customer authentication, so the bank check is needed/
+    'Authentication Insight: Braintree expects strong customer authentication rules to apply to this card payment.'
   );
+  // The account's setting decides the bank check; the insight must not say otherwise.
+  assert.doesNotMatch(harness.elements['regulation-environment-copy'].textContent, /needed|required|so the bank check|PSD2/);
 });
 
 test('an issuer result Braintree does not report is said plainly, not claimed', async () => {
@@ -3103,13 +3121,14 @@ test('an issuer result Braintree does not report is said plainly, not claimed', 
   await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
 
   await harness.elements['demo-payment-form'].dispatch('submit');
-  assert.match(
+  assert.equal(harness.elements['regulation-environment-copy'].hidden, false);
+  assert.equal(
     harness.elements['regulation-environment-copy'].textContent,
-    /did not report whether strong customer authentication rules apply/
+    'Authentication Insight: Braintree did not report whether strong customer authentication rules apply to this card payment.'
   );
 });
 
-test('a non-PSD2 result says Braintree does not expect strong customer authentication, and the copy is shown only then', async () => {
+test('an unregulated result is shown as Braintree\'s and never says a bank check is needed', async () => {
   const harness = createClientHarness('authorized', {
     threeDSecurePolicy: 'optional',
     regulationEnvironment: 'unregulated',
@@ -3118,9 +3137,9 @@ test('a non-PSD2 result says Braintree does not expect strong customer authentic
 
   await harness.elements['demo-payment-form'].dispatch('submit');
   assert.equal(harness.elements['regulation-environment-copy'].hidden, false);
-  assert.match(
+  assert.equal(
     harness.elements['regulation-environment-copy'].textContent,
-    /does not expect this payment to fall under any strong customer authentication rules/
+    'Authentication Insight: Braintree does not expect strong customer authentication rules to apply to this card payment.'
   );
   assert.doesNotMatch(harness.elements['regulation-environment-copy'].textContent, /bank check is needed/);
 });
@@ -3153,12 +3172,72 @@ test('the routing reason names the currency and payment type, not the merchant a
   await waitFor(() => harness.calls.hostedFields === 1);
 
   const reason = harness.elements['route-reason'].textContent;
-  assert.equal(reason, 'GBP one-time payments go to this account.');
-  assert.doesNotMatch(reason, /Routed to|because/);
+  assert.equal(reason, 'This account takes GBP one-time payments. Your routing rules set this.');
+  assert.doesNotMatch(reason, /Routed to|because|UK Store/);
 
   await choosePaymentType(harness.elements, 'recurring');
   await waitFor(() => harness.elements['route-reason'].textContent.includes('recurring'));
-  assert.equal(harness.elements['route-reason'].textContent, 'GBP recurring payments go to this account.');
+  assert.equal(harness.elements['route-reason'].textContent, 'This account takes GBP recurring payments. Your routing rules set this.');
+});
+
+test('an automatic route shows the server reason without claiming a routing rule set it', async () => {
+  const harness = createClientHarness('authorized', {
+    routeReason: 'UK Store – GBP takes GBP one-time payments. Matched automatically: the only active GBP account.',
+  });
+  await waitFor(() => harness.calls.hostedFields === 1);
+
+  const reason = harness.elements['route-reason'].textContent;
+  assert.equal(
+    reason,
+    'This account takes GBP one-time payments. Matched automatically: the only active GBP account.'
+  );
+  assert.doesNotMatch(reason, /routing rules/);
+});
+
+test('a matched route with a blank server reason falls back to the one-line headline', async () => {
+  const harness = createClientHarness('authorized', { routeReason: '   ' });
+  await waitFor(() => harness.calls.hostedFields === 1);
+
+  assert.equal(harness.elements['route-reason'].textContent, 'GBP one-time payments go to this account.');
+});
+
+test('a blank card submit says what to enter and focuses the card number (HOSTED_FIELDS_FIELDS_EMPTY)', async () => {
+  const harness = createClientHarness('authorized', {
+    hostedFieldsTokenizeError: {
+      code: 'HOSTED_FIELDS_FIELDS_EMPTY',
+      message: 'All tokenizable fields are empty.',
+    },
+  });
+  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+
+  await harness.elements['demo-payment-form'].dispatch('submit');
+  await waitFor(() => harness.calls.hostedFieldsFocus.length === 1);
+
+  assert.equal(
+    harness.elements['checkout-status'].textContent,
+    'Enter the card number, expiry date and security code.'
+  );
+  assert.deepEqual(harness.calls.hostedFieldsFocus, ['number']);
+  assert.equal(harness.calls.payment, 0);
+  assert.doesNotMatch(harness.elements['checkout-status'].textContent, /could not be completed/);
+});
+
+test('an invalid card field names the field and focuses it (HOSTED_FIELDS_FIELDS_INVALID)', async () => {
+  const harness = createClientHarness('authorized', {
+    hostedFieldsTokenizeError: {
+      code: 'HOSTED_FIELDS_FIELDS_INVALID',
+      message: 'Some payment input fields are invalid.',
+      details: { invalidFieldKeys: ['cvv'] },
+    },
+  });
+  await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
+
+  await harness.elements['demo-payment-form'].dispatch('submit');
+  await waitFor(() => harness.calls.hostedFieldsFocus.length === 1);
+
+  assert.equal(harness.elements['checkout-status'].textContent, 'Check the security code and try again.');
+  assert.deepEqual(harness.calls.hostedFieldsFocus, ['cvv']);
+  assert.equal(harness.calls.payment, 0);
 });
 
 test('an approved payment for a failure test is never shown as a confirmed plan (R1)', async () => {
@@ -3210,7 +3289,9 @@ test('a declined payment shows no liability move and labels the optional bank ch
   await elements['demo-payment-form'].dispatch('submit');
   await waitFor(() => !elements['expected-returned'].hidden);
 
-  const [, bankRow] = elements['expected-returned-rows'].children;
+  const bankRow = elements['expected-returned-rows'].children.find(
+    (row) => row.children[0].textContent === 'Bank check (3D Secure)'
+  );
   assert.equal(bankRow.children[0].textContent, 'Bank check (3D Secure)');
   assert.equal(bankRow.children[3].children[0].children[1], 'Not counted');
   assert.doesNotMatch(bankRow.children[3].children[0].children[1], /Not required/);

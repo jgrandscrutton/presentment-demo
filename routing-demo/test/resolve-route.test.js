@@ -147,11 +147,11 @@ test('reports automatic assignment wording from a catalog built without an overl
   assert.equal(decision.account.paymentTypeSources.one_time, 'auto');
   assert.equal(
     decision.reason,
-    'USD account 1 takes USD one-time payments. Matched automatically: the first active USD account in the list.'
+    'USD account 1 takes USD one-time payments. Matched automatically: the first active USD account.'
   );
   assert.equal(
     decision.technicalReason,
-    'Matched automatically: the first active USD account in the list'
+    'Matched automatically: the first active USD account'
   );
   assert.deepEqual(
     decision.trace.find((entry) => entry.result === 'matched'),
@@ -161,8 +161,8 @@ test('reports automatic assignment wording from a catalog built without an overl
       accountLabel: 'USD account 1',
       result: 'matched',
       threeDSecurePolicy: 'optional',
-      why: 'Matched USD account 1: it takes USD one-time payments. Matched automatically: the first active USD account in the list.',
-      technicalWhy: 'Matched automatically: the first active USD account in the list',
+      why: 'Matched USD account 1: it takes USD one-time payments. Matched automatically: the first active USD account.',
+      technicalWhy: 'Matched automatically: the first active USD account',
     }
   );
   assert.deepEqual(

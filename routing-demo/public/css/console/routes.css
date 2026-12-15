@@ -6,20 +6,31 @@
 
 /* ---- Sign-in ---- */
 
+/* Under the read-only map: one compact row, label above the field, button beside it. */
+
+.route-unlock {
+  margin-top: var(--space-2);
+}
+
 .route-login-form {
+  align-items: end;
+  column-gap: var(--space-2);
   display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-3);
-  max-width: 420px;
+  grid-template-columns: minmax(0, 280px) auto;
+  row-gap: var(--space-0-5);
 }
 
 .route-login-form label {
   color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: 600;
+  grid-column: 1;
+  grid-row: 1;
 }
 
 .route-login-form input {
+  grid-column: 1;
+  grid-row: 2;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -32,8 +43,28 @@
 }
 
 .route-login-form button {
+  grid-column: 2;
+  grid-row: 2;
   justify-self: start;
-  margin-top: var(--space-1);
+}
+
+.route-map {
+  margin-top: var(--space-3);
+}
+
+.route-explainer {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: 0 0 var(--space-2);
+  max-width: 72ch;
+}
+
+.route-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  margin: var(--space-1) 0 0;
 }
 
 /* ---- Messages: the shared notice, with its glyph beside the text ---- */
@@ -139,6 +170,16 @@
   font-weight: 600;
   padding-top: 18px;
   width: 120px;
+}
+
+/* Read-only map: plain text cells, so the currency lines up with the account names. */
+.route-readonly th.route-currency {
+  padding-top: var(--space-1);
+}
+
+.route-readonly tbody th,
+.route-readonly td {
+  vertical-align: baseline;
 }
 
 .route-table select {
@@ -346,5 +387,20 @@
 
   .route-save-bar .primary-button {
     width: 100%;
+  }
+
+  .route-login-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .route-login-form label,
+  .route-login-form input,
+  .route-login-form button {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .route-login-form button {
+    justify-self: stretch;
   }
 }

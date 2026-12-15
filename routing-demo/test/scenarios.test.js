@@ -187,7 +187,8 @@ test('preset lead lines describe the payment without repeating the merchant acco
   const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
 
   assert.equal(byId['gbp-one-time'].subtitle, 'A one-time card payment in GBP.');
-  assert.equal(byId['eur-sca'].subtitle, 'Strong Customer Authentication (3D Secure 2)');
+  assert.equal(byId['eur-sca'].subtitle, 'The bank confirms the cardholder (3D Secure 2)');
+  assert.doesNotMatch(byId['eur-sca'].subtitle, /Strong Customer Authentication/);
   assert.equal(byId['gbp-paypal'].subtitle, 'The customer approves the payment in PayPal.');
   assert.equal(byId['gbp-recurring'].subtitle,
     'You run the schedule: save the card, then bill each cycle.');

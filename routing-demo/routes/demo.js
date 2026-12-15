@@ -273,6 +273,12 @@ function routeThreeDSecurePolicy(scenario, catalog) {
   return decision.matched ? decision.account?.threeDSecurePolicy || null : null;
 }
 
+// A planned decline or rejection is the expected result, not a failure, so the
+// tile says "Expected: ..." in lower case after the colon.
+function expectedResultLabel(outcomeText) {
+  return `Expected: ${outcomeText.charAt(0).toLowerCase()}${outcomeText.slice(1)}`;
+}
+
 /**
  * `presetId` preselects a scenario from the runner's own list. Unknown or
  * missing IDs are ignored and the first scenario stays selected.
@@ -310,10 +316,10 @@ function buildDemoViewModel(
         outcomeLabel = 'Opens a dispute';
         outcomeClass = 'dispute';
       } else if (scenario.expectedOutcome === 'processor_declined') {
-        outcomeLabel = OUTCOME_LABELS.processor_declined;
+        outcomeLabel = expectedResultLabel(OUTCOME_LABELS.processor_declined);
         outcomeClass = 'processor_declined';
       } else if (scenario.expectedOutcome === 'gateway_rejected') {
-        outcomeLabel = OUTCOME_LABELS.gateway_rejected;
+        outcomeLabel = expectedResultLabel(OUTCOME_LABELS.gateway_rejected);
         outcomeClass = 'gateway_rejected';
       }
 

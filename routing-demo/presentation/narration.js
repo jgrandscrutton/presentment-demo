@@ -107,7 +107,7 @@ function bankCheckStep(verification, paymentApproved) {
         'Bank check passed. The payment was not approved, so no liability moved.');
     }
     return step('bank_check', 'info',
-      'Bank check passed. The liability shift is not confirmed.');
+      'Bank check passed. Not confirmed whether fraud chargeback liability moved to the bank.');
   }
   if (performed && required) {
     return step('bank_check', 'error', shifted === false

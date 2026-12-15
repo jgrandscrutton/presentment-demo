@@ -230,6 +230,8 @@ test('transaction log defaults to the connected gateway and exposes only eligibl
   assert.equal(model.visibleCount, 2);
   assert.equal(model.totalCount, 4);
   assert.equal(model.hiddenCount, 1);
+  assert.equal(model.filtersHideRows, true);
+  assert.equal(model.entryNoun, 'entries');
   assert.deepEqual(
     model.rows.map((row) => row.id),
     ['action-current', 'transaction-current']

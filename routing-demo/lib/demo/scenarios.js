@@ -139,7 +139,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
     }));
   }
 
-  // 2. One-time purchase that needs a bank check (Strong Customer Authentication).
+  // 2. One-time purchase that needs a bank check (the account requires it).
   // A required route on another currency is preferred; the home currency is
   // used only when its own route is the one that requires the bank check.
   const scaCurrency = ordered.find((currency) =>
@@ -153,7 +153,7 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
       paymentType: 'one_time',
       amount: getDemoAmount(scaCurrency),
       title: `${scaCurrency} purchase with a bank check`,
-      subtitle: 'Strong Customer Authentication (3D Secure 2)',
+      subtitle: 'The bank confirms the cardholder (3D Secure 2)',
     }));
   }
 

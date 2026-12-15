@@ -211,6 +211,35 @@ test('the show filter composes with gateway, currency and account filters', () =
   assert.equal(model.hiddenCount, 0);
 });
 
+test('the count says "of N" only when a filter hides rows, and uses entry or entries', async () => {
+  const store = storeWith([
+    transaction(),
+    transaction({
+      id: 'legacy-transaction',
+      gatewayMerchantId: undefined,
+      braintreeId: 'txn-legacy',
+    }),
+  ]);
+  const filtered = buildDemoLogViewModel({
+    service: catalogService(),
+    store,
+    query: { gateway: LEGACY_FILTER },
+  });
+  assert.equal(filtered.filtersHideRows, true);
+  const filteredHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), filtered);
+  assert.match(businessText(filteredHtml), /Showing 1 of 2 entries/);
+
+  const single = buildDemoLogViewModel({
+    service: catalogService(),
+    store: storeWith([transaction()]),
+  });
+  assert.equal(single.filtersHideRows, false);
+  assert.equal(single.entryNoun, 'entry');
+  const singleHtml = await template.render(path.join(ROOT, 'views', 'demo-log.hbs'), single);
+  assert.match(businessText(singleHtml), /Showing 1 entry\b/);
+  assert.doesNotMatch(businessText(singleHtml), /Showing \d+ of \d+/);
+});
+
 test('persisted statuses read as plain words in the Business view', async () => {
   const store = storeWith([
     transaction({ id: 'settling', response: { transaction: { status: 'submitted_for_settlement' } } }),
@@ -369,7 +398,8 @@ test('business view has no snake_case words and no Technical-only detail', async
   const visible = businessText(html);
 
   assert.doesNotMatch(visible, /\b[a-z]+_[a-z]+\b/);
-  assert.match(visible, /Showing 6 of 6 events/);
+  assert.match(visible, /Showing 6 entries/);
+  assert.doesNotMatch(visible, /Showing \d+ of \d+/);
   assert.match(visible, /Authentication rejected/);
   assert.match(visible, /Route matched/);
   assert.doesNotMatch(visible, /Open in Sandbox Control Panel/);
@@ -593,7 +623,7 @@ test('an empty store hides the filters and count, and a filter that hides everyt
   assert.match(emptyHtml, /Payments you run from this console appear here\./);
   assert.match(emptyHtml, /<a class="primary-link" href="\/demo\/payments">Run a payment<\/a>/);
   assert.doesNotMatch(emptyHtml, /class="log-filters"/);
-  assert.doesNotMatch(emptyHtml, /Showing 0 of 0 events/);
+  assert.doesNotMatch(emptyHtml, /Showing 0 entries/);
   assert.doesNotMatch(emptyHtml, /No events match these filters/);
 
   // Only a route decision is recorded, and the default view hides it.
@@ -822,7 +852,7 @@ test('a passed bank check on a declined payment is never marked as liability mov
     query: { view: VIEW_ALL },
   });
   const row = rowsById(model).get('declined-shifted');
-  assert.match(row.threeDSecureLabel, /No liability shift, because the payment was not approved$/);
+  assert.match(row.threeDSecureLabel, /Fraud chargeback liability did not move, because the payment was not approved$/);
   assert.doesNotMatch(row.threeDSecureLabel, /moved to the bank/);
   assert.notEqual(row.threeDSecureClass, 'is-verified');
 });

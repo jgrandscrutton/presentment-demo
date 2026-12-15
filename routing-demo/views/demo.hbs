@@ -32,7 +32,7 @@
           </div>
           {{#if morePresets.length}}
             <details class="more-payment-types"{{#if morePaymentTypesOpen}} open{{/if}}>
-              <summary>More payment types <small>{{morePresets.length}} more, such as disputes. Each fills in safe test values.</small></summary>
+              <summary>More payment types <small>{{morePresets.length}} more, such as disputes. Each sets the amount and the expected result. You type the test card.</small></summary>
               <div class="scenario-presets" role="group" aria-label="More payment presets">
                 {{#each morePresets}}
               {{> runner/preset-button}}
@@ -183,7 +183,7 @@
                 <h4 id="three-d-secure-title">3D Secure 2 bank check</h4>
                 <span id="three-d-secure-policy-badge" class="three-d-secure-policy-badge">Checking policy</span>
               </div>
-              <p id="three-d-secure-policy-copy" class="three-d-secure-policy-copy">Your routing rules decide whether this card needs a bank check.</p>
+              <p id="three-d-secure-policy-copy" class="three-d-secure-policy-copy">The account's setting decides whether this card needs a bank check.</p>
               <p id="regulation-environment-copy" class="regulation-environment-copy notice notice--info" role="status" aria-live="polite" hidden></p>
               <fieldset id="three-d-secure-scenarios" class="three-d-secure-scenarios" aria-describedby="three-d-secure-card-copy">
                 <legend>Bank check result to test</legend>

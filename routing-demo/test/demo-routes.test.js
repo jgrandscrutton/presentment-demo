@@ -242,7 +242,7 @@ test('submitted assignments are derived only from current catalog routes', () =>
   ]);
 });
 
-test('routing rules fail closed when no presenter passcode is configured', async (t) => {
+test('with no presenter passcode, the routing map still shows but nothing can be changed', async (t) => {
   const router = createDemoRoutesRouter({
     catalogService: catalogFixture(),
     policyWriter: writerFixture(),
@@ -253,9 +253,16 @@ test('routing rules fail closed when no presenter passcode is configured', async
   const response = await fetch(`${baseUrl}/demo/routes`);
   const html = await response.text();
 
-  assert.equal(response.status, 503);
-  assert.match(html, /Routing rules are switched off/);
-  assert.match(html, /Ask the person who set up this demo to switch them on before the presentation\./);
+  // The map is read-only, so it is shown (200), but editing is switched off.
+  assert.equal(response.status, 200);
+  assert.match(html, /<table class="data-table route-table route-readonly">/);
+  assert.match(html, /<td data-label="One-time payments">GBP gbp-default<\/td>/);
+  assert.doesNotMatch(html, /<select/, 'no route can be changed without a passcode');
+  assert.doesNotMatch(html, /Check and save routes/);
+  // The rules themselves are working (the map shows), so the page says only editing is off.
+  assert.match(html, /<p class="route-note route-editing-off">Editing is switched off: no presenter passcode is set for this demo\.<\/p>/);
+  assert.doesNotMatch(html, /Routing rules are switched off/);
+  assert.doesNotMatch(html, /notice--warning/, 'a working read-only map gets a quiet note, not a warning');
   assert.doesNotMatch(html, /DEMO_PRESENTER_PASSCODE/);
   assert.doesNotMatch(html, /name="passcode"/);
   assert.doesNotMatch(html, /Sign in with the presenter passcode/, 'switched-off routing gives no sign-in instructions');
@@ -831,7 +838,7 @@ test('the restore area is reachable on the routing rules page and the page carri
   assert.doesNotMatch(visible, /\b[A-Z]{4,}_[A-Z_]+\b/);
 });
 
-test('the editor is one compact currency table, with eligible accounts folded into a disclosure', async (t) => {
+test('the editor is one compact currency table, with eligible accounts open by default', async (t) => {
   const router = createDemoRoutesRouter({
     catalogService: catalogFixture(),
     policyWriter: writerFixture(),
@@ -845,8 +852,7 @@ test('the editor is one compact currency table, with eligible accounts folded in
   assert.match(html, /<table class="data-table route-table">/);
   assert.match(html, /<select id="route_USD_one_time" name="route_USD_one_time">/);
   assert.match(html, /<select id="route_USD_recurring" name="route_USD_recurring">/);
-  assert.match(html, /<details class="route-accounts">\s*<summary>Eligible accounts<\/summary>/);
-  assert.doesNotMatch(html, /<details class="route-accounts" open>/);
+  assert.match(html, /<details class="route-accounts" open>\s*<summary>Eligible accounts<\/summary>/);
   assert.doesNotMatch(businessText(html), /Current:/);
   assert.doesNotMatch(businessText(html), /Saving does not create/);
 });
@@ -862,4 +868,95 @@ test('routing rule labels match across the console: a rejected or ignored policy
   assert.equal(labelFor('not_loaded'), 'Automatic routing only');
   assert.equal(labelFor('rejected'), 'Routing rules need review');
   assert.equal(labelFor('ignored'), 'Routing rules need review');
+});
+
+test('signed out, the routing page is a read-only map with a compact sign-in under it', async (t) => {
+  const catalog = catalogFixture();
+  const writer = writerFixture();
+  const router = createDemoRoutesRouter({
+    catalogService: catalog,
+    policyWriter: writer,
+    presenterPasscode: 'correct-passcode',
+    sessionSecret: 'test-session-secret',
+  });
+  const baseUrl = await startRouter(t, router);
+  const response = await fetch(`${baseUrl}/demo/routes`);
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(html, /Which merchant account takes each currency and payment type\. Unlock to change them\./);
+  assert.match(html, /<table class="data-table route-table route-readonly">/);
+  assert.match(html, /<td data-label="One-time payments">GBP gbp-default<\/td>/);
+  assert.match(html, /<td data-label="Recurring billing">USD usd-billing<\/td>/);
+  assert.match(html, /<td data-label="One-time payments">USD usd-sales<\/td>/);
+  assert.doesNotMatch(html, /<select/, 'no selects are offered without the passcode');
+  assert.doesNotMatch(html, /Check and save routes/);
+  assert.doesNotMatch(html, /Restore starting routing/, 'restore stays signed-in only');
+  assert.match(html, /<form class="route-login-form" action="\/demo\/routes\/login" method="post">/);
+  assert.match(html, /<input id="presenter-passcode" name="passcode" type="password"/);
+  assert.match(html, /<button class="primary-button" type="submit">Unlock routing rules<\/button>/);
+  assert.match(html, /name="_csrf" value="[^"]+"/);
+  assert.match(html, /<details class="route-accounts">\s*<summary>Eligible accounts<\/summary>/, 'closed when signed out');
+  assert.equal(catalog.refreshCount, 0, 'a signed-out view never refreshes the catalog');
+  assert.equal(writer.calls.hasBaseline.length, 0, 'a signed-out view reads no restore state');
+  // The sign-in sits under the map, not above it.
+  assert.ok(html.indexOf('route-readonly') < html.indexOf('route-login-form'));
+});
+
+test('signed out, a route with no account says Not assigned', async (t) => {
+  const state = catalogFixture().getState();
+  state.accounts = state.accounts.filter((account) => account.merchantAccountId !== 'usd-billing');
+  const router = createDemoRoutesRouter({
+    catalogService: { getState: () => structuredClone(state), refresh: async () => structuredClone(state) },
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    sessionSecret: 'test-session-secret',
+  });
+  const baseUrl = await startRouter(t, router);
+  const html = await (await fetch(`${baseUrl}/demo/routes`)).text();
+
+  assert.match(html, /<td data-label="Recurring billing">Not assigned<\/td>/);
+});
+
+test('signed out, a catalog that is not loaded shows the readiness notice instead of the map', async (t) => {
+  const router = createDemoRoutesRouter({
+    catalogService: {
+      getState: () => ({ status: 'failed', accounts: [], error: null }),
+      refresh: async () => ({ status: 'failed', accounts: [], error: null }),
+    },
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    sessionSecret: 'test-session-secret',
+  });
+  const baseUrl = await startRouter(t, router);
+  const response = await fetch(`${baseUrl}/demo/routes`);
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(html, /route-readonly/);
+  assert.match(html, /<strong>Editing is unavailable<\/strong>/);
+  assert.match(html, /<button class="primary-button" type="submit">Unlock routing rules<\/button>/);
+});
+
+test('the routing caption and the Euro bank check note show in both states', async (t) => {
+  const router = createDemoRoutesRouter({
+    catalogService: catalogFixture(),
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    sessionSecret: 'test-session-secret',
+    now: clockFixture().now,
+  });
+  const baseUrl = await startRouter(t, router);
+  const caption = /Each Braintree merchant account takes payments in one currency, so Merchant &amp; Co\. has a merchant account for each currency it sells in\./;
+  const note = /<\/table>\s*<p class="route-note">Euro accounts require the bank check by default in this demo\. The routing policy can change this\.<\/p>/;
+
+  const signedOut = await (await fetch(`${baseUrl}/demo/routes`)).text();
+  assert.match(signedOut, caption);
+  assert.match(signedOut, note);
+
+  const cookie = await authenticate(baseUrl, 'correct-passcode');
+  const signedIn = await (await fetch(`${baseUrl}/demo/routes`, { headers: { cookie } })).text();
+  assert.match(signedIn, caption);
+  assert.match(signedIn, note);
+  assert.ok(signedIn.indexOf('route-explainer') < signedIn.indexOf('<table class="data-table route-table">'), 'the caption sits above the routing table');
 });

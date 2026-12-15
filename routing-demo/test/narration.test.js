@@ -566,5 +566,5 @@ test('a shifted bank check with an unknown approval says the shift is not confir
 
   const bank = stepNamed(narration, 'bank_check');
   assert.equal(bank.kind, 'info');
-  assert.equal(bank.business, 'Bank check passed. The liability shift is not confirmed.');
+  assert.equal(bank.business, 'Bank check passed. Not confirmed whether fraud chargeback liability moved to the bank.');
 });

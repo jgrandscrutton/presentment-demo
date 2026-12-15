@@ -30,7 +30,7 @@
         <button class="secondary-button" type="submit">Apply filters</button>
       </form>
 
-      <p class="log-count">Showing {{visibleCount}} of {{totalCount}} events</p>
+      <p class="log-count">{{#if filtersHideRows}}Showing {{visibleCount}} of {{totalCount}} {{entryNoun}}{{else}}Showing {{visibleCount}} {{entryNoun}}{{/if}}</p>
       {{/unless}}
 
       {{#if hasRows}}
