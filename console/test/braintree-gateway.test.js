@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+const { createGatewayClient } = require('../lib/braintree/gateway');
 const {
-  CatalogUnavailableError,
   DisputeMerchantAccountMismatchError,
   IdentifierRequiredError,
   InvalidTransactionSourceError,
@@ -13,18 +13,15 @@ const {
   TransactionIdRequiredError,
   TransactionMerchantAccountMismatchError,
   UnknownMerchantAccountError,
-  createGatewayClient,
-} = require('../lib/braintree/gateway');
-const { MerchantAccountNotFoundError } = require('../lib/catalog/errors');
+} = require('../lib/braintree/errors');
 const {
-  summarizeCardVerification,
+  CatalogUnavailableError,
+  MerchantAccountNotFoundError,
+} = require('../lib/catalog/errors');
+const {
   summarizeGatewayResult,
-  summarizeSubscription,
   summarizeTransaction,
-  summarizeVaultResult,
   verifyMerchantAccount,
-  verifySubscriptionRoute,
-  verifyVaultResult,
 } = require('../lib/braintree/result');
 
 function createRecordingGateway({

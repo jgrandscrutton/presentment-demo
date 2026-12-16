@@ -3,12 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { loadRoutingPolicy } = require('../lib/catalog/policy');
 const { buildMerchantAccountCatalog } = require('../lib/catalog/build-catalog');
 const { normalizeMerchantAccount } = require('../lib/braintree/discover-merchant-accounts');
+const { tempDirectory } = require('./support/temp');
 
 const EXAMPLE_POLICY = path.join(__dirname, '..', 'config', 'routing-policies', 'example.json');
 const GATEWAY = 'example-gateway';
@@ -30,8 +30,7 @@ function discovered(id, currencyIsoCode, { isDefault = false } = {}) {
 }
 
 async function buildWithPolicy(t, policy, accounts) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'example-policy-'));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const directory = tempDirectory(t, 'example-policy-');
   fs.writeFileSync(path.join(directory, `${policy.merchantId}.json`), `${JSON.stringify(policy, null, 2)}\n`);
   const loaded = await loadRoutingPolicy({ merchantId: GATEWAY, policiesDirectory: directory });
   assert.equal(loaded.source, 'loaded', 'the real loader accepts the file');

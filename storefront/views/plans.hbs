@@ -67,47 +67,5 @@
   </div>
 </section>
 
-<style>
-  .plans-tab-bar {
-    background: #fff;
-    border-bottom: 1px solid #E0E8F0;
-    position: sticky;
-    top: 68px;
-    z-index: 90;
-  }
-  .tab-pill {
-    display: inline-block;
-    padding: 8px 22px;
-    border-radius: 50px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    border: 2px solid #E0E8F0;
-    color: var(--pp-text);
-    background: transparent;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-  .tab-pill:hover  { border-color: var(--pp-blue); color: var(--pp-blue); }
-  .tab-pill.active { background: var(--pp-navy); border-color: var(--pp-navy); color: #fff; }
-
-  .plan-featured-tag.gold-tag { background: var(--pp-gold); color: var(--pp-navy); }
-</style>
-
-<script>
-  const tabPills = document.querySelectorAll('.tab-pill');
-  const sections = {
-    'fixed-section': document.getElementById('fixed-section'),
-    'payg-section':  document.getElementById('payg-section'),
-  };
-
-  tabPills.forEach(pill => {
-    pill.addEventListener('click', () => {
-      tabPills.forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      const target = pill.dataset.target;
-      Object.entries(sections).forEach(([id, el]) => {
-        el.style.display = id === target ? '' : 'none';
-      });
-    });
-  });
-</script>
+<link rel="stylesheet" href="/css/pages/plans.css">
+<script src="/scripts/plans.js"></script>

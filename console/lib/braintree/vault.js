@@ -1,5 +1,8 @@
 'use strict';
 
+// Client tokens, payment method nonce inspection, vaulted customers and customer
+// lookup. Used through ./client.js.
+
 const {
   requireIdentifier,
   requireMerchantAccountId,

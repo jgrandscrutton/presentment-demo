@@ -1,5 +1,9 @@
 'use strict';
 
+// Sandbox trigger amounts (the amounts Braintree Sandbox turns into declines or
+// rejections) and the validation of a payment amount against the chosen outcome.
+// Used by the demo scenarios, one-time payments and the payment configuration.
+
 const {
   amountText,
   fromMinorUnits,
@@ -37,11 +41,6 @@ const SANDBOX_OUTCOME_AMOUNTS = Object.freeze(Object.fromEntries(
     .filter(([, outcome]) => outcome.amount !== null)
     .map(([key, outcome]) => [key, outcome.amount])
 ));
-
-module.exports = {
-  SANDBOX_EXPECTED_OUTCOMES,
-  SANDBOX_OUTCOME_AMOUNTS,
-};
 
 function getSandboxOutcomeAmount(currency, expectedOutcome) {
   const normalizedCurrency = normalizeCurrencyCode(currency);

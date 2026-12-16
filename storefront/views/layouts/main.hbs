@@ -1,4 +1,6 @@
-<!DOCTYPE html>
+{{!-- The page frame every storefront page renders into (the default layout of the storefront views): stylesheets, the header
+     with the customer and console menus, the narration drawer, the footer, and the scripts. The Braintree card, 3D Secure,
+     wallet and local-payment SDKs load only on payment pages (storefrontPayment); billing.js only on /billing (billingDashboard). --}}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -22,8 +24,9 @@
         <span></span><span></span><span></span>
       </button>
       <ul class="nav-links" id="site-nav">
-        <li><a href="/devices"{{#if (eq navCurrent 'devices')}} aria-current="page"{{/if}}>Devices</a></li>
-        <li><a href="/plans"{{#if (eq navCurrent 'plans')}} aria-current="page"{{/if}}>Plans</a></li>
+        {{#each navLinks}}
+        <li><a href="{{href}}"{{#if (eq ../navCurrent id)}} aria-current="page"{{/if}}>{{label}}</a></li>
+        {{/each}}
         <li class="nav-tool-item nav-tool-item--start">
           <button type="button" class="btn btn-outline nav-tool-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">What's happening</button>
         </li>

@@ -1,5 +1,10 @@
 'use strict';
 
+// Sale, lookup, capture, void, Sandbox settlement and refund operations. Every
+// operation checks the merchant account against the catalog before the Braintree
+// call and rejects a returned transaction that belongs to another account.
+// Used through ./client.js.
+
 const { assertReturnedMerchantAccount } = require('./ownership');
 const {
   optionalTransactionSource,
@@ -263,5 +268,4 @@ function createTransactionOperations({ gateway, validateMerchantAccountId }) {
 
 module.exports = {
   createTransactionOperations,
-  normalizeSettlementResponse,
 };

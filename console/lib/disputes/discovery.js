@@ -1,7 +1,10 @@
 'use strict';
 
+// Disputes API results: the row built from one dispute the search returned, and
+// the once-per-dispute record that stores it. Used by disputes/service.js.
+
 const { normalizeStatus } = require('../http');
-const { normalizeCurrency, safeDisputeSummary } = require('./summary');
+const { currencyCodeOrNull, safeDisputeSummary } = require('./summary');
 
 const DISPUTE_SEARCH_TYPE = 'dispute_search';
 
@@ -15,7 +18,7 @@ function disputeSearchEvent({ dispute, root, gatewayMerchantId }) {
   const summary = safeDisputeSummary(dispute);
   const transactionId = typeof root.braintreeId === 'string' ? root.braintreeId.trim() : '';
   const rootAccountId = root.responseMerchantAccountId || root.resolvedMerchantAccountId || null;
-  const rootCurrency = normalizeCurrency(root.currency || root.intent?.currency);
+  const rootCurrency = currencyCodeOrNull(root.currency || root.intent?.currency);
   const linkedTransactionId = summary.transactionId || transactionId;
   const verified = Boolean(
     summary.id &&
@@ -23,7 +26,7 @@ function disputeSearchEvent({ dispute, root, gatewayMerchantId }) {
     linkedTransactionId === transactionId &&
     rootAccountId &&
     summary.merchantAccountId === rootAccountId &&
-    (summary.currency === null || normalizeCurrency(summary.currency) === rootCurrency)
+    (summary.currency === null || currencyCodeOrNull(summary.currency) === rootCurrency)
   );
 
   return {
@@ -65,7 +68,6 @@ function appendDisputeSearchResult(store, { dispute, root, gatewayMerchantId }) 
 }
 
 module.exports = {
-  DISPUTE_SEARCH_TYPE,
   appendDisputeSearchResult,
   disputeSearchEvent,
 };

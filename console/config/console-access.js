@@ -1,7 +1,7 @@
 'use strict';
 
 // Who may use the merchant console. By default only the presenting computer
-// (see isLocalRequest in ../index.js). Two settings open it further:
+// (see isLocalRequest in ../access.js). Two settings open it further:
 //
 // - ROUTING_DEMO_ALLOW_REMOTE=true: devices on the presenter's network, by IP
 //   address or by this computer's name.

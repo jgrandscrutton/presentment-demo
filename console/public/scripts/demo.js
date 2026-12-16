@@ -1,8 +1,19 @@
+/*
+ * The payment runner on /demo/payments: the form, the route check, the card,
+ * PayPal and recurring payment flows, and the proof panel that says what
+ * Braintree returned. A classic script loaded last by console/views/payments.hbs,
+ * after the narration, expected-and-returned and card-copy scripts.
+ */
 'use strict';
 
 (() => {
   // The shared wording and liability rule, loaded by console/head before this script.
   const MerchantLabels = window.MerchantLabels;
+  // Loaded before this script: the narration steps, the expected-and-returned table
+  // and the console's JSON call, all on the shared window.MerchantDemo namespace.
+  const { reset: resetNarration, render: renderNarration } = window.MerchantDemo.narration;
+  const { reset: resetExpectedReturned, render: renderExpectedReturned } = window.MerchantDemo.expectedReturned;
+  const { requestJson: sharedRequestJson } = window.MerchantDemo;
   const form = document.querySelector('#demo-payment-form');
   if (!form) {
     return;
@@ -28,8 +39,6 @@
     presetChip: document.querySelector('#preset-chip'),
     fxGuidance: document.querySelector('.amount-guidance-fx'),
     presets: Array.from(document.querySelectorAll('.scenario-preset')),
-    narrationPanel: document.querySelector('#payment-narration'),
-    narrationSteps: document.querySelector('#narration-steps'),
     refreshButtons: Array.from(document.querySelectorAll('[data-catalog-refresh]')),
     refreshStatuses: Array.from(document.querySelectorAll('[data-refresh-status]')),
     staleCatalogContent: Array.from(
@@ -46,13 +55,7 @@
     cardFields: document.querySelector('#card-fields'),
     cardHint: document.querySelector('#sandbox-card-hint'),
     disputeCardHint: document.querySelector('#dispute-card-hint'),
-    standardCardNumber: document.querySelector('#standard-card-number'),
-    disputeCardNumber: document.querySelector('#dispute-card-number'),
-    copyStandardCardButton: document.querySelector('#copy-standard-card'),
-    copyDisputeCardButton: document.querySelector('#copy-dispute-card'),
-    copyThreeDSecureCardButton: document.querySelector('#copy-three-d-secure-card'),
     regulationCopy: document.querySelector('#regulation-environment-copy'),
-    copyStatus: document.querySelector('#copy-status'),
     threeDSecurePanel: document.querySelector('#three-d-secure-panel'),
     threeDSecurePolicyBadge: document.querySelector('#three-d-secure-policy-badge'),
     threeDSecurePolicyCopy: document.querySelector('#three-d-secure-policy-copy'),
@@ -92,9 +95,6 @@
     verificationIcon: document.querySelector('#verification-icon'),
     verificationTitle: document.querySelector('#verification-title'),
     verificationCopy: document.querySelector('#verification-copy'),
-    expectedReturned: document.querySelector('#expected-returned'),
-    expectedReturnedSummary: document.querySelector('#expected-returned-summary'),
-    expectedReturnedRows: document.querySelector('#expected-returned-rows'),
     proofPlaceholder: document.querySelector('#proof-placeholder'),
     recurringNextLink: document.querySelector('#recurring-next-link'),
     recurringProof: document.querySelector('#recurring-proof'),
@@ -112,11 +112,7 @@
   const expectedOutcomeLabels = MerchantLabels.OUTCOME_LABELS;
   const recurringModelLabels = MerchantLabels.RECURRING_MODEL_LABELS;
 
-  const transactionSourceLabels = {
-    recurring_first: 'First payment of a recurring series, with the customer present',
-    recurring: 'Repeat recurring charge, without the customer present',
-    one_time_from_vault: 'One-off charge using the saved card',
-  };
+  const transactionSourceLabels = MerchantLabels.TRANSACTION_SOURCE_LABELS;
 
   const paymentMethodCardId = 'card';
   const paymentMethodPayPalId = 'paypal';
@@ -139,17 +135,8 @@
   });
   const standardSandboxCardNumber = '4111 1111 1111 1111';
   const disputeSandboxCardNumber = '4023 8984 9398 8028';
-  // Braintree Authentication Insight regulationEnvironment values, said as Braintree's
-  // own result. They inform only: the account's setting decides whether the bank check runs.
-  const regulationLabels = Object.freeze({
-    psd2: 'Authentication Insight: Braintree expects strong customer authentication rules to apply to this card payment.',
-    unregulated: 'Authentication Insight: Braintree does not expect strong customer authentication rules to apply to this card payment.',
-    unavailable: 'Authentication Insight: Braintree could not tell whether strong customer authentication rules apply to this card payment.',
-  });
-  const regulationNotReported =
-    'Authentication Insight: Braintree did not report whether strong customer authentication rules apply to this card payment.';
-  const copyButtonLabel = 'Copy card number';
-  const copiedLabel = 'Copied';
+  const regulationLabels = MerchantLabels.REGULATION_LABELS;
+  const regulationNotReported = MerchantLabels.REGULATION_NOT_REPORTED;
   const settledStatuses = ['settled', 'settling', 'submitted_for_settlement'];
 
   let hostedFieldsInstance = null;
@@ -436,22 +423,10 @@
     };
   }
 
+  // The shared console JSON call, reshaped so this runner reads data and ok.
   async function requestJson(url, options = {}) {
-    const response = await fetch(url, options);
-
-    let data;
-    let readable = true;
-    try {
-      data = await response.json();
-    } catch {
-      readable = false;
-      data = {
-        success: false,
-        error: { message: 'The server returned an unreadable response.' },
-      };
-    }
-
-    return { ok: response.ok, status: response.status, data, readable };
+    const { response, payload, readable } = await sharedRequestJson(url, options);
+    return { ok: response.ok, status: response.status, data: payload, readable };
   }
 
   function postJson(url, body) {
@@ -1010,47 +985,6 @@
     return paymentSetupLifecycle;
   }
 
-  // "How this payment ran" is shown only for the run on screen.
-  function resetNarration() {
-    if (elements.narrationSteps) elements.narrationSteps.replaceChildren();
-    if (elements.narrationPanel) elements.narrationPanel.hidden = true;
-  }
-
-  const NARRATION_KINDS = Object.freeze(['done', 'success', 'error', 'info']);
-
-  function buildNarrationStep(step, number) {
-    const item = document.createElement('li');
-    const kind = NARRATION_KINDS.includes(step.kind) ? step.kind : 'info';
-    item.className = `narration-step is-${kind}`;
-
-    const marker = document.createElement('span');
-    marker.className = 'narration-marker';
-    marker.setAttribute('aria-hidden', 'true');
-    marker.textContent = String(number);
-
-    const copy = document.createElement('div');
-    copy.className = 'narration-copy';
-    const business = document.createElement('strong');
-    business.textContent = step.business;
-    copy.append(business);
-
-    item.append(marker, copy);
-    return item;
-  }
-
-  // Renders the server's narration payload as given. The server decides the
-  // wording; this only shows the steps, in order, and hides when there are none.
-  function renderNarration(narration) {
-    if (!elements.narrationPanel || !elements.narrationSteps) return;
-    const steps = Array.isArray(narration?.steps)
-      ? narration.steps.filter((step) => step && typeof step.business === 'string' && step.business !== '')
-      : [];
-    elements.narrationSteps.replaceChildren(
-      ...steps.map((step, index) => buildNarrationStep(step, index + 1))
-    );
-    elements.narrationPanel.hidden = steps.length === 0;
-  }
-
   function resetTransactionProof() {
     resetNarration();
     elements.verificationCard.hidden = true;
@@ -1061,15 +995,6 @@
     resetExpectedReturned();
     resetNextStep();
     resetRecurringProof();
-  }
-
-  function resetExpectedReturned() {
-    if (elements.expectedReturned) elements.expectedReturned.hidden = true;
-    if (elements.expectedReturnedRows) elements.expectedReturnedRows.replaceChildren();
-    if (elements.expectedReturnedSummary) {
-      elements.expectedReturnedSummary.textContent = '';
-      elements.expectedReturnedSummary.removeAttribute('role');
-    }
   }
 
   function resetNextStep() {
@@ -1144,15 +1069,6 @@
       }
     }
     elements.nextStep.hidden = false;
-  }
-
-  // The bank check shown for the charge on screen. A charge taken from a saved
-  // card has no bank check of its own; its check happened when the card was saved.
-  function ownBankCheckLabel(verification) {
-    if (verification?.evidenceScope === 'vault_setup') return 'Checked when saved';
-    if (verification?.transactionAuthenticated === false) return 'Not run on this charge';
-    return MerchantLabels.threeDSecureStatusLabel(verification?.status) ||
-      (verification?.performed ? 'Bank check run' : 'Bank check not run');
   }
 
   function resetRecurringProof() {
@@ -1282,185 +1198,6 @@
       );
     }
 
-  }
-
-  // Business-readable name for each returned value.
-  function returnedAccountLabel(merchantAccountId) {
-    if (!merchantAccountId) return null;
-    const labels = accountLabels();
-    return Object.hasOwn(labels, merchantAccountId) ? labels[merchantAccountId] : null;
-  }
-
-  // The account labels the server rendered on the form, keyed by merchant account ID.
-  function accountLabels() {
-    try {
-      const parsed = JSON.parse(form.dataset.accountLabels || '{}');
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
-  }
-
-  function buildExpectedReturnedRows(payload) {
-    const route = payload.route || {};
-    const request = payload.request || {};
-    const verification = payload.verification || null;
-    const currencyCheck = payload.currencyVerification || null;
-    const methodCheck = payload.paymentMethodVerification || null;
-    const threeDSecure = payload.threeDSecureVerification || null;
-    const rows = [];
-
-    if (verification) {
-      const actualId = verification.actualMerchantAccountId || null;
-      const expectedLabel = route.account?.label || 'Planned account';
-      const returnedLabel = actualId
-        ? returnedAccountLabel(actualId) || 'An account not in your list'
-        : null;
-      rows.push({
-        check: 'Merchant account',
-        expected: expectedLabel,
-        returned: returnedLabel || 'Not returned yet',
-        state: verification.passed === true
-          ? 'match'
-          : actualId
-            ? 'mismatch'
-            : 'pending',
-      });
-    }
-
-    if (currencyCheck) {
-      rows.push({
-        check: 'Currency',
-        expected: currencyCheck.expectedCurrency || route.intent?.currency || '—',
-        returned: currencyCheck.actualCurrency || 'Not returned yet',
-        state: currencyCheck.passed === true
-          ? 'match'
-          : currencyCheck.actualCurrency ? 'mismatch' : 'pending',
-      });
-    }
-
-    if (methodCheck) {
-      const expectedMethod = paymentMethodLabels[request.paymentMethod] || request.paymentMethod || '—';
-      const returnedMethod = methodCheck.actualPaymentMethod
-        ? paymentMethodLabels[methodCheck.actualPaymentMethod] || methodCheck.actualPaymentMethod
-        : null;
-      rows.push({
-        check: 'Payment method',
-        expected: expectedMethod,
-        returned: returnedMethod || 'Not returned yet',
-        state: methodCheck.passed === true
-          ? 'match'
-          : returnedMethod ? 'mismatch' : 'pending',
-      });
-    }
-
-    if (threeDSecure && threeDSecure.applicable !== false) {
-      const required = threeDSecure.required === true;
-      const notPaid = payload.paymentApproved === false;
-      if (required) {
-        rows.push({
-          check: 'Bank check (3D Secure)',
-          expected: 'Required: must pass',
-          returned: ownBankCheckLabel(threeDSecure),
-          state: threeDSecure.passed === true ? 'match' : 'mismatch',
-        });
-        const liability = MerchantLabels.liabilityState({
-          paymentApproved: payload.paymentApproved,
-          liabilityShifted: threeDSecure.liabilityShifted,
-        });
-        rows.push({
-          check: 'Fraud chargeback liability moves to the bank',
-          expected: 'Yes',
-          returned: MerchantLabels.LIABILITY_SHORT_LABELS[liability],
-          state: liability === 'moved'
-            ? 'match'
-            : notPaid ? 'neutral' : 'mismatch',
-        });
-      } else {
-        rows.push({
-          check: 'Bank check (3D Secure)',
-          expected: 'Optional',
-          returned: ownBankCheckLabel(threeDSecure),
-          state: 'neutral',
-        });
-      }
-    }
-
-    return rows;
-  }
-
-  function renderExpectedReturned(payload) {
-    if (!elements.expectedReturned || !elements.expectedReturnedRows) return;
-    const rows = payload?.route ? buildExpectedReturnedRows(payload) : [];
-    if (rows.length === 0) {
-      resetExpectedReturned();
-      return;
-    }
-
-    const mismatches = rows.filter((row) => row.state === 'mismatch');
-    const pending = rows.filter((row) => row.state === 'pending');
-    const tableRows = rows.map((row) => {
-      const tr = document.createElement('tr');
-      tr.dataset.state = row.state;
-
-      const check = document.createElement('th');
-      check.setAttribute('scope', 'row');
-      check.textContent = row.check;
-
-      const expected = document.createElement('td');
-      const expectedLabel = document.createElement('strong');
-      expectedLabel.textContent = row.expected;
-      expected.append(expectedLabel);
-
-      const returned = document.createElement('td');
-      const returnedLabel = document.createElement('strong');
-      returnedLabel.textContent = row.returned;
-      returned.append(returnedLabel);
-
-      const result = document.createElement('td');
-      const badge = document.createElement('span');
-      const statusByState = {
-        match: { cls: 'status--passed', icon: '✓', text: 'Match' },
-        mismatch: { cls: 'status--failed', icon: '✕', text: 'Mismatch' },
-        pending: { cls: '', icon: '…', text: 'Pending' },
-        neutral: { cls: '', icon: '–', text: 'Not counted' },
-      }[row.state] || { cls: '', icon: '…', text: 'Pending' };
-      badge.className = `status expected-result is-${row.state} ${statusByState.cls}`.trim();
-      const icon = document.createElement('span');
-      icon.className = 'status-icon';
-      icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = statusByState.icon;
-      badge.append(icon, statusByState.text);
-      result.append(badge);
-
-      tr.append(check, expected, returned, result);
-      return tr;
-    });
-    elements.expectedReturnedRows.replaceChildren(...tableRows);
-
-    const summary = elements.expectedReturnedSummary;
-    // A different result counts as a mismatch even when every value matched.
-    const resultMismatch = payload.demoOutcome?.matched === false;
-    const differences = [
-      ...mismatches.map((row) => row.check.toLowerCase()),
-      ...(resultMismatch ? ['result'] : []),
-    ];
-    if (differences.length > 0) {
-      summary.textContent = `Mismatch: Braintree returned a different ${differences.join(', ')} than planned. Do not retry. Open this payment in Activity to review it.`;
-      summary.setAttribute('role', 'alert');
-      summary.dataset.state = 'mismatch';
-    } else if (pending.length > 0) {
-      summary.textContent = 'Everything returned so far matches the plan. Some values are checked later.';
-      summary.removeAttribute('role');
-      summary.dataset.state = 'pending';
-    } else {
-      summary.textContent = 'All checks match the plan.';
-      summary.removeAttribute('role');
-      summary.dataset.state = 'match';
-    }
-    elements.expectedReturned.hidden = false;
-    elements.expectedReturned.dataset.state = differences.length > 0 ? 'mismatch' : 'match';
-    if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
   }
 
   function renderVerification(payload) {
@@ -3317,66 +3054,6 @@
   for (const button of elements.refreshButtons) {
     button.addEventListener('click', refreshCatalog);
   }
-
-  // Copy buttons: Hosted Fields iframes cannot be filled by a script, so the
-  // presenter copies the number and pastes it into the card field.
-  function selectElementText(element) {
-    if (!element || typeof document.createRange !== 'function') return;
-    if (typeof window.getSelection !== 'function') return;
-    try {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-    } catch {
-      // The status message explains the manual fallback.
-    }
-  }
-
-  function setCopyStatus(message) {
-    if (elements.copyStatus) elements.copyStatus.textContent = message;
-  }
-
-  function flashCopied(button) {
-    button.textContent = copiedLabel;
-    if (typeof window.setTimeout === 'function') {
-      window.setTimeout(() => {
-        button.textContent = copyButtonLabel;
-      }, 2000);
-    }
-  }
-
-  async function copyCardNumber(button, source) {
-    const value = String(source?.textContent || '').replace(/\s+/g, ' ').trim();
-    if (!value) return;
-
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (clipboard && typeof clipboard.writeText === 'function') {
-      try {
-        await clipboard.writeText(value);
-        flashCopied(button);
-        setCopyStatus(`Copied ${value}. Paste it into Card number.`);
-        return;
-      } catch {
-        // Fall through to the selection fallback below.
-      }
-    }
-
-    selectElementText(source);
-    setCopyStatus(`Copying is not available in this browser. The number ${value} is selected: press Ctrl+C or Cmd+C.`);
-  }
-
-  function bindCopyButton(button, readSource) {
-    if (!button) return;
-    button.addEventListener('click', () => {
-      copyCardNumber(button, readSource());
-    });
-  }
-
-  bindCopyButton(elements.copyStandardCardButton, () => elements.standardCardNumber);
-  bindCopyButton(elements.copyDisputeCardButton, () => elements.disputeCardNumber);
-  bindCopyButton(elements.copyThreeDSecureCardButton, () => elements.threeDSecureCardNumber);
 
   // The routing proof stays beside the form only while the whole panel fits
   // the viewport (the 96px allows the header and margins). A taller panel stays

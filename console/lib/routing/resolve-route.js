@@ -1,11 +1,16 @@
 'use strict';
 
+// Chooses the one merchant account that takes a payment intent (currency and
+// payment type), and writes the trace that explains each account's outcome. The
+// trace is plain English in `why` and raw text in `technicalWhy`. Used by
+// ../intent.js, the scenario and recurring code, and routes/payments.js.
+
 const { DEFAULT_PAYMENT_METHODS } = require('../payment-methods');
 const { PAYMENT_TYPES } = require('../payments/payment-types');
 
 const ALLOWED_PAYMENT_TYPES = new Set(PAYMENT_TYPES);
 
-function normalizeCurrency(currency) {
+function trimmedCurrency(currency) {
   return typeof currency === 'string' ? currency.trim().toUpperCase() : null;
 }
 
@@ -26,7 +31,7 @@ function validateIntent(intent) {
     ? intent
     : {};
   const normalized = {
-    currency: normalizeCurrency(source.currency),
+    currency: trimmedCurrency(source.currency),
     paymentType: normalizePaymentType(source.paymentType),
   };
   const errors = [];
@@ -106,6 +111,55 @@ function invalidIntentTrace(accounts, reason) {
   });
 }
 
+// Why an account cannot take this intent, as trace text, or null when it is
+// eligible on its own terms. Checks run in order: status, currency, payment type.
+function ineligibility(account, name, normalized, typeLabel) {
+  if (account.status !== 'active') {
+    const status = account.status || 'unknown';
+    return {
+      why: `Skipped ${name}: it is not active (status: ${status})`,
+      technicalWhy: `account is not active (status: ${status})`,
+    };
+  }
+
+  if (account.currency !== normalized.currency) {
+    return {
+      why: `Skipped ${name}: it takes ${account.currency || 'an unknown currency'}, not ${normalized.currency}`,
+      technicalWhy: `currency ${account.currency || 'unknown'} ≠ ${normalized.currency}`,
+    };
+  }
+
+  if (!Array.isArray(account.paymentTypes) || !account.paymentTypes.includes(normalized.paymentType)) {
+    return paymentTypeIneligibility(account, name, typeLabel);
+  }
+
+  return null;
+}
+
+function paymentTypeIneligibility(account, name, typeLabel) {
+  if (account.assignmentState === 'available_not_assigned') {
+    return {
+      why: `Skipped ${name}: it is available but not assigned to a payment type yet`,
+      technicalWhy: 'available but not assigned',
+    };
+  }
+
+  const configuredTypes = Array.isArray(account.paymentTypes)
+    ? account.paymentTypes.map(describePaymentType).join(' and ') || null
+    : null;
+  if (!configuredTypes) {
+    return {
+      why: `Skipped ${name}: it has no payment types set up, so it cannot take ${typeLabel} payments`,
+      technicalWhy: `assigned for no payment types, not ${typeLabel}`,
+    };
+  }
+
+  return {
+    why: `Skipped ${name}: it is set up for ${configuredTypes} payments, not ${typeLabel} payments`,
+    technicalWhy: `assigned for ${configuredTypes}, not ${typeLabel}`,
+  };
+}
+
 /**
  * Resolve a payment intent to a server-owned Braintree merchant account.
  *
@@ -163,42 +217,8 @@ function resolveRoute(intent, catalog) {
       );
     }
 
-    if (account.status !== 'active') {
-      const status = account.status || 'unknown';
-      return skipped(
-        `Skipped ${name}: it is not active (status: ${status})`,
-        `account is not active (status: ${status})`
-      );
-    }
-
-    if (account.currency !== normalized.currency) {
-      return skipped(
-        `Skipped ${name}: it takes ${account.currency || 'an unknown currency'}, not ${normalized.currency}`,
-        `currency ${account.currency || 'unknown'} ≠ ${normalized.currency}`
-      );
-    }
-
-    if (!Array.isArray(account.paymentTypes) || !account.paymentTypes.includes(normalized.paymentType)) {
-      if (account.assignmentState === 'available_not_assigned') {
-        return skipped(
-          `Skipped ${name}: it is available but not assigned to a payment type yet`,
-          'available but not assigned'
-        );
-      }
-      const configuredTypes = Array.isArray(account.paymentTypes)
-        ? account.paymentTypes.map(describePaymentType).join(' and ') || null
-        : null;
-      if (!configuredTypes) {
-        return skipped(
-          `Skipped ${name}: it has no payment types set up, so it cannot take ${typeLabel} payments`,
-          'assigned for no payment types, not ' + typeLabel
-        );
-      }
-      return skipped(
-        `Skipped ${name}: it is set up for ${configuredTypes} payments, not ${typeLabel} payments`,
-        `assigned for ${configuredTypes}, not ${typeLabel}`
-      );
-    }
+    const ineligible = ineligibility(account, name, normalized, typeLabel);
+    if (ineligible) return skipped(ineligible.why, ineligible.technicalWhy);
 
     if (matchedAccount) {
       const matchedName = accountDisplayName(matchedAccount);

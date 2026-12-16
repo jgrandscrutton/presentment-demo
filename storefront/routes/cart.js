@@ -1,7 +1,8 @@
+// The basket: add, change and remove devices in the session cart, then show it. Mounted at /cart.
 const express = require('express');
 const router = express.Router();
 const { randomUUID } = require('node:crypto');
-const { deviceItem, basketItems, total: basketTotal } = require('../services/storefront-quote');
+const { deviceItem, basketItems, total: basketTotal, MAX_BASKET_QUANTITY } = require('../services/storefront-quote');
 
 router.get('/', (req, res) => {
   const cart = basketItems(req.session.cart);
@@ -21,7 +22,7 @@ router.post('/add', (req, res) => {
   );
 
   if (existing) {
-    if (existing.quantity >= 10) return res.status(400).json({ error: 'You can add up to 10 of each device.' });
+    if (existing.quantity >= MAX_BASKET_QUANTITY) return res.status(400).json({ error: `You can add up to ${MAX_BASKET_QUANTITY} of each device.` });
     existing.quantity += 1;
   } else {
     req.session.cart.push(item);
@@ -42,7 +43,7 @@ router.post('/update', (req, res) => {
 
   if (item) {
     const qty = Number(quantity);
-    if (!Number.isInteger(qty) || qty < 0 || qty > 10) return res.status(400).send('Choose a quantity between 0 and 10.');
+    if (!Number.isInteger(qty) || qty < 0 || qty > MAX_BASKET_QUANTITY) return res.status(400).send(`Choose a quantity between 0 and ${MAX_BASKET_QUANTITY}.`);
     if (qty <= 0) {
       req.session.cart = cart.filter(i => !(i.deviceId === deviceId && i.size === size && i.colour === colour));
     } else {

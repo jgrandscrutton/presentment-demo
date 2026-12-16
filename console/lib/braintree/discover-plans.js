@@ -1,5 +1,10 @@
 'use strict';
 
+// Reads the subscription plans of the connected Braintree gateway and keeps only
+// the well-formed, unambiguous ones. Used by lib/catalog/service.js.
+
+const { SAFE_IDENTIFIER_PATTERN } = require('../values');
+
 class PlanDiscoveryError extends Error {
   constructor(message, { code = 'PLAN_DISCOVERY_FAILED', cause } = {}) {
     super(message, { cause });
@@ -71,7 +76,7 @@ function normalizePlan(plan) {
   }
 
   const id = requireString(plan.id, 'ID');
-  if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+  if (!SAFE_IDENTIFIER_PATTERN.test(id)) {
     throw invalidPlan('Braintree returned a plan with an invalid ID.');
   }
   const currency = requireString(
@@ -133,15 +138,39 @@ function planWarning(code, message, technicalDetail = '') {
   return Object.freeze({ code, message, technicalDetail });
 }
 
-async function discoverPlans(gateway) {
-  const rawPlans = await listAllPlans(gateway);
-  const candidates = [];
-  const warnings = [];
+function normalizePlanWarnings(items) {
+  if (!Array.isArray(items)) return [];
 
+  return items.map((item) => planWarning(
+    typeof item?.code === 'string' && /^[A-Z0-9_]+$/.test(item.code)
+      ? item.code
+      : 'PLAN_WARNING',
+    typeof item?.message === 'string' && item.message.trim() !== ''
+      ? item.message.trim()
+      : 'Subscription plan discovery reported a warning.',
+    typeof item?.technicalDetail === 'string' ? item.technicalDetail : ''
+  ));
+}
+
+// Accepts the array from listAllPlans, or a `{ plans, warnings }` result from an
+// injected discoverer. Malformed plans and every copy of a duplicated plan ID
+// are left out, each with a warning.
+function normalizePlanDiscovery(result) {
+  const rawPlans = Array.isArray(result)
+    ? result
+    : result && typeof result === 'object' && Array.isArray(result.plans)
+      ? result.plans
+      : null;
+  if (!rawPlans) {
+    throw invalidPlan('Braintree Sandbox returned an invalid subscription plan collection.');
+  }
+
+  const warnings = normalizePlanWarnings(Array.isArray(result) ? [] : result.warnings);
+  const candidates = [];
   rawPlans.forEach((rawPlan, index) => {
     try {
       candidates.push(normalizePlan(rawPlan));
-    } catch (error) {
+    } catch {
       warnings.push(planWarning(
         'PLAN_INVALID',
         `Braintree subscription plan at position ${index + 1} was malformed and was excluded.`
@@ -176,9 +205,14 @@ async function discoverPlans(gateway) {
   });
 }
 
+async function discoverPlans(gateway) {
+  return normalizePlanDiscovery(await listAllPlans(gateway));
+}
+
 module.exports = {
   PlanDiscoveryError,
   discoverPlans,
-  listAllPlans,
   normalizePlan,
+  normalizePlanDiscovery,
+  planWarning,
 };

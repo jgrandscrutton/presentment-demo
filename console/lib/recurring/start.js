@@ -1,5 +1,11 @@
 'use strict';
 
+// POST /api/demo/recurring/start. Proves the one-use payment method, checks 3D
+// Secure, vaults the method, then either runs the first merchant-managed cycle
+// or creates a Braintree Subscription. Used by routes/recurring-api.js. Every
+// refusal is an ApiProblem; errors after a Braintree call are recorded as
+// outcome-unknown and the caller is told not to retry.
+
 const crypto = require('node:crypto');
 
 const {
@@ -13,6 +19,7 @@ const {
 const { ApiProblem } = require('../http');
 const { redact } = require('../inspector/redact');
 const { appendRouteEvent, appendThreeDSecureBlockedEvent } = require('../audit/route');
+const { recordAuditEvent } = require('../audit/record-audit');
 const {
   appendStartFailure,
   appendSubscriptionEvent,
@@ -30,7 +37,7 @@ const { inspectNonceMethod } = require('../payments/nonce');
 const {
   isSupportedPaymentMethod,
   resolvePaymentMethod,
-} = require('../payments/payment-method');
+} = require('../payments/payment-method-rules');
 const {
   combinedVerification,
   safeResultMessage,
@@ -142,6 +149,336 @@ function extractPaymentMethodToken(vaultResult) {
   return selected?.token?.trim() || null;
 }
 
+// Checks the request before any route resolution or Braintree call.
+function parseStartInput(rawBody) {
+  const body = bodyObject(rawBody);
+  const unexpected = Object.keys(body).filter((field) => !START_FIELDS.has(field));
+  if (unexpected.length > 0) {
+    throw new ApiProblem(
+      400,
+      'INVALID_RECURRING_INPUT',
+      'Only recurring intent, model, plan, amount, and a one-use payment nonce are accepted.',
+      { retrySafe: true }
+    );
+  }
+  if (String(body.paymentType || '').trim().toLowerCase().replace(/[-\s]+/g, '_') !== 'recurring') {
+    throw new ApiProblem(400, 'RECURRING_ONLY', 'This endpoint only starts recurring payments.', {
+      retrySafe: true,
+    });
+  }
+  if (
+    body.transactionMode !== undefined &&
+    body.transactionMode !== 'submit_for_settlement'
+  ) {
+    throw new ApiProblem(
+      400,
+      'INVALID_TRANSACTION_MODE',
+      'Recurring starts must submit for settlement.',
+      { retrySafe: true }
+    );
+  }
+  if (body.expectedOutcome !== undefined && body.expectedOutcome !== 'approved') {
+    throw new ApiProblem(
+      400,
+      'INVALID_EXPECTED_OUTCOME',
+      'Recurring starts use the approved Sandbox path.',
+      { retrySafe: true }
+    );
+  }
+  const recurringModel = typeof body.recurringModel === 'string'
+    ? body.recurringModel.trim()
+    : '';
+  if (!RECURRING_MODELS.has(recurringModel)) {
+    throw new ApiProblem(
+      400,
+      'INVALID_RECURRING_MODEL',
+      'Choose merchant-managed recurring or Braintree Subscriptions.',
+      { retrySafe: true }
+    );
+  }
+  const paymentMethod = requirePaymentMethod(body.paymentMethod);
+  // Device data goes to Braintree only. It stays out of safeStartRequest,
+  // routeContext and every audit event.
+  const deviceData = normalizeDeviceData(body.deviceData);
+  if (typeof body.nonce !== 'string' || body.nonce.trim() === '') {
+    throw new ApiProblem(
+      400,
+      'PAYMENT_METHOD_REQUIRED',
+      'Approve or tokenize the selected Sandbox payment method before starting recurring billing.',
+      { retrySafe: true }
+    );
+  }
+  return {
+    body,
+    recurringModel,
+    paymentMethod,
+    deviceData,
+    nonce: body.nonce.trim(),
+  };
+}
+
+// The discovered plan a Braintree Subscription start names. Plan problems keep
+// their codes; anything else is reported as an invalid plan.
+function resolveStartPlan(service, planId, currency) {
+  try {
+    return service.assertPlanForRoute(planId, currency);
+  } catch (error) {
+    if (error?.code === 'PLAN_CATALOG_UNAVAILABLE') {
+      throw new ApiProblem(503, error.code, error.message, { retrySafe: true });
+    }
+    if (error?.code === 'PLAN_NOT_FOUND' || error?.code === 'PLAN_ROUTE_MISMATCH') {
+      throw new ApiProblem(422, error.code, error.message, {
+        retrySafe: true,
+        technicalDetail: error.technicalDetail,
+      });
+    }
+    throw new ApiProblem(
+      400,
+      'INVALID_PLAN',
+      'Choose a discovered plan for the routed currency.',
+      { retrySafe: true }
+    );
+  }
+}
+
+// Refuses a start whose 3D Secure evidence is missing or failed. The attempt is
+// recorded first, so the block is visible in the log.
+function refuseBlockedThreeDSecure(store, logger, routeContext, threeDSecureVerification) {
+  const missingAuthentication = !threeDSecureVerification.performed;
+  const { auditEventId, audit } = recordAuditEvent(
+    logger,
+    '3D Secure audit persistence error:',
+    () => appendThreeDSecureBlockedEvent(store, {
+      endpoint: 'recurring/start',
+      scenarioId: routeContext.scenarioId,
+      decision: routeContext.decision,
+      paymentMethod: routeContext.paymentMethod,
+      amount: routeContext.amount,
+      request: routeContext.safeRequest,
+      verification: threeDSecureVerification,
+      recurringModel: routeContext.recurringModel,
+      planId: routeContext.plan?.id ?? null,
+    }),
+    'The vault remained blocked, but its 3D Secure audit event could not be saved.'
+  );
+  throw new ApiProblem(
+    422,
+    missingAuthentication
+      ? 'THREE_D_SECURE_REQUIRED'
+      : 'THREE_D_SECURE_AUTHENTICATION_FAILED',
+    missingAuthentication
+      ? 'This account requires a bank check (3D Secure) before saving the card. Complete the check, then try again. Nothing was saved.'
+      : 'The bank check did not move fraud chargeback liability to the bank, which this account requires. Nothing was saved.',
+    {
+      request: routeContext.safeRequest,
+      route: publicDecision(routeContext.decision),
+      threeDSecureVerification,
+      auditEventId,
+      audit,
+      retrySafe: true,
+    }
+  );
+}
+
+// First cycle of a merchant-managed start: a sale from the vaulted method, and
+// the first-cycle transaction event.
+async function runFirstCycle(deps, routeContext, { customerId, vaultEvent, vaultSummary, vaultVerification, deviceData }) {
+  const { decision, paymentMethod, amount, safeRequest } = routeContext;
+  const operationContext = {
+    ...routeContext,
+    customerId,
+    vaultEventId: vaultEvent.id,
+  };
+  const result = await deps.gateway().createSale({
+    merchantAccountId: decision.account.merchantAccountId,
+    amount,
+    customerId,
+    orderId: buildOrderId(
+      'demo-recurring-first',
+      normalizeScenarioId(safeRequest.scenarioId, null),
+      deps.now,
+      deps.generateId
+    ),
+    submitForSettlement: true,
+    transactionSource: 'recurring_first',
+    ...(deviceData ? { deviceData } : {}),
+  });
+  const routeVerification = transactionRouteVerification(result, decision.account, paymentMethod);
+  const verification = combinedVerification(
+    vaultVerification,
+    routeVerification,
+    'first recurring transaction'
+  );
+  const { auditEventId, audit } = recordAuditEvent(
+    deps.logger,
+    'Transaction audit persistence error:',
+    () => appendTransactionEvent({
+      store: deps.store,
+      context: operationContext,
+      result,
+      verification,
+      transactionSource: 'recurring_first',
+      billingCycle: 'first',
+      endpoint: 'recurring/start',
+    }),
+    'Braintree returned the first recurring result, but the local audit event could not be saved. Do not retry or run a follow-up action.'
+  );
+  const payload = {
+    success: result?.success === true && verification.passed,
+    request: safeRequest,
+    route: publicDecision(decision),
+    recurringModel: routeContext.recurringModel,
+    transactionSource: 'recurring_first',
+    vaultResult: vaultSummary,
+    vaultVerification,
+    threeDSecureVerification: routeContext.threeDSecureVerification,
+    vaultThreeDSecureVerification: routeContext.vaultThreeDSecureVerification ?? null,
+    braintreeResult: summarizeGatewayResult(result),
+    verification,
+    transactionStatus: result?.transaction?.status ?? null,
+    controlPanelUrl: buildSandboxTransactionUrl(deps.merchantId, result?.transaction?.id),
+    auditEventId,
+    audit,
+    retrySafe: false,
+  };
+  if (result?.success !== true && !result?.transaction) {
+    throw new ApiProblem(
+      422,
+      'BRAINTREE_RECURRING_FAILED',
+      summarizeGatewayResult(result).message ||
+        'Braintree did not complete the first recurring transaction.',
+      payload
+    );
+  }
+  if (!verification.passed) {
+    throw new ApiProblem(
+      502,
+      'ROUTE_VERIFICATION_FAILED',
+      'Braintree returned the first recurring transaction on a different merchant account or currency. Do not retry.',
+      payload
+    );
+  }
+  if (result?.success !== true) {
+    throw new ApiProblem(
+      422,
+      'BRAINTREE_RECURRING_FAILED',
+      summarizeGatewayResult(result).message ||
+        'Braintree did not complete the first recurring transaction.',
+      payload
+    );
+  }
+  return payload;
+}
+
+// Subscription start: Braintree creates the subscription from the vaulted
+// token and runs the schedule. The subscription carries no transaction-level
+// 3D Secure claim, so its evidence is labelled as such.
+async function runSubscriptionStart(deps, routeContext, {
+  plan,
+  customerId,
+  vaultEvent,
+  vaultSummary,
+  vaultVerification,
+  threeDSecureVerification,
+  paymentMethodToken,
+}) {
+  const { decision, paymentMethod, safeRequest } = routeContext;
+  const vaultThreeDSecureVerification =
+    routeContext.vaultThreeDSecureVerification ||
+    vaultSetupThreeDSecureVerification(threeDSecureVerification);
+  const subscriptionThreeDSecureVerification =
+    subscriptionTransactionThreeDSecureVerification({
+      policy: decision.account.threeDSecurePolicy,
+      paymentMethod,
+    });
+  routeContext.vaultThreeDSecureVerification = vaultThreeDSecureVerification;
+  routeContext.threeDSecureVerification = subscriptionThreeDSecureVerification;
+  const result = await deps.gateway().createSubscription({
+    merchantAccountId: decision.account.merchantAccountId,
+    paymentMethodToken,
+    planId: plan.id,
+  });
+  const routeVerification = subscriptionVerification(
+    result,
+    decision.account,
+    plan.id,
+    paymentMethod
+  );
+  const verification = combinedVerification(
+    vaultVerification,
+    routeVerification,
+    'subscription'
+  );
+  const subscription = summarizeSubscription(result);
+  const subscriptionContext = {
+    scenarioId: safeRequest.scenarioId,
+    currency: decision.intent.currency,
+    merchantAccountId: decision.account.merchantAccountId,
+    amount: plan.price,
+    customerId,
+    vaultEventId: vaultEvent.id,
+    planId: plan.id,
+    paymentMethod,
+    threeDSecureVerification: subscriptionThreeDSecureVerification,
+    vaultThreeDSecureVerification,
+  };
+  const { auditEventId, audit } = recordAuditEvent(
+    deps.logger,
+    'Subscription audit persistence error:',
+    () => appendSubscriptionEvent({
+      store: deps.store,
+      context: subscriptionContext,
+      result,
+      verification,
+      endpoint: 'recurring/start',
+    }),
+    'Braintree returned a subscription result, but the local audit event could not be saved. Do not retry or run a follow-up action.'
+  );
+  const payload = {
+    success: result?.success === true && verification.passed,
+    request: safeRequest,
+    route: publicDecision(decision),
+    recurringModel: routeContext.recurringModel,
+    transactionSource: null,
+    scheduleOwner: 'braintree',
+    vaultResult: vaultSummary,
+    vaultVerification,
+    threeDSecureVerification: subscriptionThreeDSecureVerification,
+    vaultThreeDSecureVerification,
+    subscription,
+    verification,
+    controlPanelUrl: buildSandboxSubscriptionUrl(deps.merchantId, subscription?.id),
+    auditEventId,
+    audit,
+    retrySafe: false,
+  };
+  if (result?.success !== true && !subscription) {
+    throw new ApiProblem(
+      422,
+      'BRAINTREE_SUBSCRIPTION_FAILED',
+      safeResultMessage(result, 'Braintree did not create the subscription.'),
+      payload
+    );
+  }
+  if (!verification.passed) {
+    throw new ApiProblem(
+      502,
+      'ROUTE_VERIFICATION_FAILED',
+      'Braintree returned the subscription on a different merchant account, currency, or plan. Do not retry.',
+      payload
+    );
+  }
+  if (result?.success !== true) {
+    throw new ApiProblem(
+      422,
+      'BRAINTREE_SUBSCRIPTION_FAILED',
+      safeResultMessage(result, 'Braintree did not create the subscription.'),
+      payload
+    );
+  }
+  return payload;
+}
+
 // Runs POST /api/demo/recurring/start. Returns the success payload. Every
 // refusal is thrown as an ApiProblem. Other errors are raw so the route can
 // apply the BRAINTREE_REQUEST_FAILED fallback.
@@ -154,98 +491,23 @@ async function runRecurringStart({
   now,
   generateId,
 }, rawBody) {
+  const deps = { gateway, store, logger, merchantId, now, generateId };
   let routeContext;
   let vaultRequested = false;
   let billingRequested = false;
   let vaultEvent = null;
   let customerId = null;
   try {
-    const body = bodyObject(rawBody);
-    const unexpected = Object.keys(body).filter((field) => !START_FIELDS.has(field));
-    if (unexpected.length > 0) {
-      throw new ApiProblem(
-        400,
-        'INVALID_RECURRING_INPUT',
-        'Only recurring intent, model, plan, amount, and a one-use payment nonce are accepted.',
-        { retrySafe: true }
-      );
-    }
-    if (String(body.paymentType || '').trim().toLowerCase().replace(/[-\s]+/g, '_') !== 'recurring') {
-      throw new ApiProblem(400, 'RECURRING_ONLY', 'This endpoint only starts recurring payments.', {
-        retrySafe: true,
-      });
-    }
-    if (
-      body.transactionMode !== undefined &&
-      body.transactionMode !== 'submit_for_settlement'
-    ) {
-      throw new ApiProblem(
-        400,
-        'INVALID_TRANSACTION_MODE',
-        'Recurring starts must submit for settlement.',
-        { retrySafe: true }
-      );
-    }
-    if (body.expectedOutcome !== undefined && body.expectedOutcome !== 'approved') {
-      throw new ApiProblem(
-        400,
-        'INVALID_EXPECTED_OUTCOME',
-        'Recurring starts use the approved Sandbox path.',
-        { retrySafe: true }
-      );
-    }
-    const recurringModel = typeof body.recurringModel === 'string'
-      ? body.recurringModel.trim()
-      : '';
-    if (!RECURRING_MODELS.has(recurringModel)) {
-      throw new ApiProblem(
-        400,
-        'INVALID_RECURRING_MODEL',
-        'Choose merchant-managed recurring or Braintree Subscriptions.',
-        { retrySafe: true }
-      );
-    }
-    const paymentMethod = requirePaymentMethod(body.paymentMethod);
-    // Device data goes to Braintree only. It stays out of safeStartRequest,
-    // routeContext and every audit event.
-    const deviceData = normalizeDeviceData(body.deviceData);
-    if (typeof body.nonce !== 'string' || body.nonce.trim() === '') {
-      throw new ApiProblem(
-        400,
-        'PAYMENT_METHOD_REQUIRED',
-        'Approve or tokenize the selected Sandbox payment method before starting recurring billing.',
-        { retrySafe: true }
-      );
-    }
-
+    const { body, recurringModel, paymentMethod, deviceData, nonce } = parseStartInput(rawBody);
     const service = catalog();
     const resolved = requireResolvedRoute(service, {
       currency: body.currency,
       paymentType: body.paymentType,
     });
     requireAvailablePaymentMethod(resolved.decision.account, paymentMethod);
-    let plan = null;
-    if (recurringModel === 'braintree_subscription') {
-      try {
-        plan = service.assertPlanForRoute(body.planId, resolved.decision.intent.currency);
-      } catch (error) {
-        if (error?.code === 'PLAN_CATALOG_UNAVAILABLE') {
-          throw new ApiProblem(503, error.code, error.message, { retrySafe: true });
-        }
-        if (error?.code === 'PLAN_NOT_FOUND' || error?.code === 'PLAN_ROUTE_MISMATCH') {
-          throw new ApiProblem(422, error.code, error.message, {
-            retrySafe: true,
-            technicalDetail: error.technicalDetail,
-          });
-        }
-        throw new ApiProblem(
-          400,
-          'INVALID_PLAN',
-          'Choose a discovered plan for the routed currency.',
-          { retrySafe: true }
-        );
-      }
-    }
+    const plan = recurringModel === 'braintree_subscription'
+      ? resolveStartPlan(service, body.planId, resolved.decision.intent.currency)
+      : null;
     const amount = recurringModel === 'braintree_subscription'
       ? String(plan.price)
       : normalizeCanonicalAmount(body.amount, resolved.decision.intent.currency);
@@ -284,11 +546,7 @@ async function runRecurringStart({
       );
     }
 
-    const inspectedNonce = await inspectStartNonce(
-      gateway(),
-      body.nonce.trim(),
-      paymentMethod
-    );
+    const inspectedNonce = await inspectStartNonce(gateway(), nonce, paymentMethod);
     let threeDSecureVerification = verifyThreeDSecure({
       source: inspectedNonce,
       policy: resolved.decision.account.threeDSecurePolicy,
@@ -301,53 +559,13 @@ async function runRecurringStart({
     }
     routeContext.threeDSecureVerification = threeDSecureVerification;
     if (!threeDSecureVerification.passed) {
-      const missingAuthentication = !threeDSecureVerification.performed;
-      let auditEventId = null;
-      let audit = { persisted: true };
-      try {
-        auditEventId = appendThreeDSecureBlockedEvent(store, {
-          endpoint: 'recurring/start',
-          scenarioId: routeContext.scenarioId,
-          decision: routeContext.decision,
-          paymentMethod: routeContext.paymentMethod,
-          amount: routeContext.amount,
-          request: routeContext.safeRequest,
-          verification: threeDSecureVerification,
-          recurringModel: routeContext.recurringModel,
-          planId: routeContext.plan?.id ?? null,
-        }).id;
-      } catch (error) {
-        logger.error('3D Secure audit persistence error:', error?.name ?? 'Error');
-        audit = {
-          persisted: false,
-          warning: 'The vault remained blocked, but its 3D Secure audit event could not be saved.',
-        };
-      }
-      throw new ApiProblem(
-        422,
-        missingAuthentication
-          ? 'THREE_D_SECURE_REQUIRED'
-          : 'THREE_D_SECURE_AUTHENTICATION_FAILED',
-        missingAuthentication
-          ? 'This account requires a bank check (3D Secure) before saving the card. Complete the check, then try again. Nothing was saved.'
-          : 'The bank check did not move fraud chargeback liability to the bank, which this account requires. Nothing was saved.',
-        {
-          request: safeRequest,
-          route: publicDecision(resolved.decision),
-          threeDSecureVerification,
-          auditEventId,
-          audit,
-          retrySafe: true,
-        }
-      );
+      refuseBlockedThreeDSecure(store, logger, routeContext, threeDSecureVerification);
     }
     if (
       recurringModel === 'braintree_subscription' &&
       paymentMethod === 'card' &&
       threeDSecureVerification.required
     ) {
-      const vaultThreeDSecureVerification =
-        routeContext.vaultThreeDSecureVerification;
       throw new ApiProblem(
         422,
         'THREE_D_SECURE_SUBSCRIPTION_REAUTH_REQUIRED',
@@ -355,7 +573,7 @@ async function runRecurringStart({
         {
           request: safeRequest,
           route: publicDecision(resolved.decision),
-          threeDSecureVerification: vaultThreeDSecureVerification,
+          threeDSecureVerification: routeContext.vaultThreeDSecureVerification,
           retrySafe: true,
         }
       );
@@ -364,7 +582,7 @@ async function runRecurringStart({
     vaultRequested = true;
     const rawVaultResult = await gateway().createVaultedCustomer({
       customerId,
-      paymentMethodNonce: body.nonce.trim(),
+      paymentMethodNonce: nonce,
       merchantAccountId: resolved.decision.account.merchantAccountId,
       paymentMethod,
       ...(deviceData ? { deviceData } : {}),
@@ -438,102 +656,14 @@ async function runRecurringStart({
     }
 
     if (recurringModel === 'merchant_managed') {
-      const operationContext = {
-        ...routeContext,
-        customerId,
-        vaultEventId: vaultEvent.id,
-      };
       billingRequested = true;
-      const result = await gateway().createSale({
-        merchantAccountId: resolved.decision.account.merchantAccountId,
-        amount,
+      return await runFirstCycle(deps, routeContext, {
         customerId,
-        orderId: buildOrderId(
-          'demo-recurring-first',
-          normalizeScenarioId(safeRequest.scenarioId, null),
-          now,
-          generateId
-        ),
-        submitForSettlement: true,
-        transactionSource: 'recurring_first',
-        ...(deviceData ? { deviceData } : {}),
+        vaultEvent,
+        vaultSummary,
+        vaultVerification,
+        deviceData,
       });
-      const routeVerification = transactionRouteVerification(
-        result,
-        resolved.decision.account,
-        paymentMethod
-      );
-      const verification = combinedVerification(
-        vaultVerification,
-        routeVerification,
-        'first recurring transaction'
-      );
-      let auditEventId = null;
-      let audit = { persisted: true };
-      try {
-        auditEventId = appendTransactionEvent({
-          store,
-          context: operationContext,
-          result,
-          verification,
-          transactionSource: 'recurring_first',
-          billingCycle: 'first',
-          endpoint: 'recurring/start',
-        }).id;
-      } catch (error) {
-        logger.error('Transaction audit persistence error:', error?.name ?? 'Error');
-        audit = {
-          persisted: false,
-          warning:
-            'Braintree returned the first recurring result, but the local audit event could not be saved. Do not retry or run a follow-up action.',
-        };
-      }
-      const payload = {
-        success: result?.success === true && verification.passed,
-        request: safeRequest,
-        route: publicDecision(resolved.decision),
-        recurringModel,
-        transactionSource: 'recurring_first',
-        vaultResult: vaultSummary,
-        vaultVerification,
-        threeDSecureVerification,
-        vaultThreeDSecureVerification:
-          routeContext.vaultThreeDSecureVerification ?? null,
-        braintreeResult: summarizeGatewayResult(result),
-        verification,
-        transactionStatus: result?.transaction?.status ?? null,
-        controlPanelUrl: buildSandboxTransactionUrl(merchantId, result?.transaction?.id),
-        auditEventId,
-        audit,
-        retrySafe: false,
-      };
-      if (result?.success !== true && !result?.transaction) {
-        throw new ApiProblem(
-          422,
-          'BRAINTREE_RECURRING_FAILED',
-          summarizeGatewayResult(result).message ||
-            'Braintree did not complete the first recurring transaction.',
-          payload
-        );
-      }
-      if (!verification.passed) {
-        throw new ApiProblem(
-          502,
-          'ROUTE_VERIFICATION_FAILED',
-          'Braintree returned the first recurring transaction on a different merchant account or currency. Do not retry.',
-          payload
-        );
-      }
-      if (result?.success !== true) {
-        throw new ApiProblem(
-          422,
-          'BRAINTREE_RECURRING_FAILED',
-          summarizeGatewayResult(result).message ||
-            'Braintree did not complete the first recurring transaction.',
-          payload
-        );
-      }
-      return payload;
     }
 
     const paymentMethodToken = extractPaymentMethodToken(rawVaultResult);
@@ -553,107 +683,16 @@ async function runRecurringStart({
         }
       );
     }
-    const vaultThreeDSecureVerification =
-      routeContext.vaultThreeDSecureVerification ||
-      vaultSetupThreeDSecureVerification(threeDSecureVerification);
-    const subscriptionThreeDSecureVerification =
-      subscriptionTransactionThreeDSecureVerification({
-        policy: resolved.decision.account.threeDSecurePolicy,
-        paymentMethod,
-      });
-    routeContext.vaultThreeDSecureVerification = vaultThreeDSecureVerification;
-    routeContext.threeDSecureVerification = subscriptionThreeDSecureVerification;
     billingRequested = true;
-    const result = await gateway().createSubscription({
-      merchantAccountId: resolved.decision.account.merchantAccountId,
-      paymentMethodToken,
-      planId: plan.id,
-    });
-    const routeVerification = subscriptionVerification(
-      result,
-      resolved.decision.account,
-      plan.id,
-      paymentMethod
-    );
-    const verification = combinedVerification(
-      vaultVerification,
-      routeVerification,
-      'subscription'
-    );
-    const subscription = summarizeSubscription(result);
-    const subscriptionContext = {
-      scenarioId: safeRequest.scenarioId,
-      currency: resolved.decision.intent.currency,
-      merchantAccountId: resolved.decision.account.merchantAccountId,
-      amount: plan.price,
+    return await runSubscriptionStart(deps, routeContext, {
+      plan,
       customerId,
-      vaultEventId: vaultEvent.id,
-      planId: plan.id,
-      paymentMethod,
-      threeDSecureVerification: subscriptionThreeDSecureVerification,
-      vaultThreeDSecureVerification,
-    };
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      auditEventId = appendSubscriptionEvent({
-        store,
-        context: subscriptionContext,
-        result,
-        verification,
-        endpoint: 'recurring/start',
-      }).id;
-    } catch (error) {
-      logger.error('Subscription audit persistence error:', error?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning:
-          'Braintree returned a subscription result, but the local audit event could not be saved. Do not retry or run a follow-up action.',
-      };
-    }
-    const payload = {
-      success: result?.success === true && verification.passed,
-      request: safeRequest,
-      route: publicDecision(resolved.decision),
-      recurringModel,
-      transactionSource: null,
-      scheduleOwner: 'braintree',
-      vaultResult: vaultSummary,
+      vaultEvent,
+      vaultSummary,
       vaultVerification,
-      threeDSecureVerification: subscriptionThreeDSecureVerification,
-      vaultThreeDSecureVerification,
-      subscription,
-      verification,
-      controlPanelUrl: buildSandboxSubscriptionUrl(merchantId, subscription?.id),
-      auditEventId,
-      audit,
-      retrySafe: false,
-    };
-    if (result?.success !== true && !subscription) {
-      throw new ApiProblem(
-        422,
-        'BRAINTREE_SUBSCRIPTION_FAILED',
-        safeResultMessage(result, 'Braintree did not create the subscription.'),
-        payload
-      );
-    }
-    if (!verification.passed) {
-      throw new ApiProblem(
-        502,
-        'ROUTE_VERIFICATION_FAILED',
-        'Braintree returned the subscription on a different merchant account, currency, or plan. Do not retry.',
-        payload
-      );
-    }
-    if (result?.success !== true) {
-      throw new ApiProblem(
-        422,
-        'BRAINTREE_SUBSCRIPTION_FAILED',
-        safeResultMessage(result, 'Braintree did not create the subscription.'),
-        payload
-      );
-    }
-    return payload;
+      threeDSecureVerification,
+      paymentMethodToken,
+    });
   } catch (error) {
     if (error instanceof ApiProblem) throw error;
 

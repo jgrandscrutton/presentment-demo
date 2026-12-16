@@ -1,5 +1,7 @@
 'use strict';
 
+// One-time payment behaviour: route refusals, device data, 3D Secure gates and outcome messages.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -9,10 +11,6 @@ const { summarizeGatewayResult } = require('../lib/braintree/summaries');
 const { publicDecision } = require('../lib/intent');
 const { resolveRoute } = require('../lib/routing/resolve-route');
 const { redact, REDACTED } = require('../lib/inspector/redact');
-const {
-  LOW_VALUE_EXEMPTION_LIMITS,
-  lowValueExemptionLimitFor,
-} = require('../lib/three-d-secure');
 
 function account(merchantAccountId, currency, paymentTypes, {
   isDefault = false,
@@ -231,14 +229,7 @@ test('an approved payment returns Braintree riskData decision to the browser', a
   assert.equal(result.body.braintreeResult.transaction.riskData.deviceDataCaptured, true);
 });
 
-// ---- Exemption, redaction, routing text ------------------------------------
-
-test('the low-value exemption limit exists only where it is documented', () => {
-  assert.equal(lowValueExemptionLimitFor('EUR'), '30.00');
-  assert.equal(lowValueExemptionLimitFor('GBP'), null);
-  assert.equal(lowValueExemptionLimitFor('JPY'), null);
-  assert.ok(Object.isFrozen(LOW_VALUE_EXEMPTION_LIMITS));
-});
+// ---- Redaction and routing text --------------------------------------------
 
 test('device data is redacted wherever a value is redacted', () => {
   const redacted = redact({ deviceData: 'device-data-secret', nested: { deviceData: 'other' } });

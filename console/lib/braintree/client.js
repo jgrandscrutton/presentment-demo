@@ -1,5 +1,10 @@
 'use strict';
 
+// Builds the Braintree SDK gateway (Sandbox only) and the operation client the
+// console calls. Each operation is a small factory in its own module; this file
+// wires them to one gateway and one merchant-account check. Used through
+// ./gateway.js.
+
 const braintree = require('braintree');
 const {
   CatalogUnavailableError,
@@ -13,6 +18,29 @@ const { createSubscriptionOperations } = require('./subscriptions');
 const { createTransactionOperations } = require('./transactions');
 const { createVaultOperations } = require('./vault');
 const { createWebhookOperations } = require('./webhooks');
+
+// Returns the check every operation runs before a Braintree call: the merchant
+// account must be active in the catalog the service reports at that moment.
+// `getCatalogService` is called per check, so a refresh takes effect at once.
+function createMerchantAccountValidator(getCatalogService) {
+  return function validateMerchantAccountId(merchantAccountId) {
+    const service = getCatalogService();
+    if (!service || typeof service.assertMerchantAccountId !== 'function') {
+      throw new CatalogUnavailableError(
+        'Merchant account discovery has not been configured.'
+      );
+    }
+
+    try {
+      return service.assertMerchantAccountId(merchantAccountId);
+    } catch (error) {
+      if (error instanceof MerchantAccountNotFoundError) {
+        throw new UnknownMerchantAccountError(merchantAccountId);
+      }
+      throw error;
+    }
+  };
+}
 
 function createGateway(environment = process.env) {
   assertSandboxConfiguration(environment);
@@ -41,24 +69,9 @@ function createGatewayClient(
     throw new TypeError('A merchant account catalog service is required');
   }
 
-  function validateMerchantAccountId(merchantAccountId) {
-    const service = catalogService || getCatalogService();
-    if (!service || typeof service.assertMerchantAccountId !== 'function') {
-      throw new CatalogUnavailableError(
-        'Merchant account discovery has not been configured.'
-      );
-    }
-
-    try {
-      return service.assertMerchantAccountId(merchantAccountId);
-    } catch (error) {
-      if (error instanceof MerchantAccountNotFoundError) {
-        throw new UnknownMerchantAccountError(merchantAccountId);
-      }
-      throw error;
-    }
-  }
-
+  const validateMerchantAccountId = createMerchantAccountValidator(
+    () => catalogService || getCatalogService()
+  );
   const context = { gateway, validateMerchantAccountId };
 
   return Object.freeze({
@@ -93,6 +106,7 @@ function getGatewayClient() {
 module.exports = {
   createGateway,
   createGatewayClient,
+  createMerchantAccountValidator,
   getGateway,
   getGatewayClient,
 };

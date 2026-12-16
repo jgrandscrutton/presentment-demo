@@ -1,5 +1,8 @@
 'use strict';
 
+// Parses and verifies Braintree webhook notifications with the SDK, and builds
+// signed sample notifications for the Sandbox webhook tools. Wired up by ./client.js.
+
 const {
   requireOperation,
   requireSignedWebhookField,

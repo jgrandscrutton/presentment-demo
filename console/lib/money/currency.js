@@ -2,7 +2,8 @@
 
 // Currency precision, canonical amount validation, minor-unit arithmetic and
 // display formatting. Demo FX rates and Sandbox trigger amounts build on these
-// primitives in sibling modules.
+// primitives in sibling modules. Used across the console (intent, payments,
+// recurring, routes, catalog) and by the storefront quote through the console entry.
 
 // Source: https://developer.paypal.com/braintree/docs/reference/general/currencies
 // The Braintree reference marks these currencies with an asterisk and states
@@ -32,7 +33,6 @@ const DECIMAL_PATTERN = /^\d+(?:\.\d+)?$/;
 const WHOLE_AMOUNT_PATTERN = /^\d+$/;
 const TWO_DECIMAL_AMOUNT_PATTERN = /^\d+(?:\.\d{1,2})?$/;
 const ZERO_DECIMAL_CURRENCIES = new Set(BRAINTREE_ZERO_DECIMAL_CURRENCIES);
-const MINOR_UNIT_FACTOR = 100n;
 const TWO_DECIMAL_MAXIMUM_MINOR_UNITS = 199999n;
 const ZERO_DECIMAL_MAXIMUM_UNITS = 1999n;
 
@@ -162,11 +162,6 @@ function validateCanonicalAmount(rawAmount, currency) {
   });
 }
 
-function normalizeAmount(rawAmount, currency) {
-  const validation = validateCanonicalAmount(rawAmount, currency);
-  return validation.valid ? validation.amount : null;
-}
-
 function parsePositiveDecimal(value, name) {
   const text = amountText(value);
 
@@ -250,33 +245,6 @@ function fromMinorUnits(rawUnits, currency) {
   return formatMinorUnits(units, decimalPlaces);
 }
 
-function compareCurrencyAmounts(left, right, currency) {
-  const leftUnits = toMinorUnits(left, currency);
-  const rightUnits = toMinorUnits(right, currency);
-  return leftUnits === rightUnits ? 0 : leftUnits < rightUnits ? -1 : 1;
-}
-
-function sumCurrencyAmounts(amounts, currency) {
-  if (!Array.isArray(amounts)) {
-    throw new TypeError('amounts must be an array');
-  }
-
-  const total = amounts.reduce(
-    (sum, amount) => sum + toMinorUnits(amount, currency),
-    0n
-  );
-  return fromMinorUnits(total, currency);
-}
-
-function subtractCurrencyAmounts(minuend, subtrahend, currency) {
-  const difference = toMinorUnits(minuend, currency) - toMinorUnits(subtrahend, currency);
-  if (difference < 0n) {
-    throw new RangeError('currency amount subtraction cannot produce a negative value');
-  }
-
-  return fromMinorUnits(difference, currency);
-}
-
 function parseDisplayAmount(amount) {
   const parsed = parsePositiveDecimal(amount, 'amount');
   const numericAmount = Number(parsed.numerator) / Number(parsed.denominator);
@@ -318,8 +286,8 @@ function getCurrencySymbol(currency, locale = 'en-GB') {
 module.exports = {
   BRAINTREE_ZERO_DECIMAL_CURRENCIES,
   DECIMAL_PATTERN,
+  amountPatternFor,
   amountText,
-  compareCurrencyAmounts,
   divideRoundHalfUp,
   formatCurrencyAmount,
   formatMinorUnits,
@@ -328,11 +296,8 @@ module.exports = {
   getCurrencyDecimalPlaces,
   getCurrencySymbol,
   invalidAmount,
-  normalizeAmount,
   normalizeCurrencyCode,
   parsePositiveDecimal,
-  subtractCurrencyAmounts,
-  sumCurrencyAmounts,
   textToMinorUnits,
   toMinorUnits,
   validateCanonicalAmount,

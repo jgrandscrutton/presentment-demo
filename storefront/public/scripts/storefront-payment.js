@@ -1,3 +1,11 @@
+// Storefront payment script: runs on every storefront page (views/layouts/main.hbs) and does nothing on pages without a payment panel,
+// except the Pay Later messages. It drives Braintree's Hosted Fields, 3D Secure, PayPal (buttons and Pay Later messages), Apple Pay,
+// Google Pay, saved methods and pay by bank (iDEAL, Bancontact). Every server call goes through request().
+//
+// It stays one closure on purpose: the quote, the busy state and the payment controls are shared by every section below, and a
+// classic-script split would add script requests to every page. The sections, in order: setup and quote, the shared controls,
+// the Braintree answer and completion, 3D Secure, Pay Later messages, PayPal, cards, saved methods, Apple Pay, Google Pay,
+// pay by bank, and start-up at the end.
 (async function () {
   const container = document.querySelector('[data-storefront-payment]');
   const messageElements = [...document.querySelectorAll('[data-paylater-message]')];
@@ -41,12 +49,16 @@
     });
     for (const actions of walletActions) blocked ? actions.disable() : actions.enable();
   }
+  // The product pickers on device and plan pages (storage, colour, contract, top-up, threshold).
+  const PRODUCT_PILLS = '.storage-pill, .colour-pill, .contract-pill, .topup-pill, .threshold-pill';
+  // The typed billing email, read at the moment it is needed.
+  const billingEmail = () => container?.querySelector('[data-billing-email]')?.value;
   function freeze(value) {
     busy = value;
     // Progress text is neutral (is-busy). Clearing it here lets any error that follows read in the error colour.
     feedback.classList.remove('is-busy');
     cardFeedback?.classList.remove('is-busy');
-    document.querySelectorAll('.storage-pill, .colour-pill, .contract-pill, .topup-pill, .threshold-pill, #add-to-basket, [data-demo-billing] input, [data-demo-billing] select, [data-monthly-limit]').forEach(input => { input.disabled = value; });
+    document.querySelectorAll(`${PRODUCT_PILLS}, #add-to-basket, [data-demo-billing] input, [data-demo-billing] select, [data-monthly-limit]`).forEach(input => { input.disabled = value; });
     if (!value && demoForm) toggleDemoFields();
     if (consent) consent.disabled = value;
     updateControls();
@@ -121,7 +133,7 @@
         billingConsent: consent?.checked === true,
         savePaymentMethod: options.savePaymentMethod === true,
         ...(options.localPayment ? { localPayment: options.localPayment } : {}),
-        email: container.querySelector('[data-billing-email]')?.value || undefined,
+        email: billingEmail() || undefined,
       });
     } catch (error) {
       narrate({ title: 'Payment not completed', business: 'The payment did not go through. The payment record has the details.', kind: 'error' });
@@ -142,7 +154,7 @@
     try {
       verified = await threeDSecure.verifyCard({
         amount: activeQuote.amount, nonce: payload.nonce, bin: payload.details?.bin || payload.bin,
-        email: container.querySelector('[data-billing-email]')?.value || activeQuote.email,
+        email: billingEmail() || activeQuote.email,
         billingAddress: activeQuote.billingAddress, onLookupComplete: (_data, next) => next(),
       });
     } catch (error) {
@@ -413,8 +425,7 @@
     button.dataset.walletAction = ''; root.appendChild(button); updateControls(); revealExpress();
     narrate({ title: 'Google Pay ready', business: 'Google Pay is available in this browser.', kind: 'done' });
   }
-  // Pay by bank (iDEAL and Bancontact). The section shows only when the quote has a EUR amount AND Braintree's local payment client loads.
-  const EURO_FORMAT = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' });
+  // Pay by bank (iDEAL and Bancontact). The section shows only when the quote has a local-payment amount AND Braintree's local payment client loads.
   async function renderLocalPayments() {
     const root = container?.querySelector('[data-local-payments]');
     if (!root || !client || !activeQuote) return;
@@ -432,7 +443,7 @@
       return;
     }
     if (version !== quoteVersion || !instance) return;
-    const euros = EURO_FORMAT.format(Number(local.amount));
+    const euros = new Intl.NumberFormat('en-GB', { style: 'currency', currency: local.currency }).format(Number(local.amount));
     const copy = root.querySelector('[data-local-copy]');
     if (copy) copy.textContent = `Charged in euros: ${euros} at a demo exchange rate of ${local.rate} euros to the pound. No real money moves.`;
     if (!root.dataset.wired) {
@@ -456,13 +467,13 @@
     const paymentType = button.dataset.paymentType;
     const countryCode = button.dataset.countryCode;
     const billing = quote.billingAddress || {};
-    const email = container.querySelector('[data-billing-email]')?.value || quote.email;
+    const email = billingEmail() || quote.email;
     const amount = Number(local.amount).toFixed(2);
     const bankFeedback = container.querySelector('[data-local-feedback]');
     freeze(true);
     // paymentTypeCountryCode is the country the local method belongs to (iDEAL is NL, Bancontact is BE). The bank list depends on it.
     const startOptions = {
-      paymentType, paymentTypeCountryCode: countryCode, amount, currencyCode: 'EUR', email,
+      paymentType, paymentTypeCountryCode: countryCode, amount, currencyCode: local.currency, email,
       address: { countryCode }, fallback: { url: window.location.href, buttonText: 'Return to Merchant & Co.' },
     };
     let started = false;
@@ -494,7 +505,7 @@
     if (!window.braintree) throw new Error('Payment scripts could not load. Check your connection and refresh.');
     if (container) {
       if (demoForm) { demoForm.elements.type.value = container.dataset.initialType || 'subscription'; toggleDemoFields(); demoForm.addEventListener('submit', event => event.preventDefault()); demoForm.addEventListener('input', () => { toggleDemoFields(); refreshQuote(); }); }
-      document.querySelectorAll('.storage-pill, .colour-pill, .contract-pill, .topup-pill, .threshold-pill').forEach(button => button.addEventListener('click', () => refreshQuote()));
+      document.querySelectorAll(PRODUCT_PILLS).forEach(button => button.addEventListener('click', () => refreshQuote()));
       document.querySelector('[data-monthly-limit]')?.addEventListener('input', () => refreshQuote());
       consent?.addEventListener('change', () => { feedback.textContent = ''; updateControls(); });
       refreshQuote();

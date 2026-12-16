@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const { createViewEngine } = require('../view-engine');
+const { listen, closeServer, baseUrlOf } = require('./support/http');
 
 // The router keeps its per-install cookie secret in the console data folder. Point
 // that folder at a temporary directory before the router module loads, so tests
@@ -105,17 +106,9 @@ async function startRouter(t, router) {
     if (res.headersSent) return next(error);
     return res.status(500).type('text/plain').send(error.message);
   });
-  const server = await new Promise((resolve, reject) => {
-    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
-    listening.once('error', reject);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    server.close();
-    throw new Error('The route-editor test server could not bind a loopback port.');
-  }
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  return `http://127.0.0.1:${address.port}`;
+  const server = await listen(app);
+  t.after(() => closeServer(server));
+  return baseUrlOf(server);
 }
 
 function sessionCookie(response, fallback = '') {

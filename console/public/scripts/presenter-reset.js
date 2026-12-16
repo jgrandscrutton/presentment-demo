@@ -1,3 +1,8 @@
+/*
+ * The "Clear activity history" control on the readiness page: a confirmed reset
+ * of the local demo records. It never changes anything in Braintree. A classic
+ * script loaded by console/views/readiness.hbs.
+ */
 (() => {
   'use strict';
 
@@ -10,13 +15,8 @@
   const confirmation = button.dataset.resetConfirmation;
   const scope = button.dataset.resetScope;
   const CONFIRMATION_HEADER = 'X-Demo-Reset-Confirmation';
+  const { setStatusText } = window.MerchantDemo;
   let busy = false;
-
-  function setStatus(message, state = '') {
-    status.textContent = message;
-    if (state) status.dataset.state = state;
-    else delete status.dataset.state;
-  }
 
   function syncButton() {
     button.disabled = busy || !checkbox.checked;
@@ -33,13 +33,13 @@
   async function clearActivity() {
     if (busy) return;
     if (!checkbox.checked) {
-      setStatus('Tick the box to confirm before clearing. Nothing has been cleared.', 'neutral');
+      setStatusText(status, 'Tick the box to confirm before clearing. Nothing has been cleared.', 'neutral');
       return;
     }
 
     busy = true;
     syncButton();
-    setStatus('Clearing the activity history…', 'busy');
+    setStatusText(status, 'Clearing the activity history…', 'busy');
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -57,7 +57,8 @@
           ? payload.clearedLocalEvents
           : 0;
         checkbox.checked = false;
-        setStatus(
+        setStatusText(
+          status,
           `Activity history cleared (${removed} local record${removed === 1 ? '' : 's'} removed). Nothing in Braintree was changed.`,
           'success'
         );
@@ -66,9 +67,9 @@
       const message = readable && typeof payload?.error?.message === 'string'
         ? payload.error.message
         : 'The server returned an unreadable response. Nothing in Braintree was changed.';
-      setStatus(message, 'error');
+      setStatusText(status, message, 'error');
     } catch {
-      setStatus('The reset could not reach the demo. Nothing in Braintree was changed.', 'error');
+      setStatusText(status, 'The reset could not reach the demo. Nothing in Braintree was changed.', 'error');
     } finally {
       busy = false;
       syncButton();

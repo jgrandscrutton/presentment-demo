@@ -1,9 +1,12 @@
+// The SQLite store behind the storefront: records, billing operations, locks, the session store and the session secret.
+// Used by config/payment-runtime.js (the shared store) and by tests with an in-memory database.
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { PAYMENTS_DB_FILE } = require('../paths');
 const { DatabaseSync } = require('node:sqlite');
 const session = require('express-session');
+const { httpError } = require('./http-error');
 
 function createPaymentStore(filename = process.env.PAYMENTS_DB_PATH || PAYMENTS_DB_FILE) {
   if (filename !== ':memory:') fs.mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
@@ -31,7 +34,7 @@ function createPaymentStore(filename = process.env.PAYMENTS_DB_PATH || PAYMENTS_
       db.exec('BEGIN IMMEDIATE');
       try {
         const previous = store.get(kind, id, owner);
-        if (!previous) throw Object.assign(new Error('Record not found.'), { status: 404 });
+        if (!previous) throw httpError('Record not found.', 404);
         const result = transform(previous);
         store.put(kind, id, owner, result);
         db.exec('COMMIT');

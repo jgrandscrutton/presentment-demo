@@ -1,5 +1,8 @@
 'use strict';
 
+// Create, find and cancel operations for Braintree subscriptions. Used through
+// ./client.js.
+
 const { assertReturnedSubscriptionRoute } = require('./ownership');
 const {
   requireIdentifier,

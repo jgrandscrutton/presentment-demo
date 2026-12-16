@@ -1,5 +1,8 @@
 'use strict';
 
+// Proves which payment method a one-use nonce holds, before any sale or vault
+// call. Used by one-time-payment and the recurring start.
+
 const { paymentMethodFromNonce } = require('../payment-methods');
 
 // Inspects a one-use nonce and proves its payment method. Each caller supplies

@@ -1,10 +1,14 @@
 'use strict';
 
+// Plain summaries of a Braintree dispute and the action state the Disputes page
+// shows. Only the fields the console needs leave this module. Used by the
+// disputes authority, discovery and service modules.
+
 const { normalizeStatus } = require('../http');
 
 const OPEN_STATUS = 'open';
 
-function normalizeCurrency(value) {
+function currencyCodeOrNull(value) {
   const currency = typeof value === 'string' ? value.trim().toUpperCase() : '';
   return /^[A-Z]{3}$/.test(currency) ? currency : null;
 }
@@ -79,6 +83,6 @@ function actionState(dispute, { evidenceSubmitted = false } = {}) {
 module.exports = {
   actionState,
   disputeFrom,
-  normalizeCurrency,
+  currencyCodeOrNull,
   safeDisputeSummary,
 };

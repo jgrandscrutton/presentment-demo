@@ -1,5 +1,9 @@
 'use strict';
 
+// The process-wide catalog service that the Braintree adapter and the console
+// read. It starts as an unavailable service and is replaced by the startup code
+// (console/startup.js) once discovery has a service to install.
+
 const { deepFreeze, frozenCopy } = require('./copies');
 const { CatalogUnavailableError } = require('./errors');
 

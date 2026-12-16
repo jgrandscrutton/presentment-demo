@@ -12,6 +12,7 @@ const {
   requireDisputeContext,
   safeDisputeSummary,
 } = require('../routes/disputes');
+const { hasRoute, routeHandler } = require('./support/routes');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -172,20 +173,6 @@ function fakeGateway(options = {}) {
       return { success: true, dispute: currentDispute() };
     },
   };
-}
-
-function routeHandler(router, method, routePath) {
-  const layer = router.stack.find(
-    (candidate) => candidate.route?.path === routePath && candidate.route.methods[method]
-  );
-  assert.ok(layer, `${method.toUpperCase()} ${routePath} route was not registered`);
-  return layer.route.stack.at(-1).handle;
-}
-
-function hasRoute(router, method, routePath) {
-  return router.stack.some(
-    (candidate) => candidate.route?.path === routePath && candidate.route.methods[method]
-  );
 }
 
 function invoke(handler, request = {}) {

@@ -1,5 +1,8 @@
 'use strict';
 
+// Search, find, accept, evidence and finalize operations for Braintree disputes.
+// Wired up by ./client.js.
+
 const { assertReturnedDisputeRoute } = require('./ownership');
 const {
   requireIdentifier,

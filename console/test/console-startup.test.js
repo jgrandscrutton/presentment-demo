@@ -14,12 +14,12 @@ const {
 const { REPO_ROOT, resolveDataDirectory } = require('../paths');
 const { getRuntimeCatalogService, resetRuntimeCatalogServiceForTests } = require('../lib/catalog/runtime');
 const { normalizeMerchantAccount } = require('../lib/braintree/discover-merchant-accounts');
+const { tempDirectory } = require('./support/temp');
 
 const quiet = { log() {}, warn() {} };
 
 function legacyLayout(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'routing-demo-migration-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempDirectory(t, 'routing-demo-migration-');
   const legacyPolicies = path.join(root, 'config', 'routing-policies');
   fs.mkdirSync(legacyPolicies, { recursive: true });
   fs.writeFileSync(path.join(legacyPolicies, 'gateway-a.json'), '{"policy":"legacy"}\n');

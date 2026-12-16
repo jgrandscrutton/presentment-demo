@@ -19,7 +19,7 @@ One Braintree gateway holds several merchant accounts, in GBP, EUR and USD. The 
 | `getServerHost(environment)` | Returns `HOST` if set. Otherwise `0.0.0.0` on Render (`RENDER=true`), because Render only routes to a port bound on every interface, and `127.0.0.1` everywhere else. Throws if `HOST` is not a valid hostname or IP. |
 | `buildHealthStatus(catalogService)` | Builds the `/health` body from the last discovery result. It does not call Braintree. |
 
-Other exports (`configureRuntimeCatalog`, `createFailedCatalogService`, `describeConsoleAccess`, `isLoopbackHost`, `isLocalRequest`, `publicConsole`, `remoteConsoleAllowed`, `requireLocalConsole`, `requireSameOriginWrites`, `migrateLegacyState`) are used by `server.js` and tests.
+Other exports (`configureRuntimeCatalog`, `describeConsoleAccess`, `isLoopbackHost`, `isLocalRequest`, `publicConsole`, `requireLocalConsole`, `migrateLegacyState`) are used by `server.js` and tests. `convertGbpAmount` and `getDemoRate` are the demo FX functions the storefront quote and pay-by-bank test use.
 
 ### Host contract
 
@@ -220,7 +220,7 @@ PayPal:
 Amounts and currency:
 
 - **Successful demo amounts** are `0.01` to `1999.99` for two-decimal currencies, and `1` to `1999` (whole numbers only) for zero-decimal currencies. Decimals are rejected for zero-decimal currencies.
-- **Preset prices** are converted from GBP base prices of 10.00 to 17.99 at fixed demo rates from `console/config/demo-currency.js`. The UI labels them as demo rates, not live FX quotes. Conversion is rounded once, half up, to the currency's precision.
+- **Preset prices** are converted from GBP base prices of 10.00 to 17.99 at fixed demo rates in `console/lib/money/demo-fx.js`. The UI labels them as demo rates, not live FX quotes. Conversion is rounded once, half up, to the currency's precision.
 - **Sandbox triggers** (`2001`, `5001`) are fixed values, outside the normal successful range. They are not converted.
 - **Verifier amounts** stay in a narrow band (`1.01` to `9.99`, or `101` to `999`) to avoid Braintree's dispute trigger values.
 
@@ -356,18 +356,24 @@ All links are to Braintree's developer documentation on PayPal Developer, plus t
 
 Two folders are called `scripts`. `console/scripts/` holds Node command-line tools. `console/public/scripts/` holds browser JavaScript, served at `/scripts/`.
 
-Files are listed with `find console -name '*.js' -not -path '*/test/*'`. Tests live in `console/test/`. Only key modules are described; the file names are the best guide to the rest.
+Files are listed with `find console -name '*.js' -not -path '*/test/*'`. Tests live in `console/test/`. Only key modules are described; the file names are the best guide to the rest. For the common changes (a page, a preset, a currency, an endpoint), follow [docs/extending.md](../docs/extending.md).
 
 ### Entry points and configuration
 
 | File | Responsibility |
 | --- | --- |
-| `index.js` | Builds the console sub-app (`createConsoleApp`), mounts routers in order, local-only guard, error pages, start-up discovery |
+| `index.js` | Entry point: re-exports the console's public functions for the host, its tests and `server.js` |
+| `app.js` | The Express sub-app: mounts the routers in order, health check, error handlers |
+| `access.js` | Who may use the console (local, network or public) and the guards for local-only and cross-site writes |
+| `responses.js` | Branded error pages for browsers; JSON or text bodies for API clients |
+| `host.js` | Where the console listens (`getServerHost`) and the start-up banner (`describeConsoleAccess`) |
+| `startup.js` | Legacy-state import, merchant-account discovery and `startConsole` |
+| `presentation/format.js`, `presentation/activity-rows.js`, `presentation/route-mapping.js` | Shared wording for Activity, Routing rules and Readiness |
+| `routes/presenter-session.js` | Routing rules sign-in: passcode, sealed cookie, CSRF token, lockout |
 | `webhook-server.js` | The separate signed-webhook receiver (`npm run demo:webhooks`), loopback only, `POST /api/webhooks/braintree` |
 | `env.js` | Reads the merchant ID (`BRAINTREE_MERCHANT_ID` before `MERCHANT_ID`) |
 | `paths.js` | Data folder (`ROUTING_DEMO_DATA_DIR`), events file, routing-policy folders |
 | `view-engine.js` | Handlebars setup shared by the console and its tests |
-| `config/demo-currency.js`, `config/sandbox-scenarios.js` | Re-exports of the FX table and Sandbox trigger amounts from `lib/money/` |
 | `config/routing-policies/example.json` | The policy format, with example accounts (real policies are git-ignored) |
 
 ### Routes (`routes/`)
@@ -417,24 +423,29 @@ New code should use the page name for routes, views and tests. The asset names m
 | `braintree/summaries.js`, `reporting.js`, `response-shapes.js` | Keep only the fields the console needs from Braintree responses |
 | `braintree/webhooks.js` | Builds sample notifications locally with the SDK (no network call) |
 | `braintree/transactions.js`, `vault.js`, `subscriptions.js`, `disputes.js` | Wrappers for each Braintree operation |
+| `braintree/result.js` | The facade the rest of the app imports Braintree summaries and verifications from |
+| `braintree/dashboard-links.js` | Sandbox dashboard links for transactions and subscriptions |
+| `braintree/validation.js`, `errors.js`, `ownership.js`, `route-proof.js` | Input checks before a Braintree call; its error classes; rejection of responses that belong to another merchant account; proof that a response came through the selected account |
+| `catalog/copies.js`, `catalog/errors.js` | Frozen copies of catalog state; the catalog error classes |
 | `catalog/service.js`, `runtime.js`, `build-catalog.js` | The merchant-account catalog: discovery, the stored snapshot, and building it from Braintree's response. Refresh failure clears the catalog |
 | `catalog/policy.js`, `policy-writer.js`, `validate-catalog.js` | The routing overlay: reading, writing (with the presenter baseline) and validating it |
 | `routing/resolve-route.js` | Turns currency and payment type into one merchant account, with a plain-English reason and a decision trace. No default fallback |
 | `demo/scenarios.js` | Builds the runner's presets from the catalog, including the trigger-amount and dispute presets |
 | `payments/one-time-payment.js` | The one-time payment flow: route, sale, verify the returned account, currency and instrument |
-| `payments/nonce.js`, `payment-method.js`, `payment-types.js`, `route-requests.js`, `device-data.js` | Nonce inspection and payment-method proof; route-preview requests; device-data sanity checks |
+| `payments/nonce.js`, `payment-method-rules.js`, `payment-types.js`, `route-requests.js`, `device-data.js` | Nonce inspection and payment-method proof; route-preview requests; device-data sanity checks |
 | `payments/one-time-observation.js` | Maps a sale result to the outcome label shown to the presenter |
 | `payment-methods.js` | Known payment methods. Only card and PayPal are implemented in the runner |
-| `three-d-secure.js`, `three-d-secure-evidence.js` | Bank check policy, the low-value exemption limit (EUR 30.00), and labelled evidence scopes |
+| `three-d-secure.js`, `three-d-secure-evidence.js` | Bank check policy and labelled evidence scopes |
 | `recurring/start.js`, `billing.js`, `actions.js`, `authority.js` | Recurring billing: vault start, merchant-managed cycles, subscription reads and cancel, and the trusted-root checks |
 | `transactions/lifecycle.js`, `authority.js`, `money.js` | Post-payment actions: live lookup, trusted context, and action amounts |
+| `disputes/presets.js` | The dispute-related parts of the demo presets, for the Disputes page |
 | `disputes/service.js`, `discovery.js`, `authority.js`, `summary.js` | Dispute actions, the Disputes API check (up to 10 recent sales), the stored dispute rows, and whether an action is allowed |
 | `webhooks/events.js` | Summarises signed notifications; marks samples and "actionable" disputes |
 | `events/store.js` | The local evidence log (`events.json`), written atomically with a cross-process lock |
-| `audit/route.js`, `audit/recurring.js` | Writes the route and vault evidence events |
+| `audit/route.js`, `audit/recurring.js`, `audit/record-audit.js` | Writes the route and vault evidence events; `record-audit.js` logs a failed local write without hiding the gateway result |
 | `inspector/redact.js` | Removes credentials, tokens, nonces and similar values before anything is stored or shown |
 | `money/currency.js`, `demo-fx.js`, `sandbox-amounts.js`, `transaction-amounts.js` | Currency precision, demo FX (illustrative, never live), Sandbox trigger amounts and action amounts |
-| `http.js`, `values.js`, `root-events.js`, `intent.js`, `verification.js`, `catalog-access.js`, `currency/index.js` | Shared helpers: problem responses, input cleaning, trusted event roots, scenario IDs, gateway messages, catalog access, and the currency re-export |
+| `http.js`, `values.js`, `root-events.js`, `intent.js`, `verification.js`, `catalog-access.js` | Shared helpers: problem responses, input cleaning, trusted event roots, scenario IDs, gateway messages, catalog access |
 
 ### Browser scripts (`public/scripts/`)
 
@@ -443,10 +454,16 @@ Served at `/scripts/...`. The file names are part of those URLs, so `demo.js`, `
 | File | Responsibility |
 | --- | --- |
 | `demo.js` | The runner: presets, Hosted Fields, the 3D Secure and PayPal flows, the proof panels, recurring actions |
+| `payments/narration.js` | The runner's narration steps (reset and render), exposed as `window.MerchantDemo.narration` |
+| `payments/expected-returned.js` | The expected-and-returned table (account labels, bank-check label, rows), exposed as `window.MerchantDemo.expectedReturned` |
+| `payments/card-copy.js` | The card-number copy buttons on the runner |
 | `demo-log.js` | The activity page: operation buttons and confirmations |
 | `demo-disputes.js` | The disputes page: polling, the dispute list, actions and sample notifications |
 | `presenter-reset.js` | The Readiness check's "Clear activity history" control |
-| `console/common.js` | Shared code for the console: header disclosures, presenter notes panel, console tab name, and the way back to the storefront. The storefront does not load it |
+| `console/common.js` | Shared code for the console: `requestJson` and `setStatusText` for every page, header disclosures, presenter notes panel, console tab name, and the way back to the storefront. The storefront does not load it |
+| `console/labels.js` | Shared wording for the console pages (`MerchantLabels`): status and outcome labels, `sentenceCase`, transaction source and regulation labels |
+
+The runner's scripts load in this order (see `views/payments.hbs`): `console/common.js`, `console/labels.js`, `payments/narration.js`, `payments/expected-returned.js`, `payments/card-copy.js`, then `demo.js`.
 
 ### Node command-line tools (`scripts/`)
 
@@ -459,3 +476,4 @@ Served at `/scripts/...`. The file names are part of those URLs, so `demo.js`, `
 | `verify-lifecycle.js` | `npm run demo:verify:lifecycle`. Authorise, capture, settle, refund, void, decline and rejection. Creates Sandbox objects |
 | `verify-recurring.js` | `npm run demo:verify:recurring`. Customers, vaults, recurring sales and a subscription. Creates Sandbox objects |
 | `smoke-browser.js` | `npm run demo:smoke`. Headless Chrome against fixture data, with fake keys and a blocked Braintree CDN |
+| `smoke/` | Helper modules for `smoke-browser.js`: fixture app (`fixtures.js`), headless Chrome launch and teardown (`chrome.js`), DevTools driver (`devtools.js`), layout audits and screenshots (`audits.js`). Not run directly |

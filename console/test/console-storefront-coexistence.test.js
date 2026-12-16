@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { listen, closeServer, baseUrlOf } = require('./support/http');
 
 // Keep console state and storefront records out of the repository.
 const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'routing-demo-coexistence-'));
@@ -74,12 +75,9 @@ test('main storefront and merchant console coexist in one application', async (t
   });
 
   const app = require('../../storefront/app');
-  const server = await new Promise((resolve, reject) => {
-    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
-    candidate.once('error', reject);
-  });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const server = await listen(app);
+  t.after(() => closeServer(server));
+  const baseUrl = baseUrlOf(server);
 
   for (const route of ['/', '/devices', '/plans', '/basic']) {
     const response = await fetch(baseUrl + route);

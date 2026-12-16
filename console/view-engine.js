@@ -10,7 +10,6 @@ const exphbs = require('express-handlebars');
 const { ALSO_AVAILABLE } = require('./presentation/story');
 
 const VIEWS_DIRECTORY = path.join(__dirname, 'views');
-const CONSOLE_BRAND = 'Merchant & Co.';
 
 function consoleTitle(title) {
   return String(title || '').trim();
@@ -42,9 +41,7 @@ function createViewEngine() {
 }
 
 module.exports = {
-  CONSOLE_BRAND,
   VIEWS_DIRECTORY,
   alsoAvailableEntries,
-  consoleTitle,
   createViewEngine,
 };

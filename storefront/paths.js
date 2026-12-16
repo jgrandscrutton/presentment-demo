@@ -1,3 +1,4 @@
+// Where the storefront finds the repository root and its local runtime files. Used by services/payment-store.js and the runtime-paths test.
 const path = require('node:path');
 
 // The repository root. storefront/ sits one level below it, like console/ does.

@@ -1,5 +1,11 @@
 'use strict';
 
+// Sandbox check of recurring payments: a vaulted customer and merchant-managed
+// recurring sales for each currency that has both a recurring and a one-time route,
+// plus a Braintree subscription that is created, viewed and canceled when a compatible
+// plan exists. Run it by hand with `npm run demo:verify:recurring`: it creates Sandbox
+// customers, transactions and a subscription.
+
 // Load .env before the console modules resolve their settings, but only when run
 // as a script. Tests require this module, and must never read a developer's .env.
 if (require.main === module) {
@@ -23,7 +29,7 @@ const {
   verifyVaultResult,
 } = require('../lib/braintree/result');
 const { createCatalogService } = require('../lib/catalog/service');
-const { getVerificationAmount } = require('../lib/currency');
+const { getVerificationAmount } = require('../lib/money/demo-fx');
 const { append: appendStoredEvent } = require('../lib/events/store');
 const { redact } = require('../lib/inspector/redact');
 const { resolveRoute } = require('../lib/routing/resolve-route');
@@ -899,12 +905,8 @@ if (require.main === module) {
 }
 
 module.exports = {
-  appendAuditedMutation,
-  beginGatewayMutation,
   cancelSubscription,
   createSubscription,
   createVerifiedTransaction,
   describePendingGatewayMutations,
-  sharedVaultCandidates,
-  verifyStage3Sandbox,
 };

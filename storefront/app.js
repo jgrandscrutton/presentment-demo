@@ -1,3 +1,5 @@
+// The storefront Express app: views, shared locals, the merchant console mount and every storefront route.
+// server.js starts it; the storefront and console tests and the verify tool load it as a module.
 const express = require('express');
 const exphbs = require('express-handlebars');
 const path = require('path');
@@ -5,18 +7,29 @@ const logger = require('morgan');
 const session = require('express-session');
 const { randomUUID } = require('node:crypto');
 const { store, billing } = require('./config/payment-runtime');
+const gateway = require('./config/braintree');
 const { environment: braintreeEnvironment, buyerCountryFor } = require('./config/braintree-environment');
 const { createConsoleApp } = require('../console');
 const { formatMoney, formatEuro } = require('./services/format');
+const { NAV_LINKS, drawerSideFor, navCurrentFor } = require('./nav');
 const { personaSummary } = require('./services/personas');
-const redirectsRouter = require('./routes/redirects');
-const basicRouter = require('./routes/basic')
+const createStorefrontPaymentRouter = require('./routes/storefront-payment');
+const createBillingRouter = require('./routes/billing');
+const checkoutRouter = require('./routes/checkout');
+const cartRouter = require('./routes/cart');
+const devicesRouter = require('./routes/devices');
+const plansRouter = require('./routes/plans');
+const homeRouter = require('./routes/index');
+const legacyRouter = require('./routes/legacy');
 const apiRouter = require('./routes/api');
 
 const app = express();
 
+// The billing service is shared with server.js, which runs its reconciliation at start-up.
+app.set('billing', billing);
+
 app.set('views', path.join(__dirname, 'views'));
-app.engine('hbs', exphbs.engine({ 
+app.engine('hbs', exphbs.engine({
   extname: '.hbs',
   defaultLayout: 'main',
   partialsDir: path.join(__dirname, 'views', 'partials'),
@@ -28,7 +41,7 @@ app.engine('hbs', exphbs.engine({
     money: formatMoney,
     euro: formatEuro,
     itemTotal: (price, quantity) => formatMoney(Math.round(price * 100) * quantity / 100),
-  }
+  },
 }));
 app.set('view engine', 'hbs');
 
@@ -52,23 +65,22 @@ app.use((req, res, next) => {
   res.locals.cartCount = (req.session.cart || []).reduce((sum, item) => sum + item.quantity, 0);
   res.locals.buyerCountry = buyerCountryFor(braintreeEnvironment);
   res.locals.persona = personaSummary(req);
-  // Header and drawer placement for the shared layout (views/layouts/main.hbs).
-  res.locals.navCurrent = /^\/devices(\/|$)/.test(req.path) ? 'devices' : (/^\/plans(\/|$)/.test(req.path) ? 'plans' : '');
-  res.locals.drawerSide = /^\/(devices\/[^/]+|cart)\/?$/.test(req.path) ? 'left' : 'right';
+  res.locals.navLinks = NAV_LINKS;
+  res.locals.navCurrent = navCurrentFor(req.path);
+  res.locals.drawerSide = drawerSideFor(req.path);
   next();
 });
 
-app.use('/api/storefront', require('./routes/storefront-payment')(require('./config/braintree'), { store, billing }));
-app.use('/api/billing', require('./routes/billing')({ store, billing }));
+app.use('/api/storefront', createStorefrontPaymentRouter(gateway, { store, billing }));
+app.use('/api/billing', createBillingRouter({ store, billing }));
 app.get('/billing', (req, res) => res.render('billing', { title: 'Your billing', billingDashboard: true }));
-app.use('/checkout', require('./routes/checkout'));
-app.use('/cart', require('./routes/cart'));
-app.use('/devices', require('./routes/devices'));
-app.use('/plans', require('./routes/plans'));
-app.use('/', require('./routes/index'));
-app.use('/', redirectsRouter);
-app.use('/basic', basicRouter);
-app.use('/api', apiRouter)
+app.use('/checkout', checkoutRouter);
+app.use('/cart', cartRouter);
+app.use('/devices', devicesRouter);
+app.use('/plans', plansRouter);
+app.use('/', homeRouter);
+app.use('/', legacyRouter);
+app.use('/api', apiRouter);
 // Unknown storefront pages get the storefront 404 inside the main layout (API paths keep their own JSON responses).
 app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();

@@ -2,9 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const { CONSOLE_SHARED_SCRIPTS, jsonResponse, readPublicScript, runPublicScripts } = require('./support/browser-scripts');
 
 class FakeElement {
   constructor() {
@@ -48,17 +47,6 @@ class FakeElement {
   focus() {}
 }
 
-function response(status, payload, { readable = true } = {}) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    async json() {
-      if (!readable) throw new SyntaxError('unreadable response');
-      return structuredClone(payload);
-    },
-  };
-}
-
 function tick() {
   return new Promise((resolve) => setImmediate(resolve));
 }
@@ -99,7 +87,7 @@ function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, 
       body: typeof options.body === 'string' ? JSON.parse(options.body) : null,
     });
     if (url.endsWith('/status')) {
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         transaction: liveTransaction || {
           id: 'txn-123',
@@ -119,17 +107,17 @@ function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, 
       throw new Error('connection closed');
     }
     if (actionOutcome === 'unreadable') {
-      return response(200, null, { readable: false });
+      return jsonResponse(200, null, { readable: false });
     }
     if (actionOutcome === 'retry-unsafe') {
-      return response(502, {
+      return jsonResponse(502, {
         success: false,
         retrySafe: false,
         error: { message: 'The action outcome is unknown. Do not retry.' },
       });
     }
     if (actionOutcome === 'retry-safe') {
-      return response(400, {
+      return jsonResponse(400, {
         success: false,
         retrySafe: true,
         error: { message: 'Choose a valid amount and try again.' },
@@ -138,10 +126,7 @@ function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, 
     throw new Error(`Unexpected action outcome ${actionOutcome}`);
   }
 
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
-    'utf8'
-  );
+  const source = readPublicScript('scripts/demo-log.js');
   runLogClient(source, {
     document: {
       getElementById(id) {
@@ -201,13 +186,9 @@ function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, 
   };
 }
 
-// The shared labels load into the same context first, as console/head does in the browser.
+// The shared console scripts load into the same context first, as console/head does in the browser.
 function runLogClient(source, globals) {
-  const context = vm.createContext(globals);
-  vm.runInContext(fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'console', 'labels.js'),
-    'utf8'
-  ), context, { filename: 'labels.js' });
+  const context = runPublicScripts(globals, CONSOLE_SHARED_SCRIPTS);
   return vm.runInContext(source, context, { filename: 'demo-log.js' });
 }
 
@@ -301,10 +282,7 @@ test('without a hash no payment row opens, so the list starts closed', () => {
 });
 
 test('a malformed event fragment does not throw', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo-log.js'),
-    'utf8'
-  );
+  const source = readPublicScript('scripts/demo-log.js');
   assert.doesNotThrow(() => runLogClient(source, {
     document: {
       getElementById: () => {
@@ -313,7 +291,7 @@ test('a malformed event fragment does not throw', () => {
       querySelector: () => null,
       querySelectorAll: () => [],
     },
-    fetch: async () => response(200, { success: true }),
+    fetch: async () => jsonResponse(200, { success: true }),
     window: {
       location: { hash: '#event-%E0', search: '' },
     },

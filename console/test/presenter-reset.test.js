@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const { jsonResponse, runPublicScripts } = require('./support/browser-scripts');
 
 const SCRIPT_PATH = path.join(__dirname, '..', 'public', 'scripts', 'presenter-reset.js');
 
@@ -24,17 +24,6 @@ class FakeElement {
   async dispatch(type) {
     await this.listeners[type]?.({ type, target: this });
   }
-}
-
-function jsonResponse(status, payload, { readable = true } = {}) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    async json() {
-      if (!readable) throw new SyntaxError('unreadable');
-      return structuredClone(payload);
-    },
-  };
 }
 
 function tick() {
@@ -64,14 +53,16 @@ function harness(responder) {
     });
     return responder(url, options);
   }
-  vm.runInNewContext(fs.readFileSync(SCRIPT_PATH, 'utf8'), {
+  // console/head loads common.js before the page's own script, which uses its status writer.
+  runPublicScripts({
     document: {
       querySelector(selector) {
         return selectors[selector] || null;
       },
     },
     fetch,
-  });
+    window: {},
+  }, ['scripts/console/common.js', 'scripts/presenter-reset.js']);
   return { checkbox, button, status, calls };
 }
 

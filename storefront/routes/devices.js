@@ -1,3 +1,4 @@
+// The device list (optionally filtered by category) and the device detail page. Mounted at /devices.
 const express = require('express');
 const router = express.Router();
 const devices = require('../../data/devices');

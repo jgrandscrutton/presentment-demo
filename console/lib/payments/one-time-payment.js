@@ -1,8 +1,13 @@
 'use strict';
 
+// POST /api/demo/payments/one-time: resolves the route, checks the payment
+// method, 3D Secure and nonce, runs one sale and records what Braintree said.
+// Used by routes/api.js. Refusals are ApiProblems; the sale is requested once.
+
 const { isLocallyBlockedGatewayError } = require('../catalog-access');
 const { appendRouteEvent, appendThreeDSecureBlockedEvent } = require('../audit/route');
-const { validateDemoPaymentAmount } = require('../currency');
+const { recordAuditEvent } = require('../audit/record-audit');
+const { validateDemoPaymentAmount } = require('../money/sandbox-amounts');
 const { ApiProblem } = require('../http');
 const {
   ALLOWED_PAYMENT_TYPES,
@@ -17,7 +22,7 @@ const {
 const { verifyThreeDSecure } = require('../three-d-secure');
 const { normalizeDeviceData } = require('./device-data');
 const { inspectNonceMethod } = require('./nonce');
-const { paymentMethodProblem } = require('./payment-method');
+const { paymentMethodProblem } = require('./payment-method-rules');
 const {
   appendOneTimeGatewayError,
   recordOneTimeObservation,
@@ -91,16 +96,7 @@ async function runOneTimePayment({
     throw new ApiProblem(422, 'NO_ROUTE', decision.reason, { request: safeRequest, route });
   }
   const methodProblem = paymentMethodProblem(decision.account, safeRequest.paymentMethod, {
-    invalid: () => new ApiProblem(400, 'INVALID_PAYMENT_METHOD', 'Choose Card or PayPal.', {
-      request: safeRequest,
-      route,
-    }),
-    unavailable: (paymentMethod) => new ApiProblem(
-      422,
-      'PAYMENT_METHOD_UNAVAILABLE',
-      `${paymentMethod === 'paypal' ? 'PayPal' : 'Card'} is not enabled on the selected route. Choose an available method or another routing intent.`,
-      { request: safeRequest, route }
-    ),
+    details: { request: safeRequest, route },
   });
   if (methodProblem) throw methodProblem;
   if (!amount) {
@@ -180,10 +176,10 @@ async function runOneTimePayment({
   });
   if (!nonceThreeDSecureVerification.passed) {
     const missingAuthentication = !nonceThreeDSecureVerification.performed;
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      auditEventId = appendThreeDSecureBlockedEvent(store, {
+    const { auditEventId, audit } = recordAuditEvent(
+      logger,
+      '3D Secure audit persistence error:',
+      () => appendThreeDSecureBlockedEvent(store, {
         endpoint: 'payments/one-time',
         scenarioId: safeRequest.scenarioId,
         decision,
@@ -191,14 +187,9 @@ async function runOneTimePayment({
         amount: safeRequest.amount,
         request: safeRequest,
         verification: nonceThreeDSecureVerification,
-      }).id;
-    } catch (error) {
-      logger.error('3D Secure audit persistence error:', error?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning: 'The card remained blocked, but its 3D Secure audit event could not be saved.',
-      };
-    }
+      }),
+      'The card remained blocked, but its 3D Secure audit event could not be saved.'
+    );
     throw new ApiProblem(
       422,
       missingAuthentication
@@ -251,24 +242,18 @@ async function runOneTimePayment({
       );
     }
 
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      auditEventId = appendOneTimeGatewayError(store, {
+    const { auditEventId, audit } = recordAuditEvent(
+      logger,
+      'Gateway-error audit persistence error:',
+      () => appendOneTimeGatewayError(store, {
         safeRequest,
         decision,
         amount,
         threeDSecureVerification: nonceThreeDSecureVerification,
         error,
-      }).id;
-    } catch (auditError) {
-      logger.error('Gateway-error audit persistence error:', auditError?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning:
-          'Braintree did not return a usable result and the failed attempt could not be saved locally. Check the Sandbox Control Panel before retrying.',
-      };
-    }
+      }),
+      'Braintree did not return a usable result and the failed attempt could not be saved locally. Check the Sandbox Control Panel before retrying.'
+    );
     throw new ApiProblem(
       502,
       'BRAINTREE_REQUEST_FAILED',

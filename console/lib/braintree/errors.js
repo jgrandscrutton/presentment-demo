@@ -1,5 +1,8 @@
 'use strict';
 
+// Error classes thrown by the Braintree operations before or after a gateway call.
+// Each has a stable `code`; the API layer turns them into problem responses.
+
 const { MerchantAccountNotFoundError } = require('../catalog/errors');
 
 class MerchantAccountIdRequiredError extends TypeError {

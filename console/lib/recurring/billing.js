@@ -1,5 +1,9 @@
 'use strict';
 
+// Vaulted sales for recurring billing: the next merchant-managed cycle and a
+// one-time charge on a saved method. Both start from a trusted recurring root
+// (recurring/authority.js). Used by routes/recurring-api.js.
+
 const {
   buildSandboxTransactionUrl,
   summarizeGatewayResult,
@@ -8,6 +12,7 @@ const { ApiProblem } = require('../http');
 const { normalizeDeviceData } = require('../payments/device-data');
 const { bodyObject } = require('../values');
 const { appendTransactionEvent, appendVaultedSaleFailure } = require('../audit/recurring');
+const { recordAuditEvent } = require('../audit/record-audit');
 const { buildOrderId, normalizeScenarioId, publicDecision } = require('../intent');
 const { resolveRoute } = require('../routing/resolve-route');
 const { verifyThreeDSecure } = require('../three-d-secure');
@@ -156,10 +161,10 @@ async function runVaultedSale({
       decision.account,
       context.paymentMethod
     );
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      auditEventId = appendTransactionEvent({
+    const { auditEventId, audit } = recordAuditEvent(
+      logger,
+      'Recurring action audit error:',
+      () => appendTransactionEvent({
         store,
         context: operationContext,
         result,
@@ -170,15 +175,9 @@ async function runVaultedSale({
           ? 'recurring/events/next-cycle'
           : 'recurring/events/one-time',
         relatedEventId: context.root.id,
-      }).id;
-    } catch (error) {
-      logger.error('Recurring action audit error:', error?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning:
-          'Braintree returned the payment result, but the local audit event could not be saved. Do not retry.',
-      };
-    }
+      }),
+      'Braintree returned the payment result, but the local audit event could not be saved. Do not retry.'
+    );
     const payload = {
       success: result?.success === true && verification.passed,
       route: publicDecision(decision),

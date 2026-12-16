@@ -1,13 +1,19 @@
 'use strict';
 
+// The merchant account and plan catalog for the connected gateway: discovery,
+// routing-policy overlay, the validated state the console reads, and refresh.
+// Created by console/startup.js and the verify scripts, then installed with
+// lib/catalog/runtime.js.
+
 const {
   discoverMerchantAccounts,
   MerchantAccountDiscoveryError,
 } = require('../braintree/discover-merchant-accounts');
 const {
   discoverPlans: discoverBraintreePlans,
-  normalizePlan,
+  normalizePlanDiscovery,
   PlanDiscoveryError,
+  planWarning,
 } = require('../braintree/discover-plans');
 const { buildMerchantAccountCatalog } = require('./build-catalog');
 const { frozenCopy, deepFreeze } = require('./copies');
@@ -17,7 +23,8 @@ const {
   MerchantAccountNotFoundError,
 } = require('./errors');
 const { loadRoutingPolicy, warning } = require('./policy');
-const { validateDemoRatesForCurrencies } = require('../currency');
+const { validateDemoRatesForCurrencies } = require('../money/demo-fx');
+const { SAFE_IDENTIFIER_PATTERN } = require('../values');
 
 class PlanCatalogUnavailableError extends CatalogUnavailableError {
   constructor(message = 'The subscription plan catalog is unavailable.') {
@@ -109,76 +116,6 @@ function safePlanFailure(error) {
   };
 }
 
-// The page shows the plain message; the raw text (with plan IDs) travels as
-// technicalDetail in the API response only.
-function planWarning(code, message, technicalDetail = '') {
-  return Object.freeze({ code, message, technicalDetail });
-}
-
-function normalizePlanWarnings(items) {
-  if (!Array.isArray(items)) return [];
-
-  return items.map((item) => planWarning(
-    typeof item?.code === 'string' && /^[A-Z0-9_]+$/.test(item.code)
-      ? item.code
-      : 'PLAN_WARNING',
-    typeof item?.message === 'string' && item.message.trim() !== ''
-      ? item.message.trim()
-      : 'Subscription plan discovery reported a warning.',
-    typeof item?.technicalDetail === 'string' ? item.technicalDetail : ''
-  ));
-}
-
-function normalizePlanDiscoveryResult(result) {
-  const rawPlans = Array.isArray(result)
-    ? result
-    : result && typeof result === 'object' && Array.isArray(result.plans)
-      ? result.plans
-      : null;
-  if (!rawPlans) {
-    throw new PlanDiscoveryError(
-      'Braintree Sandbox returned an invalid subscription plan collection.',
-      { code: 'INVALID_PLAN_DISCOVERY_RESULT' }
-    );
-  }
-
-  const warnings = normalizePlanWarnings(
-    Array.isArray(result) ? [] : result.warnings
-  );
-  const candidates = [];
-  rawPlans.forEach((rawPlan, index) => {
-    try {
-      candidates.push(normalizePlan(rawPlan));
-    } catch {
-      warnings.push(warning(
-        'PLAN_INVALID',
-        `Braintree subscription plan at position ${index + 1} was malformed and was excluded.`
-      ));
-    }
-  });
-
-  const counts = new Map();
-  for (const plan of candidates) {
-    counts.set(plan.id, (counts.get(plan.id) || 0) + 1);
-  }
-
-  for (const [planId, count] of counts) {
-    if (count > 1) {
-      warnings.push(planWarning(
-        'PLAN_DUPLICATE_ID',
-        'Braintree returned a subscription plan more than once, so every copy was left out.',
-        `Braintree returned subscription plan ${planId} more than once; every copy was excluded.`
-      ));
-    }
-  }
-
-  const plans = candidates
-    .filter((plan) => counts.get(plan.id) === 1)
-    .sort((left, right) => left.id.localeCompare(right.id));
-
-  return { plans, warnings };
-}
-
 function eligiblePlansForCatalog(plans, accounts, warnings) {
   const recurringCurrencies = new Set(
     accounts
@@ -202,7 +139,7 @@ function eligiblePlansForCatalog(plans, accounts, warnings) {
   });
 }
 
-function normalizeCurrency(currency) {
+function requirePlanCurrency(currency) {
   if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency.trim())) {
     throw new TypeError('A valid three-letter plan currency is required.');
   }
@@ -212,7 +149,7 @@ function normalizeCurrency(currency) {
 function normalizePlanId(planId) {
   if (
     typeof planId !== 'string' ||
-    !/^[A-Za-z0-9_-]+$/.test(planId.trim())
+    !SAFE_IDENTIFIER_PATTERN.test(planId.trim())
   ) {
     throw new TypeError('A valid subscription plan ID is required.');
   }
@@ -316,7 +253,7 @@ function createCatalogService({
   }
 
   function getPlansForCurrency(currency) {
-    const normalizedCurrency = normalizeCurrency(currency);
+    const normalizedCurrency = requirePlanCurrency(currency);
     return frozenCopy(
       requireAvailableState().plans.filter(
         (plan) => plan.currency === normalizedCurrency
@@ -342,7 +279,7 @@ function createCatalogService({
     }
 
     const normalizedPlanId = normalizePlanId(planId);
-    const normalizedCurrency = normalizeCurrency(currency);
+    const normalizedCurrency = requirePlanCurrency(currency);
     const plan = availableState.plans.find(
       (candidate) => candidate.id === normalizedPlanId
     );
@@ -420,7 +357,7 @@ function createCatalogService({
       let planDiscoveryStatus = 'ok';
       let planDiscoveryError = null;
       try {
-        const discoveryResult = normalizePlanDiscoveryResult(
+        const discoveryResult = normalizePlanDiscovery(
           await planDiscoverer(gateway)
         );
         combinedWarnings.push(...discoveryResult.warnings);
@@ -495,11 +432,8 @@ function createCatalogService({
 }
 
 module.exports = {
-  assertSandboxEnvironment,
   createCatalogService,
   PlanCatalogUnavailableError,
   PlanNotFoundError,
   PlanRouteMismatchError,
-  safeFailure,
-  safePlanFailure,
 };

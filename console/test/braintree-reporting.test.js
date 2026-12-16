@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {
   MAX_SEARCH_RESULTS_CAP,
   createReportingOperations,
-  summarizeTransaction,
+  summarizeSearchTransaction,
 } = require('../lib/braintree/reporting');
 
 function fakeGateway({ transactions = [], settlement = null, searchError = null } = {}) {
@@ -89,7 +89,7 @@ test('transaction search refuses unknown merchant accounts and missing windows b
 });
 
 test('summaries keep only report fields and never copy customer, billing or card data', () => {
-  const summary = summarizeTransaction({
+  const summary = summarizeSearchTransaction({
     id: 'txn-1',
     status: 'settled',
     amount: '10.00',
@@ -118,7 +118,7 @@ test('summaries keep only report fields and never copy customer, billing or card
 });
 
 test('a credit (refund) keeps its type and the sale it reverses', () => {
-  const summary = summarizeTransaction({
+  const summary = summarizeSearchTransaction({
     id: 'refund-1',
     type: 'credit',
     refundedTransactionId: 'sale-1',

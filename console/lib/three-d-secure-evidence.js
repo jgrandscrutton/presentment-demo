@@ -1,10 +1,10 @@
 'use strict';
 
-const { verifyThreeDSecure } = require('./three-d-secure');
-
 // 3D Secure evidence for recurring setup. Vault and subscription evidence are
 // labelled with their scope so later transactions never inherit proof they do
-// not have.
+// not have. Used by recurring/start, billing and the recurring authority.
+
+const { verifyThreeDSecure } = require('./three-d-secure');
 
 function vaultSetupThreeDSecureVerification(verification) {
   return Object.freeze({

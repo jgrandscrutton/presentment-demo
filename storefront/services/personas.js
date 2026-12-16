@@ -1,6 +1,7 @@
+// The storefront's three shopper personas, switched from the header by account managers. Used by app.js, the checkout routes and the payment API.
 const { randomUUID } = require('node:crypto');
+const { httpError } = require('./http-error');
 
-// The storefront's three shopper personas, switched from the header by account managers.
 // Only the returning customer has a Braintree Sandbox customer and a saved card; the others start empty.
 const RETURNING_OWNER = 'demo-returning-customer';
 const PROVISION_FAILED = 'Could not set up the returning customer in the Braintree Sandbox. Check the Sandbox keys, then try again.';
@@ -20,10 +21,6 @@ const PERSONAS = Object.freeze({
     address: Object.freeze({ phone: '+44 7700 900222', line1: '12 Example Road', line2: '', city: 'Leeds', postcode: 'LS1 4AP', country: 'GB' }),
   }),
 });
-
-function httpError(message, status) {
-  return Object.assign(new Error(message), { status });
-}
 
 function currentMode(req) {
   return Object.hasOwn(PERSONAS, req.session?.persona) ? req.session.persona : 'guest';
@@ -96,4 +93,4 @@ function prepareSignedInCheckout(req) {
   req.session.checkoutShipping ||= { firstName: persona.firstName, lastName: persona.lastName, ...persona.address };
 }
 
-module.exports = { PERSONAS, RETURNING_OWNER, applyPersona, personaSummary, personaView, prepareSignedInCheckout, currentMode };
+module.exports = { applyPersona, personaSummary, personaView, prepareSignedInCheckout };

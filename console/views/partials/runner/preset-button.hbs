@@ -1,3 +1,4 @@
+{{!-- One scenario preset button on Run a payment. Its data attributes are what demo.js reads when the preset is chosen. --}}
 <button class="scenario-preset{{#if isActive}} is-selected{{/if}}" type="button"
   {{#if isPreselected}}data-preselected="true" {{/if}}data-scenario-id="{{id}}" data-currency="{{currency}}"
   data-payment-type="{{paymentType}}" data-amount="{{amount}}"
@@ -7,7 +8,6 @@
   data-payment-method="{{paymentMethod}}"
   data-plan-id="{{planId}}"
   data-dispute-scenario="{{disputeScenario}}"
-  data-unsupported="{{unsupported}}"
   data-subtitle="{{subtitle}}" data-chip="{{chipLabel}}"
   aria-pressed="{{#if isActive}}true{{else}}false{{/if}}">
   <span class="preset-copy">

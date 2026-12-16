@@ -2,9 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { jsonResponse, runPublicScripts } = require('./support/browser-scripts');
 
 class FakeClassList {
   constructor() {
@@ -94,15 +92,6 @@ class FakeElement {
   }
 }
 
-function response(status, body) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    async json() {
-      return structuredClone(body);
-    },
-  };
-}
 
 // The style.label values the PayPal SDK accepts. Any other value makes Buttons() throw.
 const PAYPAL_STYLE_LABELS = ['paypal', 'checkout', 'buynow', 'pay', 'installment', 'subscribe', 'donate'];
@@ -284,7 +273,6 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
         demoRate: '1 GBP = 1 GBP',
         processorDeclinedAmount: '2001.00',
         gatewayRejectedAmount: '5001.00',
-        lowValueExemptionLimit: options.lowValueExemptionLimit,
       },
     },
     {
@@ -475,7 +463,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
   let recurringVaultThreeDSecureVerification = null;
 
   function catalogUnavailableResponse() {
-    return response(503, {
+    return jsonResponse(503, {
       success: false,
       error: {
         code: 'CATALOG_UNAVAILABLE',
@@ -492,7 +480,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       if (options.catalogUnavailableAt === 'preview') {
         return catalogUnavailableResponse();
       }
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         request: safeRequestFor(body),
         route: options.unmatchedRoute
@@ -516,12 +504,12 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
         body?.paymentType === 'one_time' &&
         body?.paymentMethod === 'paypal'
       ) {
-        return response(422, {
+        return jsonResponse(422, {
           success: false,
           error: { code: 'CLIENT_TOKEN_REJECTED', message: 'Braintree did not issue a client token.' },
         });
       }
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         clientToken: 'test-client-authorization',
         request: safeRequestFor(body),
@@ -533,7 +521,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     if (url === '/api/demo/catalog/refresh') {
       calls.refresh += 1;
       if (options.refreshOutcome === 'unavailable') {
-        return response(503, {
+        return jsonResponse(503, {
           success: false,
           error: {
             code: 'CATALOG_UNAVAILABLE',
@@ -545,12 +533,12 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       if (options.refreshOutcome === 'network-error') {
         throw new Error('connection closed');
       }
-      return response(200, { success: true, status: 'ok' });
+      return jsonResponse(200, { success: true, status: 'ok' });
     }
     if (url === '/api/demo/recurring/start') {
       calls.recurringStart += 1;
       if (options.recurringStartFailure) {
-        return response(422, options.recurringStartFailure);
+        return jsonResponse(422, options.recurringStartFailure);
       }
       const recurringModel = body?.recurringModel || 'merchant_managed';
       const recurringRoute = routeFor(body, 'recurring');
@@ -578,7 +566,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
         audit: { persisted: true },
       };
       if (recurringModel === 'braintree_subscription') {
-        return response(200, {
+        return jsonResponse(200, {
           ...shared,
           subscription: {
             status: 'Active',
@@ -589,7 +577,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
           vaultThreeDSecureVerification,
         });
       }
-      return response(200, {
+      return jsonResponse(200, {
         ...shared,
         braintreeResult: {
           transaction: {
@@ -607,7 +595,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     );
     if (nextCycleMatch) {
       calls.nextCycle += 1;
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         route: routeFor({ currency: 'GBP' }, 'recurring'),
         verification: { passed: true, explanation: 'Recurring route verified.' },
@@ -627,7 +615,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       calls.vaultOneTime += 1;
       // The server refuses a saved PayPal one-time charge that arrives without device data.
       if (options.vaultOneTimeNeedsDeviceData && !body?.deviceData) {
-        return response(422, {
+        return jsonResponse(422, {
           success: false,
           error: {
             code: 'PAYPAL_VAULT_ONE_TIME_UNSUPPORTED',
@@ -636,7 +624,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
           retrySafe: true,
         });
       }
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         route: routeFor({ currency: 'GBP' }, 'one_time'),
         verification: { passed: true, explanation: 'One-time route verified.' },
@@ -660,7 +648,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     );
     if (subscriptionCancelMatch) {
       calls.subscriptionCancel += 1;
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         subscription: { status: 'Canceled' },
         verification: { passed: true, actualPaymentMethod: 'card' },
@@ -683,7 +671,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     );
     if (subscriptionStatusMatch) {
       calls.subscriptionStatus += 1;
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         verification: { passed: true, actualPaymentMethod: 'card' },
         subscription: {
@@ -719,7 +707,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       throw new Error('connection closed');
     }
     if (paymentOutcome === 'gateway-error') {
-      return response(502, {
+      return jsonResponse(502, {
         success: false,
         error: {
           code: 'BRAINTREE_REQUEST_FAILED',
@@ -731,7 +719,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       });
     }
     if (paymentOutcome === 'inspection-unavailable') {
-      return response(502, {
+      return jsonResponse(502, {
         success: false,
         error: {
           code: 'PAYMENT_METHOD_INSPECTION_FAILED',
@@ -758,7 +746,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     };
 
     if (paymentOutcome === 'matched-proof' || paymentOutcome === 'settled-proof') {
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         paymentApproved: true,
         request: { ...safeRequestFor(body), amount: body?.amount },
@@ -793,7 +781,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     if (paymentOutcome === 'authorized') {
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         paymentApproved: true,
         request: {
@@ -825,7 +813,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     if (paymentOutcome === 'expected-decline') {
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         paymentApproved: false,
         request: {
@@ -858,7 +846,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     if (paymentOutcome === 'expected-rejection') {
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         paymentApproved: false,
         request: {
@@ -885,7 +873,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     if (paymentOutcome === 'unexpected-approved') {
-      return response(422, {
+      return jsonResponse(422, {
         success: false,
         paymentApproved: true,
         request: {
@@ -916,7 +904,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     if (paymentOutcome === 'bank-check-stopped') {
-      return response(422, {
+      return jsonResponse(422, {
         success: false,
         paymentApproved: false,
         request: safeRequestFor(body),
@@ -933,7 +921,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     }
 
     if (paymentOutcome === 'audit-warning') {
-      return response(200, {
+      return jsonResponse(200, {
         success: true,
         request: safeRequest,
         route,
@@ -950,7 +938,7 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
       });
     }
 
-    return response(502, {
+    return jsonResponse(502, {
       success: false,
       error: {
         code: 'ROUTE_VERIFICATION_FAILED',
@@ -1223,20 +1211,15 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     delete window.braintree.paypalCheckout;
   }
 
-  const script = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo.js'),
-    'utf8'
-  );
-  // The shared labels load into the same context first, as console/head does in the browser.
-  const context = vm.createContext({
+  // The shared scripts load into the same context first, in the order console/head
+  // and payments.hbs load them in the browser. demo.js comes last.
+  runPublicScripts({
     document,
     window,
     fetch,
     console,
     navigator: options.navigator,
-  });
-  vm.runInContext(labelsSource(), context, { filename: 'labels.js' });
-  vm.runInContext(script, context, { filename: 'demo.js' });
+  }, PAYMENTS_PAGE_SCRIPTS);
 
   return {
     calls,
@@ -1274,12 +1257,15 @@ async function choosePayPal(harness) {
   await waitFor(() => harness.calls.paypalRenders > 0);
 }
 
-function labelsSource() {
-  return fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'console', 'labels.js'),
-    'utf8'
-  );
-}
+// The payment runner's browser scripts, in load order (see views/payments.hbs).
+const PAYMENTS_PAGE_SCRIPTS = [
+  'scripts/console/common.js',
+  'scripts/console/labels.js',
+  'scripts/payments/narration.js',
+  'scripts/payments/expected-returned.js',
+  'scripts/payments/card-copy.js',
+  'scripts/demo.js',
+];
 
 test('method chooser exposes only policy-enabled methods for the resolved account', async () => {
   const cardOnly = createClientHarness('authorized', {
@@ -1941,7 +1927,7 @@ function paypalPaymentResponse(body, {
     audit: { persisted: true },
     ...(error ? { error } : {}),
   };
-  return response(status, payload);
+  return jsonResponse(status, payload);
 }
 
 test('a result brings the proof panel back to the top of the viewport only when its top has scrolled above it', async () => {
@@ -3147,7 +3133,6 @@ test('an unregulated result is shown as Braintree\'s and never says a bank check
 test('the page never requests a low-value exemption, even within the limit', async () => {
   const harness = createClientHarness('authorized', {
     threeDSecurePolicy: 'optional',
-    lowValueExemptionLimit: '30.00',
   });
   await waitFor(() => harness.calls.hostedFields === 1 && !harness.elements['run-payment'].disabled);
 
@@ -3556,7 +3541,7 @@ function oneTimeReply(body, {
     ...(narration ? { narration } : {}),
     ...(error ? { error } : {}),
   };
-  return response(status, payload);
+  return jsonResponse(status, payload);
 }
 
 // Runs a card payment against a scripted reply and waits for the proof.

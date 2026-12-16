@@ -1,5 +1,10 @@
 'use strict';
 
+// Sandbox check of the transaction lifecycle on one routed currency: authorise, partial
+// capture, settle and partial refund; authorise and void; and the expected processor
+// decline and gateway rejection. Run it by hand with `npm run demo:verify:lifecycle`:
+// it creates Sandbox transactions.
+
 // Load .env before the console modules resolve their settings, but only when run
 // as a script. Tests require this module, and must never read a developer's .env.
 if (require.main === module) {
@@ -17,12 +22,9 @@ const {
   verifyMerchantAccount,
 } = require('../lib/braintree/result');
 const { createCatalogService } = require('../lib/catalog/service');
-const {
-  fromMinorUnits,
-  getSandboxOutcomeAmount,
-  getVerificationAmount,
-  toMinorUnits,
-} = require('../lib/currency');
+const { fromMinorUnits, toMinorUnits } = require('../lib/money/currency');
+const { getSandboxOutcomeAmount } = require('../lib/money/sandbox-amounts');
+const { getVerificationAmount } = require('../lib/money/demo-fx');
 const { append } = require('../lib/events/store');
 const { redact } = require('../lib/inspector/redact');
 const { resolveRoute } = require('../lib/routing/resolve-route');
@@ -398,5 +400,4 @@ module.exports = {
   getPendingGatewayMutation,
   markGatewayMutationAudited,
   requestGatewayMutation,
-  verifyStage2Sandbox,
 };

@@ -1,5 +1,8 @@
 'use strict';
 
+// Normalises the Braintree Data Collector string that a browser sends with a
+// payment. Used by one-time-payment and the recurring start and billing.
+
 const { ApiProblem } = require('../http');
 
 // Internal sanity bound for the Braintree Data Collector string. It is not a

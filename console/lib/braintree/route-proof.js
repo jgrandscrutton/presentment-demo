@@ -1,11 +1,16 @@
 'use strict';
 
+// Checks that what Braintree returned (a vaulted payment method, a card
+// verification, a subscription) belongs to the merchant account and currency the
+// routing engine chose. Each check returns a plain report the console shows as
+// evidence. Used through ./result.js.
+
 const { PAYMENT_METHOD_CARD, PAYMENT_METHOD_PAYPAL } = require('../payment-methods');
 const {
   getCardVerification,
   getSubscription,
   getVaultPaymentMethodInfo,
-  normalizeCurrency,
+  optionalCurrencyText,
   normalizeIdentifier,
 } = require('./response-shapes');
 
@@ -18,7 +23,7 @@ function verifyVaultResult(result, expectedAccount, paymentMethod = PAYMENT_METH
     const expectedMerchantAccountId = normalizeIdentifier(
       expectedAccount?.merchantAccountId
     );
-    const expectedCurrency = normalizeCurrency(
+    const expectedCurrency = optionalCurrencyText(
       expectedAccount?.currency ?? expectedAccount?.currencyIsoCode
     );
     const passed = operationSucceeded && methodMatched && tokenPresent;
@@ -47,11 +52,11 @@ function verifyVaultResult(result, expectedAccount, paymentMethod = PAYMENT_METH
   const verification = getCardVerification(result);
   const actualStatus = normalizeIdentifier(verification?.status)?.toLowerCase() || null;
   const actualMerchantAccountId = normalizeIdentifier(verification?.merchantAccountId);
-  const actualCurrency = normalizeCurrency(verification?.currencyIsoCode);
+  const actualCurrency = optionalCurrencyText(verification?.currencyIsoCode);
   const expectedMerchantAccountId = normalizeIdentifier(
     expectedAccount?.merchantAccountId
   );
-  const expectedCurrency = normalizeCurrency(
+  const expectedCurrency = optionalCurrencyText(
     expectedAccount?.currency ?? expectedAccount?.currencyIsoCode
   );
   const operationSucceeded = result?.success === true;
@@ -89,7 +94,7 @@ function verifySubscriptionRoute(subscriptionOrResult, expectedAccount) {
   const expectedMerchantAccountId = normalizeIdentifier(
     expectedAccount?.merchantAccountId
   );
-  const expectedCurrency = normalizeCurrency(
+  const expectedCurrency = optionalCurrencyText(
     expectedAccount?.currency ?? expectedAccount?.currencyIsoCode
   );
   const actualMerchantAccountId = normalizeIdentifier(subscription?.merchantAccountId);
@@ -100,7 +105,7 @@ function verifySubscriptionRoute(subscriptionOrResult, expectedAccount) {
     (transaction) => normalizeIdentifier(transaction?.merchantAccountId)
   );
   const transactionCurrencies = transactions.map(
-    (transaction) => normalizeCurrency(transaction?.currencyIsoCode)
+    (transaction) => optionalCurrencyText(transaction?.currencyIsoCode)
   );
   const merchantAccountMatched = Boolean(
     subscription &&

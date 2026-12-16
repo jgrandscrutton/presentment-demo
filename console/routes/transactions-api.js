@@ -1,16 +1,20 @@
 'use strict';
 
+/**
+ * Transaction JSON API under /api/demo/transactions: read a transaction's status
+ * and the actions still open to it, and run one action (capture, void, settle or
+ * refund). Gateway work goes through lib/transactions.
+ */
+
 const express = require('express');
 
 const { readMerchantId } = require('../env');
 const { getGatewayClient } = require('../lib/braintree/gateway');
 const { getRuntimeCatalogService } = require('../lib/catalog/runtime');
-const { ApiProblem, sendProblem } = require('../lib/http');
+const { sendProblem } = require('../lib/http');
 const eventStore = require('../lib/events/store');
 const { bodyObject } = require('../lib/values');
-const { requireRootContext } = require('../lib/transactions/authority');
 const {
-  buildActionState,
   getTransactionStatus,
   runTransactionAction,
 } = require('../lib/transactions/lifecycle');
@@ -79,14 +83,6 @@ function createTransactionsApiRouter({
   return router;
 }
 
-const router = createTransactionsApiRouter();
-router.ApiProblem = ApiProblem;
-router.buildActionState = buildActionState;
-router.createTransactionsApiRouter = createTransactionsApiRouter;
-router.requireRootContext = requireRootContext;
-
-module.exports = router;
-module.exports.ApiProblem = ApiProblem;
-module.exports.buildActionState = buildActionState;
-module.exports.createTransactionsApiRouter = createTransactionsApiRouter;
-module.exports.requireRootContext = requireRootContext;
+module.exports = {
+  createTransactionsApiRouter,
+};

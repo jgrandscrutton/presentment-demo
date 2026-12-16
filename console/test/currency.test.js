@@ -4,32 +4,30 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  BRAINTREE_CURRENCIES,
   BRAINTREE_ZERO_DECIMAL_CURRENCIES,
-  DEMO_FX_METADATA,
-  SANDBOX_OUTCOME_AMOUNTS,
-  compareCurrencyAmounts,
-  convertGbpAmount,
   fromMinorUnits,
   formatCurrencyAmount,
   getCurrencyAmountRange,
   getCurrencyDecimalPlaces,
   getCurrencySymbol,
-  getDemoAmount,
-  getDemoRate,
-  getSandboxOutcomeAmount,
-  getVerificationAmount,
-  normalizeAmount,
-  subtractCurrencyAmounts,
-  sumCurrencyAmounts,
   toMinorUnits,
   validateCanonicalAmount,
-  validateDemoPaymentAmount,
-  validateDemoRatesForCurrencies,
-} = require('../lib/currency');
+} = require('../lib/money/currency');
 const {
+  BRAINTREE_CURRENCIES,
+  DEMO_FX_METADATA,
   DEMO_GBP_RATES,
-} = require('../config/demo-currency');
+  convertGbpAmount,
+  getDemoAmount,
+  getDemoRate,
+  getVerificationAmount,
+  validateDemoRatesForCurrencies,
+} = require('../lib/money/demo-fx');
+const {
+  SANDBOX_OUTCOME_AMOUNTS,
+  getSandboxOutcomeAmount,
+  validateDemoPaymentAmount,
+} = require('../lib/money/sandbox-amounts');
 
 test('fixed demo rates cover every currency in the Braintree reference', () => {
   assert.equal(BRAINTREE_CURRENCIES.length, 134);
@@ -129,7 +127,7 @@ test('canonical validation accepts and normalizes two-decimal amounts', () => {
   assert.equal(validateCanonicalAmount('10.11', 'EUR').amount, '10.11');
   assert.equal(validateCanonicalAmount('0.01', 'EUR').valid, true);
   assert.equal(validateCanonicalAmount('1999.99', 'EUR').valid, true);
-  assert.equal(normalizeAmount(25, 'USD'), '25.00');
+  assert.equal(validateCanonicalAmount(25, 'USD').amount, '25.00');
 });
 
 test('canonical validation rejects malformed and out-of-range two-decimal amounts', () => {
@@ -139,7 +137,7 @@ test('canonical validation rejects malformed and out-of-range two-decimal amount
   assert.equal(validateCanonicalAmount('1e2', 'GBP').code, 'AMOUNT_FORMAT_INVALID');
   assert.equal(validateCanonicalAmount('0', 'GBP').code, 'AMOUNT_OUT_OF_RANGE');
   assert.equal(validateCanonicalAmount('2000', 'GBP').code, 'AMOUNT_OUT_OF_RANGE');
-  assert.equal(normalizeAmount('2000', 'GBP'), null);
+  assert.equal(validateCanonicalAmount('2000', 'GBP').valid, false);
 });
 
 test('zero-decimal validation rejects every decimal point and enforces its range', () => {
@@ -279,23 +277,13 @@ test('demo payment validation preserves approved ranges and requires exact sandb
   );
 });
 
-test('minor-unit helpers perform exact capture and refund arithmetic', () => {
+test('minor-unit helpers convert amounts exactly', () => {
   assert.equal(toMinorUnits('10.25', 'GBP'), 1025n);
   assert.equal(toMinorUnits('10.2', 'GBP'), 1020n);
   assert.equal(toMinorUnits('10', 'JPY'), 10n);
   assert.equal(fromMinorUnits(1025n, 'GBP'), '10.25');
   assert.equal(fromMinorUnits(10n, 'JPY'), '10');
-  assert.equal(compareCurrencyAmounts('9.99', '10', 'USD'), -1);
-  assert.equal(compareCurrencyAmounts('10.00', '10', 'USD'), 0);
-  assert.equal(compareCurrencyAmounts('11', '10.00', 'USD'), 1);
-  assert.equal(sumCurrencyAmounts(['1.20', '2.30', '0'], 'GBP'), '3.50');
-  assert.equal(subtractCurrencyAmounts('10.00', '3.21', 'GBP'), '6.79');
-  assert.equal(subtractCurrencyAmounts('10', '3', 'JPY'), '7');
 
   assert.throws(() => toMinorUnits('1.001', 'GBP'), /two decimal places/);
   assert.throws(() => toMinorUnits('1.00', 'JPY'), /whole number/);
-  assert.throws(
-    () => subtractCurrencyAmounts('3.00', '3.01', 'GBP'),
-    /cannot produce a negative/
-  );
 });

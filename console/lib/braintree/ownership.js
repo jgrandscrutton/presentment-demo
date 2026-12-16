@@ -1,5 +1,9 @@
 'use strict';
 
+// Rejects a Braintree response whose transaction, subscription or dispute belongs
+// to a different merchant account than the one the request selected. Used by the
+// transaction, subscription and dispute operations.
+
 const {
   DisputeMerchantAccountMismatchError,
   SubscriptionMerchantAccountMismatchError,

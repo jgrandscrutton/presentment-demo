@@ -1,5 +1,9 @@
 'use strict';
 
+// Input checks run before any Braintree call: trims and rejects blank identifiers,
+// amounts and transaction sources, and checks that the SDK offers the operation.
+// Throws the error classes from ./errors.js. Used by every operation module.
+
 const {
   IdentifierRequiredError,
   InvalidTransactionSourceError,

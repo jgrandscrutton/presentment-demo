@@ -1,13 +1,17 @@
+// Turns what the shopper chose (a device, the basket, a plan or the demo form) into a priced quote the checkout pays.
+// The prices come from data/ and the server, never from the browser. Used by the cart, checkout and payment routes.
 const devices = require('../../data/devices');
 const { allPlans } = require('../../data/plans');
-const { money } = require('./billing-schedule');
+const { parseAmountToPence } = require('./billing-schedule');
 const { formatMoney } = require('./format');
-const { convertGbpAmount, getDemoRate } = require('../../console/lib/money/demo-fx');
+const { httpError } = require('./http-error');
+const { convertGbpAmount, getDemoRate } = require('../../console');
+
+// The most of one device a shopper may buy, in the basket and on the quote.
+const MAX_BASKET_QUANTITY = 10;
 
 function invalid(message) {
-  const error = new Error(message);
-  error.status = 400;
-  throw error;
+  throw httpError(message, 400);
 }
 
 function deviceItem(selection) {
@@ -29,7 +33,7 @@ function basketItems(cart = []) {
     const device = devices.find(entry => entry.id === item.deviceId);
     const storageIndex = device?.storage.findIndex(storage => storage.size === item.size);
     const trusted = deviceItem({ deviceId: item.deviceId, storageIndex, colour: item.colour });
-    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10) invalid('Choose a quantity between 1 and 10.');
+    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_BASKET_QUANTITY) invalid(`Choose a quantity between 1 and ${MAX_BASKET_QUANTITY}.`);
     return { ...trusted, quantity: item.quantity };
   });
 }
@@ -65,7 +69,7 @@ function quote(selection, cart) {
       billing = { type: 'unscheduled', name: plan.name, amountPence: Math.round(amount * 100), initialPence: Math.round(amount * 100), thresholdPence: Math.round(threshold * 100), cycles: 0 };
     } else {
       amount = 0;
-      billing = { type: 'recurring', name: plan.name, amountPence: money(selection.monthlyLimit || plan.typicalMonthlyAmount), initialPence: 0, frequency: 'monthly', cycles: 0 };
+      billing = { type: 'recurring', name: plan.name, amountPence: parseAmountToPence(selection.monthlyLimit || plan.typicalMonthlyAmount), initialPence: 0, frequency: 'monthly', cycles: 0 };
     }
     billing.planId = plan.id;
     items = [{ name: `${plan.name} plan`, displayName: `${plan.name} plan`, emoji: plan.emoji, upfrontPrice: amount, quantity: 1 }];
@@ -111,9 +115,9 @@ function demoQuote(input) {
   if (!['weekly', 'monthly', 'yearly'].includes(frequency)) invalid('Choose a billing frequency.');
   const name = typeof input.description === 'string' ? input.description.trim().slice(0, 100) : '';
   if (!name) invalid('Enter a description.');
-  const amountPence = money(type === 'unscheduled' ? input.reloadAmount : type === 'hybrid' ? input.recurringAmount : input.amount);
-  const setupPence = type === 'hybrid' ? money(input.oneTimeAmount ?? input.setupFee ?? 0, { allowZero: true }) : 0;
-  const thresholdPence = type === 'unscheduled' ? money(input.reloadThreshold) : 0;
+  const amountPence = parseAmountToPence(type === 'unscheduled' ? input.reloadAmount : type === 'hybrid' ? input.recurringAmount : input.amount);
+  const setupPence = type === 'hybrid' ? parseAmountToPence(input.oneTimeAmount ?? input.setupFee ?? 0, { allowZero: true }) : 0;
+  const thresholdPence = type === 'unscheduled' ? parseAmountToPence(input.reloadThreshold) : 0;
   if (type === 'unscheduled' && thresholdPence >= amountPence) invalid('The threshold must be below the top-up amount.');
   const cycles = type === 'installments' ? Number(input.installments) : 0;
   if (type === 'installments' && (!Number.isInteger(cycles) || cycles < 2 || cycles > 60)) invalid('Choose between 2 and 60 instalments.');
@@ -128,9 +132,10 @@ function demoQuote(input) {
 
 // Pay by bank: one-off basket and device orders only. The EUR amount is converted on the server at the fixed demo rate.
 const LOCAL_PAYMENT_METHODS = Object.freeze(['ideal', 'bancontact']);
+const LOCAL_PAYMENT_CURRENCY = 'EUR';
 function localPaymentTerms(prepared, merchantAccountId) {
   if (prepared.billing || !(Number(prepared.amount) > 0)) return undefined;
-  return { amount: convertGbpAmount(prepared.amount, 'EUR'), currency: 'EUR', rate: getDemoRate('EUR').rate, methods: [...LOCAL_PAYMENT_METHODS], merchantAccountId };
+  return { amount: convertGbpAmount(prepared.amount, LOCAL_PAYMENT_CURRENCY), currency: LOCAL_PAYMENT_CURRENCY, rate: getDemoRate(LOCAL_PAYMENT_CURRENCY).rate, methods: [...LOCAL_PAYMENT_METHODS], merchantAccountId };
 }
 
 // What the browser may see of local payment terms: never the merchant account id or a payment id.
@@ -139,4 +144,4 @@ function publicLocalPayment(local) {
   return { amount: local.amount, currency: local.currency, rate: local.rate, methods: [...local.methods] };
 }
 
-module.exports = { deviceItem, basketItems, total, quote, demoQuote, consentText, localPaymentTerms, publicLocalPayment, LOCAL_PAYMENT_METHODS };
+module.exports = { deviceItem, basketItems, total, quote, demoQuote, consentText, localPaymentTerms, publicLocalPayment, LOCAL_PAYMENT_METHODS, MAX_BASKET_QUANTITY };

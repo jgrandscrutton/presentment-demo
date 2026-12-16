@@ -1,5 +1,7 @@
+// The Billing dashboard API (/api/billing): agreements, usage, payment methods and receipts for the session's billing owner.
 const express = require('express');
 const { randomUUID } = require('node:crypto');
+const { httpError } = require('../services/http-error');
 
 module.exports = function createBillingRouter({ billing, store }) {
   const router = express.Router();
@@ -21,7 +23,7 @@ module.exports = function createBillingRouter({ billing, store }) {
   router.post('/payment-methods/:id/remove', handle((req, owner) => billing.removeMethod(owner, req.params.id)));
   router.get('/receipt/:id', handle((req, owner) => {
     const receipt = store.get('receipt', req.params.id, owner);
-    if (!receipt) throw Object.assign(new Error('Receipt not found.'), { status: 404 });
+    if (!receipt) throw httpError('Receipt not found.', 404);
     return receipt;
   }));
   return router;

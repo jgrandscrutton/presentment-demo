@@ -1,5 +1,10 @@
 'use strict';
 
+/**
+ * Locations of the console's local runtime state. Used by start-up, the routing
+ * rules editor and the tests that check where state lives.
+ */
+
 const path = require('node:path');
 
 // The repository that hosts the console (this folder's parent).

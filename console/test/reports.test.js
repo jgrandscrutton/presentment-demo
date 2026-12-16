@@ -14,6 +14,8 @@ const {
   sumAmounts,
 } = require('../routes/reports');
 const { createConsoleApp } = require('..');
+const { listen, closeServer, baseUrlOf } = require('./support/http');
+const { emptyStore } = require('./support/fixtures');
 
 const ROOT = path.join(__dirname, '..');
 const NOW = new Date('2026-12-01T10:00:00.000Z');
@@ -285,31 +287,15 @@ test('the route renders the report for a browser and passes the window through',
 });
 
 test('the reports page renders over HTTP through the console app with technical detail hidden by default', async (t) => {
-  const app = express().use(createConsoleApp({
-    routers: {
-      reports: createReportsRouter({
-        reporting: reporting({ transactions: [payment(1)] }),
-        catalogService: catalog(),
-        now: () => NOW,
-        logger: silentLogger,
-      }),
-      activity: express.Router(),
-      disputes: express.Router(),
-      readiness: express.Router(),
-      routingRules: express.Router(),
-      payments: express.Router(),
-      transactionsApi: express.Router(),
-      recurringApi: express.Router(),
-      api: express.Router(),
-    },
+  const app = consoleWithReports(createReportsRouter({
+    reporting: reporting({ transactions: [payment(1)] }),
     catalogService: catalog(),
-    store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
-  }));
-  const server = await new Promise((resolve) => {
-    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
-  });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  const base = `http://127.0.0.1:${server.address().port}`;
+    now: () => NOW,
+    logger: silentLogger,
+  }), catalog());
+  const server = await listen(app);
+  t.after(() => closeServer(server));
+  const base = baseUrlOf(server);
 
   const page = await fetch(`${base}/demo/reports?window=24h`);
   assert.equal(page.status, 200);
@@ -334,31 +320,15 @@ test('the reports page answers with its own unavailable state, not a 500, when S
   ];
   for (const scenario of scenarios) {
     created = 0;
-    const app = express().use(createConsoleApp({
-      routers: {
-        reports: createReportsRouter({
-          getReporting,
-          catalogService: scenario.catalogService,
-          now: () => NOW,
-          logger: silentLogger,
-        }),
-        activity: express.Router(),
-        disputes: express.Router(),
-        readiness: express.Router(),
-        routingRules: express.Router(),
-        payments: express.Router(),
-        transactionsApi: express.Router(),
-        recurringApi: express.Router(),
-        api: express.Router(),
-      },
+    const app = consoleWithReports(createReportsRouter({
+      getReporting,
       catalogService: scenario.catalogService,
-      store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
-    }));
-    const server = await new Promise((resolve) => {
-      const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
-    });
-    t.after(() => new Promise((resolve) => server.close(resolve)));
-    const page = await fetch(`http://127.0.0.1:${server.address().port}/demo/reports`);
+      now: () => NOW,
+      logger: silentLogger,
+    }), scenario.catalogService);
+    const server = await listen(app);
+    t.after(() => closeServer(server));
+    const page = await fetch(`${baseUrlOf(server)}/demo/reports`);
     assert.equal(page.status, 200);
     assert.match(await page.text(), scenario.expectText);
     assert.equal(created, scenario.expectCreated);
@@ -430,15 +400,11 @@ test('an empty window has no figure, no totals and no table, and a truncated fig
   assert.equal(busy.paymentCount, SCAN_LIMIT);
 });
 
-async function startReportsApp(t, { transactions = [] } = {}) {
-  const app = express().use(createConsoleApp({
+// The console app with the given reports router; every other console router is empty.
+function consoleWithReports(reports, catalogService) {
+  return express().use(createConsoleApp({
     routers: {
-      reports: createReportsRouter({
-        reporting: reporting({ transactions }),
-        catalogService: catalog(),
-        now: () => NOW,
-        logger: silentLogger,
-      }),
+      reports,
       activity: express.Router(),
       disputes: express.Router(),
       readiness: express.Router(),
@@ -448,14 +414,21 @@ async function startReportsApp(t, { transactions = [] } = {}) {
       recurringApi: express.Router(),
       api: express.Router(),
     },
-    catalogService: catalog(),
-    store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
+    catalogService,
+    store: emptyStore(),
   }));
-  const server = await new Promise((resolve) => {
-    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
-  });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  return `http://127.0.0.1:${server.address().port}`;
+}
+
+async function startReportsApp(t, { transactions = [] } = {}) {
+  const app = consoleWithReports(createReportsRouter({
+    reporting: reporting({ transactions }),
+    catalogService: catalog(),
+    now: () => NOW,
+    logger: silentLogger,
+  }), catalog());
+  const server = await listen(app);
+  t.after(() => closeServer(server));
+  return baseUrlOf(server);
 }
 
 test('the reports head has no activity-log link, and its lead says storefront sales are included', async (t) => {

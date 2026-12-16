@@ -1,5 +1,9 @@
 'use strict';
 
+// Reads the Braintree Sandbox credentials from the environment and refuses any
+// other environment. Used by ./client.js, ./gateway.js and the console routes that
+// check the environment before a payment.
+
 const { getMerchantId } = require('../../env');
 
 const REQUIRED_CREDENTIALS = ['MERCHANT_ID', 'PUBLIC_KEY', 'PRIVATE_KEY'];

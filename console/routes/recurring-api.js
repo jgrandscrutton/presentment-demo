@@ -1,5 +1,11 @@
 'use strict';
 
+/**
+ * Recurring billing JSON API under /api/demo/recurring: start a plan, charge the
+ * next cycle or a one-time amount against a vaulted card, and read or cancel a
+ * subscription. Gateway work goes through lib/recurring.
+ */
+
 const crypto = require('node:crypto');
 const express = require('express');
 
@@ -150,10 +156,6 @@ function createRecurringApiRouter({
   return router;
 }
 
-const router = createRecurringApiRouter();
-router.ApiProblem = ApiProblem;
-router.createRecurringApiRouter = createRecurringApiRouter;
-
-module.exports = router;
-module.exports.ApiProblem = ApiProblem;
-module.exports.createRecurringApiRouter = createRecurringApiRouter;
+module.exports = {
+  createRecurringApiRouter,
+};

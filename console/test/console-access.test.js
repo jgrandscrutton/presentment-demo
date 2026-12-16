@@ -2,7 +2,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
 const express = require('express');
 const os = require('node:os');
 
@@ -14,13 +13,8 @@ const {
   publicConsole,
 } = require('..');
 const { createRoutingRulesRouter } = require('../routes/routing-rules');
-
-function sentinelRouter(label) {
-  const router = express.Router();
-  router.get('/', (req, res) => res.type('text/plain').send(label));
-  router.post('/echo', (req, res) => res.json({ received: req.body }));
-  return router;
-}
+const { listen, closeServer, rawRequest } = require('./support/http');
+const { sentinelRouter, emptyStore } = require('./support/fixtures');
 
 function routers() {
   return {
@@ -35,42 +29,24 @@ function routers() {
   };
 }
 
-const store = { append() {}, appendIfAbsent() {}, list: () => [] };
+const store = emptyStore();
 
 async function withHost(environment, run, routerOverrides = {}) {
   const host = express();
   host.use(createConsoleApp({ routers: { ...routers(), ...routerOverrides }, store, environment }));
   host.get('/shop', (req, res) => res.type('text/plain').send('storefront'));
   host.get('/locals', (req, res) => res.json({ consoleAvailable: res.locals.consoleAvailable }));
-  const server = await new Promise((resolve) => {
-    const listening = host.listen(0, '127.0.0.1', () => resolve(listening));
-  });
+  const server = await listen(host);
   const { port } = server.address();
-  // node:http lets each test control the Host header and proxy headers.
-  const request = (path, { method = 'GET', headers = {}, body } = {}) =>
-    new Promise((resolve, reject) => {
-      const outgoing = http.request(
-        { host: '127.0.0.1', port, path, method, headers: { host: `localhost:${port}`, ...headers } },
-        (response) => {
-          let text = '';
-          response.setEncoding('utf8');
-          response.on('data', (chunk) => { text += chunk; });
-          response.on('end', () => resolve({
-            status: response.statusCode,
-            type: response.headers['content-type'] || '',
-            headers: response.headers,
-            text,
-          }));
-        }
-      );
-      outgoing.on('error', reject);
-      if (body !== undefined) outgoing.write(body);
-      outgoing.end();
-    });
+  // Each test controls the Host header and proxy headers, so requests go out over node:http.
+  const request = (path, { headers = {}, ...options } = {}) => rawRequest(port, path, {
+    ...options,
+    headers: { host: `localhost:${port}`, ...headers },
+  });
   try {
     await run(request, port);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await closeServer(server);
   }
 }
 

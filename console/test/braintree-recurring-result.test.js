@@ -5,12 +5,12 @@ const assert = require('node:assert/strict');
 
 const {
   buildSandboxSubscriptionUrl,
-  summarizeCardVerification,
   summarizeSubscription,
   summarizeVaultResult,
   verifySubscriptionRoute,
   verifyVaultResult,
 } = require('../lib/braintree/result');
+const { summarizeCardVerification } = require('../lib/braintree/summaries');
 
 const expectedAccount = Object.freeze({
   merchantAccountId: 'vmUSD2',

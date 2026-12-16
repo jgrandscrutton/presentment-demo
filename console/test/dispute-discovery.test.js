@@ -1,5 +1,7 @@
 'use strict';
 
+// Disputes API discovery, dispute authority and the dispute check and sample notifications.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

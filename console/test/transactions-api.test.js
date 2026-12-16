@@ -9,7 +9,7 @@ const {
 const {
   subtractAmounts,
   validateActionAmount,
-} = require('../lib/transactions/money');
+} = require('../lib/money/transaction-amounts');
 
 function rootEvent(overrides = {}) {
   return {

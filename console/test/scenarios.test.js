@@ -1,5 +1,7 @@
 'use strict';
 
+// Demo preset generation from the discovered catalog: order, currencies and fallbacks.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -9,7 +11,7 @@ const {
   buildDemoScenarios,
   discoveredCurrencies,
 } = require('../lib/demo/scenarios');
-const { validateDemoPaymentAmount } = require('../lib/currency');
+const { validateDemoPaymentAmount } = require('../lib/money/sandbox-amounts');
 
 function account(
   merchantAccountId,

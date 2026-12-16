@@ -1,16 +1,17 @@
 'use strict';
 
+/**
+ * Run a payment page (/demo and /demo/payments): the presenter's payment runner
+ * and its view model. Preset and currency options are built here from the
+ * catalogue and the scenario list, and the page's scripts read them from markup.
+ */
+
 const express = require('express');
 
 const { getRuntimeCatalogService } = require('../lib/catalog/runtime');
-const {
-  DEMO_FX_METADATA,
-  getCurrencyAmountRange,
-  getCurrencySymbol,
-  getDemoAmount,
-  getDemoRate,
-  getSandboxOutcomeAmount,
-} = require('../lib/currency');
+const { getCurrencyAmountRange, getCurrencySymbol } = require('../lib/money/currency');
+const { DEMO_FX_METADATA, getDemoAmount, getDemoRate } = require('../lib/money/demo-fx');
+const { getSandboxOutcomeAmount } = require('../lib/money/sandbox-amounts');
 const {
   buildDemoScenarios,
   discoveredCurrencies,
@@ -20,12 +21,10 @@ const {
   PAYMENT_METHOD_LABELS,
 } = require('../lib/payment-methods');
 const {
-  PAYMENT_TYPE_LABELS,
   RECURRING_MODEL_LABELS,
   OUTCOME_LABELS,
 } = require('../public/scripts/console/labels');
 const { resolveRoute } = require('../lib/routing/resolve-route');
-const { lowValueExemptionLimitFor } = require('../lib/three-d-secure');
 const { assertSandboxConfiguration } = require('../lib/braintree/config');
 
 const RUNNER_PATH = '/demo/payments';
@@ -107,7 +106,6 @@ function buildCurrencyOption(currency, unsupported = false) {
 
   return {
     code: currency,
-    name: currencyDisplayName(currency),
     label: unsupported
       ? `${currency} — no merchant account`
       : `${currency} — ${currencyDisplayName(currency)}`,
@@ -115,9 +113,7 @@ function buildCurrencyOption(currency, unsupported = false) {
     minimum: range.minimum,
     maximum: range.maximum,
     step: range.step,
-    decimalPlaces: range.decimalPlaces,
     demoAmount: getDemoAmount(currency),
-    lowValueExemptionLimit: lowValueExemptionLimitFor(currency),
     demoRate: `1 ${rate.baseCurrency} = ${rate.rate} ${currency}`,
     processorDeclinedAmount: getSandboxOutcomeAmount(
       currency,
@@ -127,8 +123,18 @@ function buildCurrencyOption(currency, unsupported = false) {
       currency,
       'gateway_rejected'
     ),
-    unsupported,
   };
+}
+
+// The Simulate the result choices, in the order the presenter reads them.
+const OUTCOME_CHOICES = Object.freeze(['approved', 'processor_declined', 'gateway_rejected']);
+
+function outcomeOptionsFor(selectedOutcome) {
+  return OUTCOME_CHOICES.map((value) => ({
+    value,
+    label: OUTCOME_LABELS[value],
+    selected: value === selectedOutcome,
+  }));
 }
 
 function planDisplayLabel(plan) {
@@ -219,7 +225,6 @@ function baseViewModel(state) {
     title: 'Run a payment',
     buyerCountry: sandboxBuyerCountry(),
     catalogAvailable: false,
-    catalogStatus: state?.status || 'not_run',
     catalogStatusLabel: CATALOG_STATUS_LABELS[state?.status] || 'Not checked yet',
     gatewayMerchantId: state?.gatewayMerchantId || 'Not configured',
     discoveredAt: state?.discoveredAt || null,
@@ -250,7 +255,7 @@ function baseViewModel(state) {
     initialCurrency: '',
     initialPaymentType: 'one_time',
     initialTransactionMode: 'submit_for_settlement',
-    initialExpectedOutcome: 'approved',
+    outcomeOptions: outcomeOptionsFor('approved'),
     initialAmount: '',
     initialCurrencySymbol: '—',
     initialDemoRate: 'Demo rate unavailable',
@@ -401,7 +406,7 @@ function buildPaymentsViewModel(
       initialPaymentType: focusScenario?.paymentType || 'one_time',
       initialTransactionMode:
         focusScenario?.transactionMode || 'submit_for_settlement',
-      initialExpectedOutcome: focusScenario?.expectedOutcome || 'approved',
+      outcomeOptions: outcomeOptionsFor(focusScenario?.expectedOutcome || 'approved'),
       initialRecurringModel: focusScenario?.recurringModel || 'merchant_managed',
       initialSubtitle: focusScenario?.subtitle || '',
       initialChip: focusScenario?.chipLabel || '',
@@ -417,7 +422,6 @@ function buildPaymentsViewModel(
   } catch {
     return {
       ...model,
-      catalogStatus: 'failed',
       discoveryError: 'The discovered merchant account catalog could not be prepared for the demo.',
     };
   }
@@ -453,10 +457,7 @@ function createPaymentsRouter({ getCatalogService = getRuntimeCatalogService } =
   return router;
 }
 
-const router = createPaymentsRouter();
-router.buildPaymentsViewModel = buildPaymentsViewModel;
-router.createPaymentsRouter = createPaymentsRouter;
-
-module.exports = router;
-module.exports.buildPaymentsViewModel = buildPaymentsViewModel;
-module.exports.createPaymentsRouter = createPaymentsRouter;
+module.exports = {
+  buildPaymentsViewModel,
+  createPaymentsRouter,
+};

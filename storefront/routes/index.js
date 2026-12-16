@@ -1,3 +1,4 @@
+// The storefront home page. Mounted at /.
 const express = require('express');
 const devices = require('../../data/devices');
 const { fixedPlans } = require('../../data/plans');

@@ -1,3 +1,5 @@
+// The storefront's Braintree gateway, built from the .env credentials. Tests that need a fake gateway replace this module in require.cache, so keep its path.
+// Used by the payment runtime, the storefront payment API and the webhook route.
 const braintree = require('braintree');
 const { environment } = require('./braintree-environment');
 

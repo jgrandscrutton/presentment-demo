@@ -1,5 +1,9 @@
 'use strict';
 
+// Checks that a Braintree result matches the server-owned route: merchant
+// account, currency and payment method. Each check reports the expected and the
+// actual value, so the audit event and the refusal can show what differed.
+
 const {
   summarizeGatewayResult,
   verifySubscriptionRoute,

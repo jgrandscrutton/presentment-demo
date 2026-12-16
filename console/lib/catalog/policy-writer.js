@@ -1,11 +1,16 @@
 'use strict';
 
+// Validates and saves the routing-policy file for the connected gateway, keeps a
+// presenter baseline to restore, and rolls back if the refreshed catalog does not
+// match the change. Writes are serialised. Used by routes/routing-rules.js.
+
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const { buildMerchantAccountCatalog, PAYMENT_TYPES } = require('./build-catalog');
+const { buildMerchantAccountCatalog } = require('./build-catalog');
 const { IMPLEMENTED_PAYMENT_METHODS } = require('../payment-methods');
+const { PAYMENT_TYPES } = require('../payments/payment-types');
 const {
   DEFAULT_POLICIES_DIRECTORY,
   safePolicyFilename,
@@ -21,7 +26,7 @@ class PolicyUpdateError extends Error {
   }
 }
 
-function normalizeCurrency(value) {
+function requireAssignmentCurrency(value) {
   if (typeof value !== 'string' || !/^[A-Za-z]{3}$/.test(value.trim())) {
     throw new PolicyUpdateError('Every route assignment needs a valid currency.', {
       code: 'POLICY_ASSIGNMENT_INVALID',
@@ -131,7 +136,7 @@ function buildRoutingPolicy({ merchantId, accounts, assignments } = {}) {
         code: 'POLICY_ASSIGNMENT_INVALID',
       });
     }
-    const currency = normalizeCurrency(assignment.currency);
+    const currency = requireAssignmentCurrency(assignment.currency);
     const paymentType = assignment.paymentType;
     if (!PAYMENT_TYPE_SET.has(paymentType)) {
       throw new PolicyUpdateError('A route assignment contains an unsupported payment type.', {

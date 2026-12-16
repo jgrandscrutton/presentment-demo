@@ -1,10 +1,15 @@
 'use strict';
 
+/**
+ * Reports page (/demo/reports): totals by merchant account and currency over a
+ * chosen window, built from the local event log.
+ */
+
 const express = require('express');
 
 const { getReportingClient } = require('../lib/braintree/gateway');
 const { getRuntimeCatalogService } = require('../lib/catalog/runtime');
-const { formatCurrencyAmount, getCurrencyDecimalPlaces } = require('../lib/currency');
+const { formatCurrencyAmount, getCurrencyDecimalPlaces } = require('../lib/money/currency');
 const { PAYMENT_METHOD_LABELS, paymentMethodFromInstrumentType } = require('../lib/payment-methods');
 const { statusLabel: sharedStatusLabel } = require('../public/scripts/console/labels');
 
@@ -445,15 +450,10 @@ function createReportsRouter({
   return router;
 }
 
-const router = createReportsRouter();
-router.buildReportViewModel = buildReportViewModel;
-router.createReportsRouter = createReportsRouter;
-router.sumAmounts = sumAmounts;
-
-module.exports = router;
-module.exports.WINDOWS = WINDOWS;
-module.exports.LIST_LIMIT = LIST_LIMIT;
-module.exports.SCAN_LIMIT = SCAN_LIMIT;
-module.exports.buildReportViewModel = buildReportViewModel;
-module.exports.createReportsRouter = createReportsRouter;
-module.exports.sumAmounts = sumAmounts;
+module.exports = {
+  LIST_LIMIT,
+  SCAN_LIMIT,
+  buildReportViewModel,
+  createReportsRouter,
+  sumAmounts,
+};

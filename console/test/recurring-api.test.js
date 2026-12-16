@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {
   createRecurringApiRouter,
 } = require('../routes/recurring-api');
-const { getDemoAmount } = require('../lib/currency');
+const { getDemoAmount } = require('../lib/money/demo-fx');
 
 function account(
   merchantAccountId,

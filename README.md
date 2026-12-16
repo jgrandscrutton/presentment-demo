@@ -57,9 +57,9 @@ Port `3000` is the default (`PORT`). Storefront paths include `/devices`, `/cart
 ## Project layout
 
 - **`server.js`** is the single entry point (`npm start`). It loads `.env` from the repository root and starts the app.
-- **`storefront/` (the shopper site).** `storefront/app.js` is the Express app. Its `routes/`, `views/`, `public/`, `services/`, `config/`, `paths.js` and `test/` sit beside it, and its tests are in `storefront/test/`.
+- **`storefront/` (the shopper site).** `storefront/app.js` is the Express app. Its `routes/`, `views/`, `public/`, `services/`, `config/`, `nav.js` (the header tabs), `paths.js` and `test/` sit beside it, and its tests are in `storefront/test/`.
 - **`console/` (the merchant console).** An Express sub-app mounted at `/demo`, `/api/demo` and `/health` by `storefront/app.js`. It has its own routes, views, public assets, library code, scripts and tests (`console/test/`). The module guide is in [console/README.md](console/README.md).
-- **Shared code between the two apps.** These are the only storefront-to-console imports, and they are to be moved to a shared folder in a later step: `storefront/services/storefront-quote.js` imports `console/lib/money/demo-fx.js`, and `storefront/routes/storefront-payment.js` imports `requireLocalConsole` from `console/`. The storefront test `storefront/test/storefront-pay-by-bank.test.js` also imports `console/lib/money/demo-fx.js`.
+- **Shared code between the two apps.** The storefront reaches the console only through its entry module `console/index.js`: `storefront/services/storefront-quote.js` imports `convertGbpAmount` and `getDemoRate`, `storefront/routes/storefront-payment.js` imports `requireLocalConsole`, and the test `storefront/test/storefront-pay-by-bank.test.js` imports `convertGbpAmount`.
 - **`data/`** holds the storefront catalogue (`devices.js`, `plans.js`) and `data/runtime/` (git-ignored local state: the payments database and sessions, and the console's data folder `data/runtime/routing-demo`).
 - **Customer switcher.** `GET /api/storefront/persona` returns the current customer. `POST /api/storefront/persona` with `{ "mode": "guest" | "first-time" | "returning" }` switches to that customer. Both return `{ mode, name, email, signedIn, canSaveCard, savedMethods }`. An unknown mode gets `400`. The first switch to `returning` creates a Sandbox customer with a saved test card, once. Later switches reuse it. The personas are defined in `storefront/services/personas.js`.
 - **`docs/`.** Presenter and reference documents (see below).
@@ -87,4 +87,5 @@ The verify commands do not delete what they create. Check the Sandbox Control Pa
 - [docs/webhooks-and-disputes.md](docs/webhooks-and-disputes.md): how disputes appear, and how to set up the webhook receiver and a tunnel.
 - [docs/presenting-over-https.md](docs/presenting-over-https.md): Apple Pay and Google Pay over HTTPS, and the Sandbox setup they need.
 - [docs/sandbox-test-data.md](docs/sandbox-test-data.md): test cards, trigger amounts and test values.
+- [docs/extending.md](docs/extending.md): how the project is organised, and the files to edit for each common change (a console page, a payment preset, a merchant account currency, a storefront page, a payment method, a label, a console endpoint).
 - [console/README.md](console/README.md): engineering reference for the merchant console.

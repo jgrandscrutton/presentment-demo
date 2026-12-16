@@ -1,7 +1,10 @@
+// Payments and billing agreements for the storefront: one-off checkouts, vaulted methods, recurring agreements, usage and webhooks.
+// Built once by config/payment-runtime.js; every write goes through the payment store.
 const { randomUUID, createHash } = require('node:crypto');
 const { nextDate } = require('./billing-schedule');
+const { httpError } = require('./http-error');
 
-function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
+function fail(message, status = 400) { throw httpError(message, status); }
 const pounds = pence => (pence / 100).toFixed(2);
 const notFound = error => error?.type === 'notFoundError' || error?.name === 'NotFoundError' || error?.statusCode === 404;
 

@@ -15,7 +15,6 @@ const {
 
 const template = createViewEngine();
 const ROOT = path.join(__dirname, '..');
-const SAMPLE_LABEL = 'Sample (made for this demo)';
 
 function account(overrides = {}) {
   return {

@@ -1,5 +1,9 @@
 'use strict';
 
+// Read-only reports over the Sandbox gateway: transaction search across merchant
+// accounts and the settlement batch summary. Reports carry only the fields below,
+// never customer or card data. Used through ./gateway.js by routes/reports.js.
+
 const { requireOperation } = require('./validation');
 const { IdentifierRequiredError, MerchantAccountIdRequiredError } = require('./errors');
 
@@ -21,7 +25,7 @@ function isoOrNull(value) {
 // Keeps only the fields the report needs. Customer, billing, card and payment
 // token fields are never copied out of the SDK object. `type` tells a sale
 // ('sale') from a refund ('credit'); a refund names the sale it reverses.
-function summarizeTransaction(transaction) {
+function summarizeSearchTransaction(transaction) {
   return {
     id: typeof transaction?.id === 'string' ? transaction.id : null,
     type: typeof transaction?.type === 'string' ? transaction.type : null,
@@ -76,7 +80,7 @@ function createReportingOperations({ gateway, validateMerchantAccountId }) {
     const search = requireOperation('transaction search', gateway?.transaction?.search);
 
     // No `type` filter: sales and refunds (credits) are both returned, and the
-    // report tells them apart from summarizeTransaction().type.
+    // report tells them apart from summarizeSearchTransaction().type.
     const stream = search.call(gateway.transaction, (criteria) => {
       criteria.merchantAccountId().in(ids);
       criteria.createdAt().between(createdAfter, createdBefore);
@@ -85,7 +89,7 @@ function createReportingOperations({ gateway, validateMerchantAccountId }) {
     let truncated = false;
     for await (const transaction of stream) {
       if (!transaction) continue;
-      transactions.push(summarizeTransaction(transaction));
+      transactions.push(summarizeSearchTransaction(transaction));
       if (transactions.length >= limit) {
         truncated = true;
         break;
@@ -132,5 +136,5 @@ function createReportingOperations({ gateway, validateMerchantAccountId }) {
 module.exports = {
   MAX_SEARCH_RESULTS_CAP,
   createReportingOperations,
-  summarizeTransaction,
+  summarizeSearchTransaction,
 };

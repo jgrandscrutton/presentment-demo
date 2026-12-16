@@ -1,5 +1,9 @@
 'use strict';
 
+// Reads the parts of a Braintree response (customer, payment method, card
+// verification, subscription) whatever shape the SDK returned. Pure functions
+// with no network access. Used by summaries.js and route-proof.js.
+
 const { redact } = require('../inspector/redact');
 const { PAYMENT_METHOD_CARD, PAYMENT_METHOD_PAYPAL } = require('../payment-methods');
 
@@ -125,7 +129,7 @@ function getCardVerification(resultOrCustomer) {
   )?.verification || null;
 }
 
-function normalizeCurrency(value) {
+function optionalCurrencyText(value) {
   return typeof value === 'string' && value.trim() !== ''
     ? value.trim().toUpperCase()
     : null;
@@ -161,10 +165,9 @@ function getSubscription(subscriptionOrResult) {
 module.exports = {
   getCardVerification,
   getCustomer,
-  getPaymentMethod,
   getSubscription,
   getVaultPaymentMethodInfo,
-  normalizeCurrency,
+  optionalCurrencyText,
   normalizeIdentifier,
   pickSafeFields,
   serializeValue,

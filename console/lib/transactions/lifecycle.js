@@ -1,12 +1,21 @@
 'use strict';
 
-const { ApiProblem, normalizeStatus } = require('../http');
+// Live transaction status and the capture, void, settle and refund actions for
+// an original transaction. Every action re-reads the transaction from Braintree
+// and checks its merchant account and currency before it asks for anything.
+// Used by routes/transactions-api.js.
+
+const { ApiProblem, logUnexpectedError, normalizeStatus } = require('../http');
+const { recordAuditEvent } = require('../audit/record-audit');
 const {
   buildSandboxTransactionUrl,
   summarizeGatewayResult,
   summarizeTransaction,
 } = require('../braintree/result');
-const { subtractAmounts, validateActionAmount } = require('./money');
+const {
+  subtractAmounts,
+  validateActionAmount,
+} = require('../money/transaction-amounts');
 const { requireRootContext } = require('./authority');
 
 const ACTIONS = new Set(['capture', 'void', 'settle', 'refund']);
@@ -195,9 +204,7 @@ async function getTransactionStatus({ gateway, catalog, store, merchantId, logge
       ),
     };
   } catch (error) {
-    if (!(error instanceof ApiProblem)) {
-      logger.error('Transaction status error:', error?.name ?? 'Error');
-    }
+    logUnexpectedError(logger, 'Transaction status error:', error);
     throw error;
   }
 }
@@ -297,27 +304,12 @@ async function runTransactionAction({
     const outcome = result.success === true && verification.passed
       ? 'succeeded'
       : 'failed';
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      const event = appendActionEvent(
-        store,
-        context,
-        action,
-        operationAmount,
-        result,
-        verification,
-        outcome
-      );
-      auditEventId = event.id;
-    } catch (auditError) {
-      logger.error('Transaction action audit persistence error:', auditError?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning:
-          'Braintree returned an action result, but the local audit event could not be saved. Do not retry; inspect the transaction in the Sandbox Control Panel first.',
-      };
-    }
+    const { auditEventId, audit } = recordAuditEvent(
+      logger,
+      'Transaction action audit persistence error:',
+      () => appendActionEvent(store, context, action, operationAmount, result, verification, outcome),
+      'Braintree returned an action result, but the local audit event could not be saved. Do not retry; inspect the transaction in the Sandbox Control Panel first.'
+    );
 
     const payload = {
       success: result.success === true && verification.passed,
@@ -405,12 +397,7 @@ async function runTransactionAction({
 }
 
 module.exports = {
-  appendActionEvent,
-  assertLiveRoute,
   buildActionState,
-  findLiveTransaction,
   getTransactionStatus,
-  normalizeGatewayResult,
   runTransactionAction,
-  transactionFrom,
 };

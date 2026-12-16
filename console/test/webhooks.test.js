@@ -1,14 +1,13 @@
 'use strict';
 
+// Webhook receiver routes, notification summaries, linked events and the activity explanations.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const braintree = require('braintree');
 
-const webhookRouter = require('../routes/webhooks-api');
-const {
-  SUPPORTED_WEBHOOK_KINDS,
-  createWebhookRouter,
-} = webhookRouter;
+const { createWebhookRouter } = require('../routes/webhooks-api');
+const { SUPPORTED_WEBHOOK_KINDS } = require('../lib/webhooks/events');
 
 function hasRoute(router, method, routePath) {
   return router.stack.some(
@@ -17,9 +16,14 @@ function hasRoute(router, method, routePath) {
 }
 
 test('webhook surface is Braintree-only', () => {
-  assert.equal(hasRoute(webhookRouter, 'post', '/braintree'), true);
-  assert.equal(hasRoute(webhookRouter, 'get', '/activity'), true);
-  assert.equal(hasRoute(webhookRouter, 'post', '/paypal'), false);
+  const fullRouter = createWebhookRouter({
+    gatewayClient: { parseWebhookNotification() {} },
+    store: fakeStore(),
+    includeActivity: true,
+  });
+  assert.equal(hasRoute(fullRouter, 'post', '/braintree'), true);
+  assert.equal(hasRoute(fullRouter, 'get', '/activity'), true);
+  assert.equal(hasRoute(fullRouter, 'post', '/paypal'), false);
 
   const receiverOnly = createWebhookRouter({
     gatewayClient: { parseWebhookNotification() {} },

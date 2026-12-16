@@ -1,5 +1,12 @@
 'use strict';
 
+// Small value cleaners shared by routes, domain modules and the Braintree
+// adapter. Input from requests and from Braintree is treated as untrusted.
+
+// Merchant account, plan, transaction and policy identifiers: letters, digits,
+// underscore and hyphen only, so they are safe in URLs and file names.
+const SAFE_IDENTIFIER_PATTERN = /^[A-Za-z0-9_-]+$/;
+
 function nonEmptyString(value) {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
@@ -21,6 +28,7 @@ function bodyObject(value) {
 }
 
 module.exports = {
+  SAFE_IDENTIFIER_PATTERN,
   bodyObject,
   nonEmptyString,
   safeDate,

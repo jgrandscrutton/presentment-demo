@@ -143,6 +143,12 @@
     recurring: 'Recurring',
   });
 
+  // The fuller wording the routing rules page uses; the short one above is used by the runner and the readiness page.
+  const PAYMENT_TYPE_LONG_LABELS = Object.freeze({
+    one_time: 'One-time payments',
+    recurring: 'Recurring billing',
+  });
+
   const TRANSACTION_MODE_LABELS = Object.freeze({
     submit_for_settlement: 'Charge now',
     authorize_only: 'Authorise now, capture later',
@@ -161,6 +167,23 @@
     google_pay: 'Google Pay',
     local_payment: 'Local payment method',
   });
+
+  // What a recurring record's charge was: the runner's proof line.
+  const TRANSACTION_SOURCE_LABELS = Object.freeze({
+    recurring_first: 'First payment of a recurring series, with the customer present',
+    recurring: 'Repeat recurring charge, without the customer present',
+    one_time_from_vault: 'One-off charge using the saved card',
+  });
+
+  // Braintree Authentication Insight regulationEnvironment values, said as Braintree's
+  // own result. They inform only: the account's setting decides whether the bank check runs.
+  const REGULATION_LABELS = Object.freeze({
+    psd2: 'Authentication Insight: Braintree expects strong customer authentication rules to apply to this card payment.',
+    unregulated: 'Authentication Insight: Braintree does not expect strong customer authentication rules to apply to this card payment.',
+    unavailable: 'Authentication Insight: Braintree could not tell whether strong customer authentication rules apply to this card payment.',
+  });
+  const REGULATION_NOT_REPORTED =
+    'Authentication Insight: Braintree did not report whether strong customer authentication rules apply to this card payment.';
 
   // Liability for fraud chargebacks. It moves to the bank only when the payment
   // was approved AND Braintree says the bank check shifted it.
@@ -202,6 +225,7 @@
   const api = Object.freeze({
     STATUS_LABELS,
     statusLabel,
+    sentenceCase,
     THREE_D_SECURE_STATUS_LABELS,
     UNKNOWN_THREE_D_SECURE_LABEL,
     threeDSecureStatusLabel,
@@ -211,9 +235,13 @@
     UNKNOWN_OUTCOME_LABEL,
     outcomeLabel,
     PAYMENT_TYPE_LABELS,
+    PAYMENT_TYPE_LONG_LABELS,
     TRANSACTION_MODE_LABELS,
     RECURRING_MODEL_LABELS,
     PAYMENT_METHOD_LABELS,
+    TRANSACTION_SOURCE_LABELS,
+    REGULATION_LABELS,
+    REGULATION_NOT_REPORTED,
     liabilityState,
     LIABILITY_LABELS,
     LIABILITY_SHORT_LABELS,

@@ -1,6 +1,11 @@
 'use strict';
 
-const { ApiProblem, availableAccount } = require('./http');
+// Reads the catalog service defensively for the routes and the disputes service:
+// a throwing service becomes "no catalog" or a failed state, never an uncaught
+// error. Used by routes/api.js, routes/activity.js, routes/readiness.js,
+// routes/routing-rules.js and lib/disputes/service.js.
+
+const { ApiProblem } = require('./http');
 
 // Catalog state for callers that only need "ok or not" and treat a throwing
 // service as no state at all.
@@ -38,6 +43,18 @@ function availableCatalog(service) {
   } catch {
     return null;
   }
+}
+
+function availableAccount(service, merchantAccountId) {
+  let account;
+  if (typeof service.getMerchantAccountById === 'function') {
+    account = service.getMerchantAccountById(merchantAccountId);
+  } else if (typeof service.getMerchantAccounts === 'function') {
+    account = service.getMerchantAccounts().find(
+      (candidate) => candidate.merchantAccountId === merchantAccountId
+    );
+  }
+  return account?.status === 'active' ? account : null;
 }
 
 // Active account with the given ID, or null. Lookup failures are treated as

@@ -1,11 +1,16 @@
 'use strict';
 
+// Turns the request body of a payment or recurring start into a checked intent:
+// currency, payment type, amount, scenario, payment method and expected outcome.
+// Anything unrecognised falls back to a safe default or is refused. Used by the
+// console payment and recurring code.
+
 const { buildDemoScenarios } = require('./demo/scenarios');
-const { validateCanonicalAmount } = require('./currency');
+const { validateCanonicalAmount } = require('./money/currency');
 const { ApiProblem } = require('./http');
 const { redact } = require('./inspector/redact');
 const { PAYMENT_TYPES } = require('./payments/payment-types');
-const { resolvePaymentMethod } = require('./payments/payment-method');
+const { resolvePaymentMethod } = require('./payments/payment-method-rules');
 const { resolveRoute } = require('./routing/resolve-route');
 
 const ALLOWED_PAYMENT_TYPES = new Set(PAYMENT_TYPES);
@@ -132,7 +137,6 @@ module.exports = {
   normalizeCanonicalAmount,
   normalizeExpectedOutcome,
   normalizeScenarioId,
-  normalizeTransactionMode,
   publicDecision,
   resolveBodyRoute,
   scenarioIdsFor,

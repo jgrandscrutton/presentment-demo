@@ -1,5 +1,12 @@
 'use strict';
 
+/**
+ * Braintree webhook routes. createWebhookRouter() builds the signed receiver
+ * (POST /braintree) and, when includeActivity is set, the activity feed
+ * (GET /activity). The console mounts the feed (app.js); webhook-server.js mounts
+ * the receiver alone on its own port.
+ */
+
 const express = require('express');
 
 const { readMerchantId } = require('../env');
@@ -192,7 +199,11 @@ function createWebhookRouter({
   if (includeActivity) {
     router.get('/activity', (req, res) => {
       try {
-        const allWebhookEvents = store.list().filter((event) => event.type === 'webhook');
+        // One read of the log serves both the webhook rows and the dispute rows.
+        // Dispute rows also come from Disputes API check results, which are not
+        // "webhook" events, so they are derived from the whole log.
+        const allEvents = store.list();
+        const allWebhookEvents = allEvents.filter((event) => event.type === 'webhook');
         const routingEvents = allWebhookEvents
           .slice(-MAX_ACTIVITY_EVENTS)
           .reverse()
@@ -201,12 +212,7 @@ function createWebhookRouter({
         const events = [...routingEvents, ...additionalEvents]
           .sort((left, right) => (Date.parse(right.timestamp) || 0) - (Date.parse(left.timestamp) || 0))
           .slice(0, MAX_ACTIVITY_EVENTS);
-        // Dispute rows also come from Disputes API check results, which are not
-        // "webhook" events, so the inbox reads the whole log for dispute records.
-        const disputes = disputeActivityRows(
-          store.list(),
-          nonEmptyString(getGatewayMerchantId())
-        );
+        const disputes = disputeActivityRows(allEvents, nonEmptyString(getGatewayMerchantId()));
         return res.json({
           success: true,
           events,
@@ -235,9 +241,4 @@ function createWebhookRouter({
   return router;
 }
 
-const router = createWebhookRouter();
-router.SUPPORTED_WEBHOOK_KINDS = SUPPORTED_WEBHOOK_KINDS;
-router.createWebhookRouter = createWebhookRouter;
-router.disputeActivityRows = disputeActivityRows;
-
-module.exports = router;
+module.exports = { createWebhookRouter };

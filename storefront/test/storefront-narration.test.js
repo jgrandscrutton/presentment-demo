@@ -8,6 +8,7 @@ const session = require('express-session');
 const { createPaymentStore } = require('../services/payment-store');
 const { createBillingService } = require('../services/billing-service');
 const createStorefrontPaymentRouter = require('../routes/storefront-payment');
+const { listen, close } = require('./support/http');
 
 const ROOT = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -183,11 +184,11 @@ test('the client token says a returning customer only when the customer exists, 
     app.use((req, res, next) => { req.session.billingOwner = owner; next(); });
     app.use(createStorefrontPaymentRouter(gateway, { store, billing }));
     setup();
-    const instance = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
+    const server = await listen(app);
     try {
-      const response = await fetch(`http://127.0.0.1:${instance.address().port}/client-token`);
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/client-token`);
       return response.json();
-    } finally { await new Promise(resolve => instance.close(resolve)); }
+    } finally { await close(server); }
   };
   const reset = () => { for (const kind of ['customer', 'method']) for (const record of store.list(kind)) store.db.exec(`DELETE FROM records WHERE kind='${kind}'`); };
 

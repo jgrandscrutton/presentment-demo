@@ -4,45 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const devices = require('../../data/devices');
 const { quote, total, basketItems } = require('../services/storefront-quote');
+const { previewGateway } = require('./support/gateways');
+const { startStorefront } = require('./support/storefront-app');
 
-// Preview-only gateway: these tests never call Braintree or PayPal.
-const account = { id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' };
-const gateway = {
-  merchantAccount: { all: callback => callback(null, [account]), find: async () => account },
-  clientToken: { generate: async () => ({ clientToken: 'test-client-token' }) },
-  webhookNotification: { parse: async () => { throw new Error('Invalid signature'); } },
-};
-const gatewayPath = require.resolve('../config/braintree');
-require.cache[gatewayPath] = { id: gatewayPath, filename: gatewayPath, loaded: true, exports: gateway };
-process.env.MERCHANT_ACCOUNT_ID = '';
-process.env.PAYMENTS_DB_PATH = ':memory:';
-const app = require('../app');
-
-let server;
-let base;
-before(async () => {
-  server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-after(async () => { await new Promise(resolve => server.close(resolve)); });
-
-// One cookie jar per browser, so basket and checkout state carry across requests.
-function browser() {
-  let cookie;
-  return async function request(requestPath, body, { form } = {}) {
-    const headers = { ...(cookie ? { Cookie: cookie } : {}) };
-    let payload;
-    if (form) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; payload = new URLSearchParams(form).toString(); }
-    else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
-    const response = await fetch(base + requestPath, {
-      method: payload === undefined ? 'GET' : 'POST', redirect: 'manual', headers, body: payload,
-    });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';')[0];
-    const text = await response.text();
-    return { status: response.status, location: response.headers.get('location'), text };
-  };
-}
+let storefront;
+before(async () => { storefront = await startStorefront(previewGateway); });
+after(() => storefront.stop());
 
 const visibleText = html => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
 
@@ -54,7 +21,7 @@ test('the OnePlus 13 entry carries its full name, and the display name does not 
 });
 
 test('device pages print the OnePlus brand once', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const detail = await request('/devices/oneplus-13');
   assert.equal(detail.status, 200);
   assert.ok(!/OnePlus\s+OnePlus/.test(visibleText(detail.text)));
@@ -69,7 +36,7 @@ test('the OnePlus 13 payment description reads as brand and model', () => {
 });
 
 test('the home page carries no unbacked offer or PayPal protection claim', async () => {
-  const home = await browser()('/');
+  const home = await storefront.browser()('/');
   assert.equal(home.status, 200);
   const text = visibleText(home.text);
   assert.ok(!/Limited time/i.test(text));
@@ -80,13 +47,13 @@ test('the home page carries no unbacked offer or PayPal protection claim', async
 });
 
 test('the devices page has no empty data-pp-language attribute', async () => {
-  const devicesPage = await browser()('/devices');
+  const devicesPage = await storefront.browser()('/devices');
   assert.equal(devicesPage.status, 200);
   assert.ok(!/data-pp-language/.test(devicesPage.text));
 });
 
 test('the shipping country list offers the UK and Ireland only, and the server rejects the US', async () => {
-  const request = browser();
+  const request = storefront.browser();
   assert.equal((await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' })).status, 200);
   assert.equal((await request('/checkout/account', { email: 'shopper@example.test' }, { form: { email: 'shopper@example.test' } })).status, 302);
   const shipping = await request('/checkout/shipping');
@@ -102,7 +69,7 @@ test('the shipping country list offers the UK and Ireland only, and the server r
 });
 
 test('the basket summary runs Total, Pay Later, Checkout, then the express payments', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const cart = await request('/cart');
   assert.equal(cart.status, 200);
@@ -119,7 +86,7 @@ test('the basket summary runs Total, Pay Later, Checkout, then the express payme
 });
 
 test('the basket puts Checkout before the PayPal buttons, and shows no wallet availability note', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const cart = await request('/cart');
   const paypalAt = cart.text.indexOf('data-paypal-buttons');
@@ -130,7 +97,7 @@ test('the basket puts Checkout before the PayPal buttons, and shows no wallet av
 });
 
 test('the basket is titled Your basket, with Continue shopping as a text link under the items', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const cart = await request('/cart');
   assert.match(cart.text, /<h1>Your basket<\/h1>/);
@@ -141,7 +108,7 @@ test('the basket is titled Your basket, with Continue shopping as a text link un
 });
 
 test('the checkout steps share one breadcrumb, and the Pay Later slot appears once per step, under the total', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   await request('/checkout/account', null, { form: { email: 'shopper@example.test' } });
   const account = await request('/checkout');
@@ -168,7 +135,7 @@ test('the checkout steps share one breadcrumb, and the Pay Later slot appears on
 });
 
 test('the basket line subtotals add up to the displayed total, in pence', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   await request('/cart/add', { deviceId: 'samsung-s25', storageIndex: 1, colour: 'Mint' });
@@ -202,7 +169,7 @@ test('plan quotes carry a two-decimal amount that matches the pence they charge'
 });
 
 test('/basic and the plan page use UK spelling in visible copy', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const page of ['/basic', '/plans/basic']) {
     const response = await request(page);
     assert.equal(response.status, 200, page);
@@ -214,7 +181,7 @@ test('/basic and the plan page use UK spelling in visible copy', async () => {
 const UNBACKED_OFFERS = [/next-day delivery/i, /30-day returns/i, /24\/7 support/i];
 
 test('no shopper page carries an unbacked delivery, returns or support offer', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const pages = [
     ['/', (await request('/')).text],
     ['/devices/iphone-16-pro', (await request('/devices/iphone-16-pro')).text],
@@ -232,7 +199,7 @@ test('no shopper page carries an unbacked delivery, returns or support offer', a
 // The confirmation page renders with a fixed order, so its receipt rule is tested without a payment.
 function renderConfirmation(order) {
   return new Promise((resolve, reject) => {
-    app.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order }, (error, html) => (error ? reject(error) : resolve(html)));
+    storefront.app.render('checkout-confirmation', { title: 'Order confirmed | Checkout', order }, (error, html) => (error ? reject(error) : resolve(html)));
   });
 }
 
@@ -289,16 +256,16 @@ test('a failed payment setup or quote hides the billing terms and consent, so "P
 });
 
 test('the device and plan cards stay in view at desktop widths, and release when the columns stack', () => {
-  for (const file of ['views/device-detail.hbs', 'views/plan-detail.hbs']) {
-    const view = readFile(file);
-    assert.match(view, /\.detail-visual \{[^}]*position: sticky;[^}]*top: 84px;[^}]*align-self: start;/, `${file}: the card is sticky, below the nav, and not stretched`);
-    const stacked = view.slice(view.indexOf('@media (max-width: 860px)'));
+  for (const file of ['public/css/pages/device-detail.css', 'public/css/pages/plan-detail.css']) {
+    const stylesheet = readFile(file);
+    assert.match(stylesheet, /\.detail-visual \{[^}]*position: sticky;[^}]*top: 84px;[^}]*align-self: start;/, `${file}: the card is sticky, below the nav, and not stretched`);
+    const stacked = stylesheet.slice(stylesheet.indexOf('@media (max-width: 860px)'));
     assert.match(stacked, /\.detail-visual \{ position: relative; top: auto; \}/, `${file}: the card scrolls with the page when the columns stack`);
   }
 });
 
 test('the basket shows a unit price only for more than one, as "each", and the line total always', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const single = await request('/cart');
   assert.doesNotMatch(single.text, /class="cart-item-price"/, 'one item shows only its line total');
@@ -311,7 +278,7 @@ test('the basket shows a unit price only for more than one, as "each", and the l
 });
 
 test('the basket express label sits 12px above the first PayPal button, and the shared spacing is unchanged', () => {
-  const cart = readFile('views/cart.hbs');
+  const cart = readFile('public/css/pages/cart.css');
   assert.match(cart, /\.cart-express \.express-checkout-label \{ margin: 0; \}/);
   assert.match(cart, /\.cart-express \[data-paypal-buttons\] > div:first-child \{ margin-top: 0; \}/);
   const css = readFile('public/css/style.css');

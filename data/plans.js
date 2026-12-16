@@ -1,3 +1,5 @@
+// The storefront's plan catalogue: fixed monthly plans with contract lengths, and pay-as-you-go plans.
+// Read by the plan routes, the device pages and storefront-quote.js. Prices are in pounds.
 const contractLengths = [
   { id: '1month',  label: '1-month rolling', months: 1,  discountPct: 0  },
   { id: '12month', label: '12-month fixed',  months: 12, discountPct: 5  },
@@ -130,4 +132,4 @@ const paygPlans = [
 
 const allPlans = [...fixedPlans, ...paygPlans];
 
-module.exports = { fixedPlans, paygPlans, allPlans, contractLengths };
+module.exports = { fixedPlans, paygPlans, allPlans };

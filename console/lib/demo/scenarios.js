@@ -1,6 +1,12 @@
 'use strict';
 
-const { getDemoAmount, getSandboxOutcomeAmount } = require('../currency');
+// The demo presets for "Run a payment", built from the discovered catalog so a
+// preset is only offered when the Sandbox accounts can take it. Each preset has
+// one small builder below; buildDemoScenarios orders them for presentation.
+// Used by routes/payments.js, disputes/presets.js and the scenario tests.
+
+const { getDemoAmount } = require('../money/demo-fx');
+const { getSandboxOutcomeAmount } = require('../money/sandbox-amounts');
 const { resolveRoute } = require('../routing/resolve-route');
 const { PAYMENT_METHOD_PAYPAL } = require('../payment-methods');
 
@@ -100,6 +106,203 @@ function withPaymentDefaults(scenario) {
   };
 }
 
+function oneTimeRoute(catalog, currency) {
+  return resolveRoute({ currency, paymentType: 'one_time' }, catalog);
+}
+
+function recurringRoute(catalog, currency) {
+  return resolveRoute({ currency, paymentType: 'recurring' }, catalog);
+}
+
+// A route that requires a bank check (3D Secure) on its account.
+function isRequiredRoute(decision) {
+  return decision.account?.threeDSecurePolicy === 'required';
+}
+
+// 1. Home one-time purchase.
+function purchasePreset({ home }) {
+  if (!home) return null;
+  return withPaymentDefaults({
+    id: scenarioId(home, 'one-time'),
+    role: 'purchase',
+    currency: home,
+    paymentType: 'one_time',
+    amount: getDemoAmount(home),
+    title: `${home} one-time purchase`,
+    subtitle: `A one-time card payment in ${home}.`,
+  });
+}
+
+// 2. One-time purchase that needs a bank check (the account requires it).
+// A required route on another currency is preferred; the home currency is
+// used only when its own route is the one that requires the bank check.
+function bankCheckPreset({ catalog, home, ordered }) {
+  const currency = ordered.find((candidate) =>
+    candidate !== home && isRequiredRoute(oneTimeRoute(catalog, candidate))
+  ) || (home && isRequiredRoute(oneTimeRoute(catalog, home)) ? home : null);
+  if (!currency) return null;
+  return withPaymentDefaults({
+    id: scenarioId(currency, 'sca'),
+    role: 'sca',
+    currency,
+    paymentType: 'one_time',
+    amount: getDemoAmount(currency),
+    title: `${currency} purchase with a bank check`,
+    subtitle: 'The bank confirms the cardholder (3D Secure 2)',
+  });
+}
+
+// 3. PayPal, on the first one-time route that enables it.
+function paypalPreset({ catalog, ordered }) {
+  const currency = ordered.find((candidate) => {
+    const decision = oneTimeRoute(catalog, candidate);
+    return decision.matched &&
+      Array.isArray(decision.account?.paymentMethods) &&
+      decision.account.paymentMethods.includes(PAYMENT_METHOD_PAYPAL);
+  }) || null;
+  if (!currency) return null;
+  return withPaymentDefaults({
+    id: scenarioId(currency, PAYMENT_METHOD_PAYPAL),
+    role: 'wallet',
+    currency,
+    paymentType: 'one_time',
+    paymentMethod: PAYMENT_METHOD_PAYPAL,
+    amount: getDemoAmount(currency),
+    title: `${currency} PayPal purchase`,
+    subtitle: 'The customer approves the payment in PayPal.',
+  });
+}
+
+// 4. Recurring billing run by the merchant from this server.
+function merchantManagedRecurringPreset({ catalog, home }) {
+  if (!home || !recurringRoute(catalog, home).matched) return null;
+  const recurring = recurringRoute(catalog, home);
+  const oneTime = oneTimeRoute(catalog, home);
+  const usesDifferentAccount = Boolean(
+    oneTime.matched &&
+    oneTime.account.merchantAccountId !== recurring.account.merchantAccountId
+  );
+  return withPaymentDefaults({
+    id: scenarioId(home, 'recurring'),
+    role: 'recurring',
+    currency: home,
+    paymentType: 'recurring',
+    amount: getDemoAmount(home),
+    title: `${home} recurring billing`,
+    subtitle: usesDifferentAccount
+      ? 'You run the schedule: save the card, then bill each cycle, on a separate account.'
+      : 'You run the schedule: save the card, then bill each cycle.',
+    recurringModel: 'merchant_managed',
+    usesDifferentAccount,
+  });
+}
+
+// 5. Braintree Subscription, on a recurring route with a discovered plan.
+// Cards cannot start a subscription on a required-authentication route.
+function subscriptionPreset({ catalog, planList, ordered }) {
+  const currency = ordered.find((candidate) => {
+    const decision = recurringRoute(catalog, candidate);
+    return planList.some((plan) => plan.currency === candidate) &&
+      decision.matched &&
+      !isRequiredRoute(decision);
+  }) || null;
+  if (!currency) return null;
+  const plan = planList.find((candidate) => candidate.currency === currency);
+  return withPaymentDefaults({
+    id: scenarioId(currency, 'subscription'),
+    role: 'subscription',
+    currency,
+    paymentType: 'recurring',
+    amount: getDemoAmount(currency),
+    title: `${currency} Braintree Subscription`,
+    subtitle: `Braintree runs the schedule · Plan ${plan.name}`,
+    recurringModel: 'braintree_subscription',
+    planId: plan.id,
+    usesDifferentAccount: false,
+  });
+}
+
+// 6. Authorise now, capture later, on the home purchase route.
+function authorizeCapturePreset({ catalog, home }) {
+  if (!home || !oneTimeRoute(catalog, home).matched) return null;
+  return withPaymentDefaults({
+    id: scenarioId(home, 'authorize-capture'),
+    role: 'authorize-capture',
+    currency: home,
+    paymentType: 'one_time',
+    amount: getDemoAmount(home),
+    title: `${home} authorise now, capture later`,
+    subtitle: 'Holds the funds until you capture them in Activity.',
+    transactionMode: 'authorize_only',
+  });
+}
+
+// 7. Sandbox bank decline on the home currency.
+function bankDeclinePreset({ home }) {
+  if (!home) return null;
+  return withPaymentDefaults({
+    id: scenarioId(home, 'processor-declined'),
+    role: 'processor-decline',
+    currency: home,
+    paymentType: 'one_time',
+    amount: getSandboxOutcomeAmount(home, 'processor_declined'),
+    title: `${home} bank decline`,
+    subtitle: 'Simulated card decline · fixed Sandbox trigger amount',
+    expectedOutcome: 'processor_declined',
+  });
+}
+
+// 8. Dispute workflow. The Sandbox dispute card is submitted without 3D
+// Secure, so only advertise it where the resolved route permits that flow.
+function disputePreset({ catalog, ordered }) {
+  const currency = ordered.find((candidate) => {
+    const decision = oneTimeRoute(catalog, candidate);
+    return decision.matched && decision.account?.threeDSecurePolicy === 'optional';
+  }) || null;
+  if (!currency) return null;
+  return withPaymentDefaults({
+    id: scenarioId(currency, 'dispute'),
+    role: 'dispute',
+    currency,
+    paymentType: 'one_time',
+    amount: getDemoAmount(currency),
+    title: `${currency} chargeback dispute`,
+    subtitle: 'Settled sale, then an open Sandbox dispute',
+    disputeScenario: true,
+    sandboxCardNumber: DISPUTE_TEST_CARD,
+  });
+}
+
+// 9. Unsupported currency: the runner stops before Braintree is called.
+function unsupportedPreset({ currencies }) {
+  const currency = UNSUPPORTED_CURRENCY_FALLBACKS.find(
+    (candidate) => !currencies.includes(candidate)
+  );
+  if (!currency) return null;
+  return withPaymentDefaults({
+    id: scenarioId(currency, 'no-route'),
+    role: 'unsupported',
+    currency,
+    paymentType: 'one_time',
+    amount: getDemoAmount(currency),
+    title: `${currency} no merchant account`,
+    subtitle: 'No merchant account takes this currency, so nothing is sent to Braintree.',
+    unsupported: true,
+  });
+}
+
+const PRESET_BUILDERS = Object.freeze([
+  purchasePreset,
+  bankCheckPreset,
+  paypalPreset,
+  merchantManagedRecurringPreset,
+  subscriptionPreset,
+  authorizeCapturePreset,
+  bankDeclinePreset,
+  disputePreset,
+  unsupportedPreset,
+]);
+
 /**
  * Builds the runner's presets from the discovered catalog.
  *
@@ -113,181 +316,18 @@ function buildDemoScenarios(catalog, { plans = [] } = {}) {
 
   const currencies = discoveredCurrencies(catalog);
   const home = homeCurrency(catalog, currencies);
-  const ordered = home
-    ? [home, ...currencies.filter((currency) => currency !== home)]
-    : [];
-  const planList = normalizedPlans(plans);
-  const scenarios = [];
-
-  const oneTimeRoute = (currency) =>
-    resolveRoute({ currency, paymentType: 'one_time' }, catalog);
-  const recurringRoute = (currency) =>
-    resolveRoute({ currency, paymentType: 'recurring' }, catalog);
-  const isRequiredRoute = (decision) =>
-    decision.account?.threeDSecurePolicy === 'required';
-
-  // 1. Home one-time purchase.
-  if (home) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(home, 'one-time'),
-      role: 'purchase',
-      currency: home,
-      paymentType: 'one_time',
-      amount: getDemoAmount(home),
-      title: `${home} one-time purchase`,
-      subtitle: `A one-time card payment in ${home}.`,
-    }));
-  }
-
-  // 2. One-time purchase that needs a bank check (the account requires it).
-  // A required route on another currency is preferred; the home currency is
-  // used only when its own route is the one that requires the bank check.
-  const scaCurrency = ordered.find((currency) =>
-    currency !== home && isRequiredRoute(oneTimeRoute(currency))
-  ) || (home && isRequiredRoute(oneTimeRoute(home)) ? home : null);
-  if (scaCurrency) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(scaCurrency, 'sca'),
-      role: 'sca',
-      currency: scaCurrency,
-      paymentType: 'one_time',
-      amount: getDemoAmount(scaCurrency),
-      title: `${scaCurrency} purchase with a bank check`,
-      subtitle: 'The bank confirms the cardholder (3D Secure 2)',
-    }));
-  }
-
-  // 3. PayPal, on the first one-time route that enables it.
-  const paypalCurrency = ordered.find((currency) => {
-    const decision = oneTimeRoute(currency);
-    return decision.matched &&
-      Array.isArray(decision.account?.paymentMethods) &&
-      decision.account.paymentMethods.includes(PAYMENT_METHOD_PAYPAL);
-  }) || null;
-  if (paypalCurrency) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(paypalCurrency, PAYMENT_METHOD_PAYPAL),
-      role: 'wallet',
-      currency: paypalCurrency,
-      paymentType: 'one_time',
-      paymentMethod: PAYMENT_METHOD_PAYPAL,
-      amount: getDemoAmount(paypalCurrency),
-      title: `${paypalCurrency} PayPal purchase`,
-      subtitle: 'The customer approves the payment in PayPal.',
-    }));
-  }
-
-  // 4. Recurring billing run by the merchant from this server.
-  if (home && recurringRoute(home).matched) {
-    const recurring = recurringRoute(home);
-    const oneTime = oneTimeRoute(home);
-    const usesDifferentAccount = Boolean(
-      oneTime.matched &&
-      oneTime.account.merchantAccountId !== recurring.account.merchantAccountId
-    );
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(home, 'recurring'),
-      role: 'recurring',
-      currency: home,
-      paymentType: 'recurring',
-      amount: getDemoAmount(home),
-      title: `${home} recurring billing`,
-      subtitle: usesDifferentAccount
-        ? 'You run the schedule: save the card, then bill each cycle, on a separate account.'
-        : 'You run the schedule: save the card, then bill each cycle.',
-      recurringModel: 'merchant_managed',
-      usesDifferentAccount,
-    }));
-  }
-
-  // 5. Braintree Subscription, on a recurring route with a discovered plan.
-  // Cards cannot start a subscription on a required-authentication route.
-  const subscriptionCurrency = ordered.find((currency) => {
-    const decision = recurringRoute(currency);
-    return planList.some((plan) => plan.currency === currency) &&
-      decision.matched &&
-      !isRequiredRoute(decision);
-  }) || null;
-  if (subscriptionCurrency) {
-    const plan = planList.find((candidate) => candidate.currency === subscriptionCurrency);
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(subscriptionCurrency, 'subscription'),
-      role: 'subscription',
-      currency: subscriptionCurrency,
-      paymentType: 'recurring',
-      amount: getDemoAmount(subscriptionCurrency),
-      title: `${subscriptionCurrency} Braintree Subscription`,
-      subtitle: `Braintree runs the schedule · Plan ${plan.name}`,
-      recurringModel: 'braintree_subscription',
-      planId: plan.id,
-      usesDifferentAccount: false,
-    }));
-  }
-
-  // 6. Authorise now, capture later, on the home purchase route.
-  if (home && oneTimeRoute(home).matched) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(home, 'authorize-capture'),
-      role: 'authorize-capture',
-      currency: home,
-      paymentType: 'one_time',
-      amount: getDemoAmount(home),
-      title: `${home} authorise now, capture later`,
-      subtitle: 'Holds the funds until you capture them in Activity.',
-      transactionMode: 'authorize_only',
-    }));
-  }
-
-  // 7. Sandbox bank decline on the home currency.
-  if (home) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(home, 'processor-declined'),
-      role: 'processor-decline',
-      currency: home,
-      paymentType: 'one_time',
-      amount: getSandboxOutcomeAmount(home, 'processor_declined'),
-      title: `${home} bank decline`,
-      subtitle: 'Simulated card decline · fixed Sandbox trigger amount',
-      expectedOutcome: 'processor_declined',
-    }));
-  }
-
-  // 8. Dispute workflow. The Sandbox dispute card is submitted without 3D
-  // Secure, so only advertise it where the resolved route permits that flow.
-  const disputeCurrency = ordered.find((currency) => {
-    const decision = oneTimeRoute(currency);
-    return decision.matched && decision.account?.threeDSecurePolicy === 'optional';
-  }) || null;
-  if (disputeCurrency) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(disputeCurrency, 'dispute'),
-      role: 'dispute',
-      currency: disputeCurrency,
-      paymentType: 'one_time',
-      amount: getDemoAmount(disputeCurrency),
-      title: `${disputeCurrency} chargeback dispute`,
-      subtitle: 'Settled sale, then an open Sandbox dispute',
-      disputeScenario: true,
-      sandboxCardNumber: DISPUTE_TEST_CARD,
-    }));
-  }
-
-  // 9. Unsupported currency: the runner stops before Braintree is called.
-  const unsupportedCurrency = UNSUPPORTED_CURRENCY_FALLBACKS.find(
-    (currency) => !currencies.includes(currency)
-  );
-  if (unsupportedCurrency) {
-    scenarios.push(withPaymentDefaults({
-      id: scenarioId(unsupportedCurrency, 'no-route'),
-      role: 'unsupported',
-      currency: unsupportedCurrency,
-      paymentType: 'one_time',
-      amount: getDemoAmount(unsupportedCurrency),
-      title: `${unsupportedCurrency} no merchant account`,
-      subtitle: 'No merchant account takes this currency, so nothing is sent to Braintree.',
-      unsupported: true,
-    }));
-  }
+  const context = {
+    catalog,
+    currencies,
+    home,
+    ordered: home
+      ? [home, ...currencies.filter((currency) => currency !== home)]
+      : [],
+    planList: normalizedPlans(plans),
+  };
+  const scenarios = PRESET_BUILDERS
+    .map((buildPreset) => buildPreset(context))
+    .filter(Boolean);
 
   const leadOrder = scenarios.some((scenario) => scenario.role === 'sca')
     ? LEAD_ROLE_ORDER

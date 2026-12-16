@@ -1,5 +1,9 @@
 'use strict';
 
+// Route-only requests: POST /route-preview and POST /client-token. They resolve
+// the route, write the route audit event and return a preview or client token.
+// Nothing here creates a payment. Used by routes/api.js.
+
 const { isLocallyBlockedGatewayError } = require('../catalog-access');
 const { appendRouteEvent } = require('../audit/route');
 const { ApiProblem } = require('../http');
@@ -10,7 +14,7 @@ const {
   resolveBodyRoute,
   scenarioIdsFor,
 } = require('../intent');
-const { paymentMethodProblem } = require('./payment-method');
+const { paymentMethodProblem } = require('./payment-method-rules');
 
 // POST /route-preview. Writes the route event even when the request is then
 // refused, so the attempt stays visible in the log.
@@ -21,17 +25,7 @@ function previewRoute({ store, accounts, body }) {
   const route = publicDecision(decision);
   const problem = paymentMethodProblem(decision.account, safeRequest.paymentMethod, {
     matched: decision.matched,
-    invalid: () => new ApiProblem(400, 'INVALID_PAYMENT_METHOD', 'Choose Card or PayPal.', {
-      request: safeRequest,
-      route,
-      auditEventId: event.id,
-    }),
-    unavailable: (paymentMethod) => new ApiProblem(
-      422,
-      'PAYMENT_METHOD_UNAVAILABLE',
-      `${paymentMethod === 'paypal' ? 'PayPal' : 'Card'} is not enabled on the selected route. Choose an available method or another routing intent.`,
-      { request: safeRequest, route, auditEventId: event.id }
-    ),
+    details: { request: safeRequest, route, auditEventId: event.id },
   });
   if (problem) throw problem;
   return {
@@ -71,17 +65,7 @@ async function requestClientToken({ gateway, store, logger, accounts, body }) {
     throw new ApiProblem(422, 'NO_ROUTE', decision.reason, { request: safeRequest, route });
   }
   const methodProblem = paymentMethodProblem(decision.account, safeRequest.paymentMethod, {
-    invalid: () => new ApiProblem(400, 'INVALID_PAYMENT_METHOD', 'Choose Card or PayPal.', {
-      request: safeRequest,
-      route,
-      retrySafe: true,
-    }),
-    unavailable: (paymentMethod) => new ApiProblem(
-      422,
-      'PAYMENT_METHOD_UNAVAILABLE',
-      `${paymentMethod === 'paypal' ? 'PayPal' : 'Card'} is not enabled on the selected route. Choose an available method or another routing intent.`,
-      { request: safeRequest, route, retrySafe: true }
-    ),
+    details: { request: safeRequest, route, retrySafe: true },
   });
   if (methodProblem) throw methodProblem;
 

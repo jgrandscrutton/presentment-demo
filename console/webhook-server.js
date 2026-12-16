@@ -1,5 +1,11 @@
 'use strict';
 
+/**
+ * Signed-webhook receiver on its own loopback port (npm run demo:webhooks). It
+ * serves only POST /api/webhooks/braintree and writes to the console's event log.
+ * Tests require the module for its app factory and must not start it.
+ */
+
 // Load .env before the console modules resolve their settings, but only when run
 // as a script. Tests require this module, and must never read a developer's .env.
 if (require.main === module) {
@@ -94,8 +100,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  DEFAULT_WEBHOOK_PORT,
-  WEBHOOK_HOST,
   createWebhookReceiverApp,
   parseWebhookPort,
   startWebhookReceiver,

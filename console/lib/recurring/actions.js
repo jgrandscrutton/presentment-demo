@@ -1,11 +1,16 @@
 'use strict';
 
+// Reads and cancels a recurring subscription from a trusted subscription root
+// (recurring/authority.js). Used by routes/recurring-api.js. A cancel is
+// confirmed only when Braintree reports a cancelled status.
+
 const {
   buildSandboxSubscriptionUrl,
   summarizeSubscription,
 } = require('../braintree/result');
 const { ApiProblem } = require('../http');
 const { appendCancelFailure, appendSubscriptionEvent } = require('../audit/recurring');
+const { recordAuditEvent } = require('../audit/record-audit');
 const { safeResultMessage, subscriptionVerification } = require('../verification');
 const { assertNoActionBody, requireSubscriptionRoot } = require('./authority');
 
@@ -94,10 +99,10 @@ async function cancelSubscription({
     const cancellationConfirmed = ['canceled', 'cancelled'].includes(
       String(subscription?.status || '').trim().toLowerCase()
     );
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      auditEventId = appendSubscriptionEvent({
+    const { auditEventId, audit } = recordAuditEvent(
+      logger,
+      'Subscription cancel audit error:',
+      () => appendSubscriptionEvent({
         store,
         context,
         result,
@@ -105,15 +110,9 @@ async function cancelSubscription({
         action: 'cancel',
         relatedEventId: context.root.id,
         endpoint: 'recurring/subscriptions/cancel',
-      }).id;
-    } catch (error) {
-      logger.error('Subscription cancel audit error:', error?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning:
-          'Braintree returned the cancellation result, but the local audit event could not be saved. Do not retry.',
-      };
-    }
+      }),
+      'Braintree returned the cancellation result, but the local audit event could not be saved. Do not retry.'
+    );
     const payload = {
       success:
         result?.success !== false && verification.passed && cancellationConfirmed,

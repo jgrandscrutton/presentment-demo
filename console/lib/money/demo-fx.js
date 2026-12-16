@@ -1,5 +1,9 @@
 'use strict';
 
+// The storefront's fixed demo rates from GBP, the demo amounts and the verification
+// amounts derived from them. Used by the console catalog, the scenarios and the
+// storefront quote. Never a live FX source.
+
 const {
   DECIMAL_PATTERN,
   amountText,
@@ -251,10 +255,6 @@ function stableCurrencyNumber(currency, variant) {
   return Math.abs(codeValue + (parsedVariant * 37));
 }
 
-function isWithinDemoRange(amount, currency) {
-  return validateCanonicalAmount(amount, currency).valid;
-}
-
 function getDemoAmount(currency, variant = 0) {
   const normalizedCurrency = normalizeCurrencyCode(currency);
   const stableNumber = stableCurrencyNumber(normalizedCurrency, variant);
@@ -266,7 +266,7 @@ function getDemoAmount(currency, variant = 0) {
 
   for (const gbpCandidate of gbpCandidates) {
     const converted = convertGbpAmount(gbpCandidate, normalizedCurrency);
-    if (isWithinDemoRange(converted, normalizedCurrency)) {
+    if (validateCanonicalAmount(converted, normalizedCurrency).valid) {
       return converted;
     }
   }

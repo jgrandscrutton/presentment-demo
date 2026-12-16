@@ -1,3 +1,4 @@
+{{!-- Order confirmed page, after a successful payment (routes/checkout.js). Shows the receipt and, for recurring plans, the billing status. --}}
 <section class="page-banner">
   <div class="container">
     <h1>Order confirmed</h1>
@@ -33,21 +34,4 @@
   </div>
 </section>
 
-<style>
-  .confirmation-section { padding: 56px 0; text-align: center; }
-  .confirmation-body { max-width: 560px; }
-  .confirmation-icon { font-size: 4rem; margin-bottom: 16px; }
-  .confirmation-lead { color: var(--pp-muted); margin-bottom: 28px; }
-  .confirmation-reference { color: var(--pp-muted); font-size: 0.9rem; margin: -16px 0 24px; }
-  .confirmation-note { color: var(--pp-muted); margin-bottom: 24px; }
-  .confirmation-receipt {
-    background: #fff;
-    border: 1px solid #E0E8F0;
-    border-radius: var(--radius);
-    padding: 28px;
-    text-align: left;
-    margin-bottom: 32px;
-  }
-  .confirmation-receipt-title { font-size: 1rem; font-weight: 700; color: var(--pp-navy); margin-bottom: 16px; }
-  .confirmation-total { margin-top: 16px; }
-</style>
+<link rel="stylesheet" href="/css/pages/checkout-confirmation.css">

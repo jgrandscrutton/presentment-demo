@@ -1,5 +1,9 @@
 'use strict';
 
+// The append-only local event log (data/runtime/events.json). Every route,
+// audit writer and webhook receiver records through it. Every stored event is
+// redacted before it reaches memory or disk, and writes take a file lock.
+
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -323,9 +327,7 @@ function getDefaultStore() {
 }
 
 module.exports = {
-  DEFAULT_FILE_PATH,
   EVENT_FIELDS,
-  EventStore,
   append: (event) => getDefaultStore().append(event),
   appendIfAbsent: (event, isDuplicate) => getDefaultStore().appendIfAbsent(event, isDuplicate),
   clear: () => getDefaultStore().clear(),

@@ -1,8 +1,13 @@
 'use strict';
 
+// Reads the routing-policy file for the connected gateway (data/runtime/policies,
+// one JSON file per gateway merchant ID) and reports, rather than throws, when it
+// cannot be used. Used by ./service.js and ./policy-writer.js.
+
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { deepFreeze } = require('./copies');
+const { SAFE_IDENTIFIER_PATTERN } = require('../values');
 const { POLICIES_DIRECTORY } = require('../../paths');
 
 const DEFAULT_POLICIES_DIRECTORY = POLICIES_DIRECTORY;
@@ -12,7 +17,7 @@ function warning(code, message) {
 }
 
 function safePolicyFilename(merchantId) {
-  if (typeof merchantId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(merchantId)) {
+  if (typeof merchantId !== 'string' || !SAFE_IDENTIFIER_PATTERN.test(merchantId)) {
     throw new TypeError('The configured Braintree merchant ID is invalid');
   }
 

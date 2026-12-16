@@ -1,6 +1,8 @@
+// The checkout steps (account, shipping, payment) and the confirmation page. Mounted at /checkout.
 const express = require('express');
 const router = express.Router();
 const { basketItems, total: basketTotal } = require('../services/storefront-quote');
+const { isValidEmail } = require('../services/validation');
 const { store, billing } = require('../config/payment-runtime');
 const { personaSummary, personaView, prepareSignedInCheckout } = require('../services/personas');
 
@@ -26,7 +28,7 @@ router.post('/account', (req, res) => {
     return res.redirect('/checkout/payment');
   }
   const { email } = req.body;
-  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).send('Enter a valid email address.');
+  if (!isValidEmail(email)) return res.status(400).send('Enter a valid email address.');
   req.session.checkoutAccount = { type: 'guest', email };
   res.redirect('/checkout/shipping');
 });

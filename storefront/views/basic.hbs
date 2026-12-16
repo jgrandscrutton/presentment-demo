@@ -1,3 +1,4 @@
+{{!-- Recurring billing demo at /basic (routes/legacy.js). The billing type comes from the query string and storefront-payment.js runs the Vault flow. --}}
 <section class="billing-hero"><div class="container"><p class="detail-label">Billing demo</p><h1>Recurring billing demo</h1><p>Choose a billing model and authorise a payment method. Future charges follow the terms you accept.</p></div></section>
 <section class="section"><div class="container demo-billing-layout" data-initial-type="{{initialBillingType}}" {{#if persona.signedIn}}data-storefront-payment data-kind="demo"{{else}}style="grid-template-columns:1fr"{{/if}}>
   {{#if persona.signedIn}}
@@ -35,6 +36,4 @@
     {{/if}}
   </div>
 </div></section>
-<style>
-  .plan-signin-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: 0.9rem; color: var(--pp-text); }
-</style>
+<link rel="stylesheet" href="/css/pages/basic.css">

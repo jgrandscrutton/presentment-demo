@@ -1,5 +1,8 @@
 'use strict';
 
+// Shared HTTP helpers for the console JSON routes and the domain modules: the
+// ApiProblem error type, the problem response body, and status normalisation.
+
 const { redact } = require('./inspector/redact');
 
 class ApiProblem extends Error {
@@ -16,18 +19,6 @@ function normalizeStatus(value) {
   return typeof value === 'string'
     ? value.trim().toLowerCase().replace(/[ -]+/g, '_')
     : '';
-}
-
-function availableAccount(service, merchantAccountId) {
-  let account;
-  if (typeof service.getMerchantAccountById === 'function') {
-    account = service.getMerchantAccountById(merchantAccountId);
-  } else if (typeof service.getMerchantAccounts === 'function') {
-    account = service.getMerchantAccounts().find(
-      (candidate) => candidate.merchantAccountId === merchantAccountId
-    );
-  }
-  return account?.status === 'active' ? account : null;
 }
 
 // Writes the public problem body `{ success:false, error:{code,message}, ...details }`.
@@ -55,6 +46,13 @@ function sendProblem(res, error, { redact: shouldRedact = false, fallback = null
   return res.status(problem.status).json(shouldRedact ? redact(body) : body);
 }
 
+// Logs an error that is not a mapped ApiProblem. Mapped problems are answers
+// to the caller and are not logged. Only the error name is logged, so the
+// message and any gateway text stay out of the console.
+function logUnexpectedError(logger, label, error) {
+  if (!(error instanceof ApiProblem)) logger.error(label, error?.name ?? 'Error');
+}
+
 // Webhook receiver shape: `{ success:false, code, error:'<message string>' }`.
 function sendWebhookProblem(res, status, code, message) {
   return res.status(status).json({ success: false, code, error: message });
@@ -62,7 +60,7 @@ function sendWebhookProblem(res, status, code, message) {
 
 module.exports = {
   ApiProblem,
-  availableAccount,
+  logUnexpectedError,
   normalizeStatus,
   sendProblem,
   sendWebhookProblem,

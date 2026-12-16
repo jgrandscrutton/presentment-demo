@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
 
 const {
@@ -11,6 +10,7 @@ const {
   buildRoutingPolicy,
   createPolicyWriter,
 } = require('../lib/catalog/policy-writer');
+const { tempDirectory } = require('./support/temp');
 
 function account(id, currency, options = {}) {
   return {
@@ -135,8 +135,7 @@ test('buildRoutingPolicy fails closed for malformed account capabilities', () =>
 });
 
 test('writer captures the original overlay once and restores it after presenter edits', async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'routing-demo-policy-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const directory = tempDirectory(t, 'routing-demo-policy-');
   const policyPath = path.join(directory, `${merchantId}.json`);
   const original = '{"merchantId":"fixture-merchant","accounts":{}}\n';
   await fs.writeFile(policyPath, original, { mode: 0o600 });
@@ -174,8 +173,7 @@ test('writer captures the original overlay once and restores it after presenter 
 });
 
 test('writer rolls the overlay back when refreshed discovery rejects a change', async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'routing-demo-policy-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const directory = tempDirectory(t, 'routing-demo-policy-');
   const policyPath = path.join(directory, `${merchantId}.json`);
   const original = '{"merchantId":"fixture-merchant","accounts":{}}\n';
   await fs.writeFile(policyPath, original, { mode: 0o600 });
@@ -202,8 +200,7 @@ test('writer rolls the overlay back when refreshed discovery rejects a change', 
 });
 
 test('writer rolls back when applied discovery drops a requested route', async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'routing-demo-policy-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const directory = tempDirectory(t, 'routing-demo-policy-');
   const policyPath = path.join(directory, `${merchantId}.json`);
   const original = '{"merchantId":"fixture-merchant","accounts":{}}\n';
   await fs.writeFile(policyPath, original, { mode: 0o600 });
@@ -238,8 +235,7 @@ test('writer rolls back when applied discovery drops a requested route', async (
 });
 
 test('writer reports a distinct hard failure when automatic rollback cannot restore the file', async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'routing-demo-policy-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const directory = tempDirectory(t, 'routing-demo-policy-');
   const policyPath = path.join(directory, `${merchantId}.json`);
   const original = '{"merchantId":"fixture-merchant","accounts":{}}\n';
   await fs.writeFile(policyPath, original, { mode: 0o600 });

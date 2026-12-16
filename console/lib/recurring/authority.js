@@ -1,12 +1,17 @@
 'use strict';
 
-const { getDemoAmount } = require('../currency');
+// Trusted context for recurring follow-up actions: the original recurring
+// event, its catalog and gateway identity, its route and its 3D Secure evidence.
+// Every failure is an ApiProblem with retrySafe. Used by recurring/start,
+// billing and actions.
+
+const { getDemoAmount } = require('../money/demo-fx');
 const { ApiProblem } = require('../http');
 const { activeAccount } = require('../catalog-access');
 const {
   accountSupportsPaymentMethod,
   isSupportedPaymentMethod,
-} = require('../payments/payment-method');
+} = require('../payments/payment-method-rules');
 const {
   paymentMethodFromInstrumentType,
   normalizePaymentMethod,
@@ -14,7 +19,7 @@ const {
 const { publicDecision, normalizeCanonicalAmount } = require('../intent');
 const { resolveRoute } = require('../routing/resolve-route');
 const { recurringThreeDSecureEvidence } = require('../three-d-secure-evidence');
-const { assertCurrentGateway, loadEvent, requireCatalogState } = require('../root-events');
+const { requireCatalogState, requireRootEvent } = require('../root-events');
 const { bodyObject } = require('../values');
 
 const RECURRING_MODELS = new Set([
@@ -78,20 +83,9 @@ function assertNoActionBody(rawBody, { allowedFields = [] } = {}) {
   }
 }
 
-// Resolves an original recurring audit event into the trusted context for a
-// follow-up action. Every failure is an ApiProblem with retrySafe:true.
-function requireRecurringRoot(
-  eventId,
-  service,
-  store,
-  {
-    model,
-    allowSubscription = false,
-    requireAmount = true,
-    requireSetupEvidence = true,
-  } = {}
-) {
-  const root = loadEvent(eventId, store, { noun: 'recurring audit event', retrySafe: true });
+// Shape rules for an original recurring event: the right type and model, a
+// completed stage-3 start, and no follow-up linkage.
+function assertRecurringRootShape(root, { model, allowSubscription }) {
   const validType = root.type === 'transaction' || (allowSubscription && root.type === 'subscription');
   if (
     !validType ||
@@ -126,12 +120,28 @@ function requireRecurringRoot(
       { retrySafe: true }
     );
   }
+}
 
-  const { state, accounts } = requireCatalog(service);
-  assertCurrentGateway(root, state, {
+// Resolves an original recurring audit event into the trusted context for a
+// follow-up action. Every failure is an ApiProblem with retrySafe:true.
+function requireRecurringRoot(
+  eventId,
+  service,
+  store,
+  {
+    model,
+    allowSubscription = false,
+    requireAmount = true,
+    requireSetupEvidence = true,
+  } = {}
+) {
+  const { event: root, state, accounts } = requireRootEvent(eventId, service, store, {
+    noun: 'recurring audit event',
+    retrySafe: true,
+    checkShape: (event) => assertRecurringRootShape(event, { model, allowSubscription }),
+    readCatalog: requireCatalog,
     legacy: { message: 'This legacy event is read-only.' },
     historicalMessage: 'This recurring event belongs to a different gateway configuration and is read-only.',
-    retrySafe: true,
   });
   if (
     root.verified !== true ||
@@ -263,7 +273,6 @@ module.exports = {
   RECURRING_MODELS,
   assertNoActionBody,
   requireAvailablePaymentMethod,
-  requireCatalog,
   requireRecurringRoot,
   requireResolvedRoute,
   requireSubscriptionRoot,

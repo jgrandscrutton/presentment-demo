@@ -22,14 +22,14 @@ test('console runtime paths keep their absolute locations under data/runtime', (
   assert.equal(EVENTS_FILE, path.join(DATA_DIRECTORY, 'events.json'));
   assert.equal(POLICIES_DIRECTORY, path.join(DATA_DIRECTORY, 'routing-policies'));
   // The event log that predates the console folder is read from the same place as before.
-  const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  assert.match(indexSource, /legacyEventsFile = path\.join\(REPO_ROOT, 'data', 'runtime', 'events\.json'\)/);
+  const startupSource = fs.readFileSync(path.join(__dirname, '..', 'startup.js'), 'utf8');
+  assert.match(startupSource, /legacyEventsFile = path\.join\(REPO_ROOT, 'data', 'runtime', 'events\.json'\)/);
 });
 
 test('the one-time legacy import still reads the repository root config/routing-policies folder', () => {
   assert.equal(LEGACY_POLICIES_DIRECTORY, path.join(REPO_ROOT, 'config', 'routing-policies'));
-  const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  assert.match(indexSource, /legacyPoliciesDirectory = LEGACY_POLICIES_DIRECTORY/);
+  const startupSource = fs.readFileSync(path.join(__dirname, '..', 'startup.js'), 'utf8');
+  assert.match(startupSource, /legacyPoliciesDirectory = LEGACY_POLICIES_DIRECTORY/);
 });
 
 test('every entry point that loads .env reads <repo>/.env', () => {

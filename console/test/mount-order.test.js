@@ -5,12 +5,8 @@ const assert = require('node:assert/strict');
 const express = require('express');
 
 const { createConsoleApp } = require('..');
-
-function sentinelRouter(label) {
-  const router = express.Router();
-  router.get('/', (req, res) => res.type('text/plain').send(label));
-  return router;
-}
+const { listen, closeServer } = require('./support/http');
+const { sentinelRouter } = require('./support/fixtures');
 
 function sentinelRouters() {
   return {
@@ -53,14 +49,12 @@ async function withHost(options, run) {
   host.use(createConsoleApp(options));
   host.get('/shop', (req, res) => res.type('text/plain').send('host page'));
   host.get('/api/webhooks/activity', (req, res) => res.json({ host: true }));
-  const server = await new Promise((resolve) => {
-    const listening = host.listen(0, '127.0.0.1', () => resolve(listening));
-  });
+  const server = await listen(host);
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     await run((path, init) => fetch(base + path, init));
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await closeServer(server);
   }
 }
 

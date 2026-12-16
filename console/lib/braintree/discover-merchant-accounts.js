@@ -1,5 +1,8 @@
 'use strict';
 
+// Reads the merchant accounts of the connected Braintree gateway and checks each
+// one before the catalog uses it. Used by lib/catalog/service.js.
+
 class MerchantAccountDiscoveryError extends Error {
   constructor(message, { code = 'MERCHANT_ACCOUNT_DISCOVERY_FAILED', cause } = {}) {
     super(message, { cause });
@@ -114,6 +117,5 @@ async function discoverMerchantAccounts(gateway) {
 module.exports = {
   MerchantAccountDiscoveryError,
   discoverMerchantAccounts,
-  listAllMerchantAccounts,
   normalizeMerchantAccount,
 };

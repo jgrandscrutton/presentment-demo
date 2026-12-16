@@ -1,19 +1,24 @@
 'use strict';
 
+// Trusted context for dispute actions. A dispute can start an action only when
+// it came from a verified webhook or the Disputes API check, and when its
+// linked transaction, merchant account and currency all agree with the
+// current gateway. Every failure is an ApiProblem.
+
 const { ApiProblem } = require('../http');
 const { activeAccount } = require('../catalog-access');
-const { assertCurrentGateway, loadEvent, requireCatalogState } = require('../root-events');
-const { disputeFrom, normalizeCurrency, safeDisputeSummary } = require('./summary');
+const {
+  EVENT_ID_PATTERN,
+  requireCatalogState,
+  requireRootEvent,
+} = require('../root-events');
+const { disputeFrom, currencyCodeOrNull, safeDisputeSummary } = require('./summary');
 
 // Signed webhooks and Disputes API search results can both start an action.
 // Both still have to pass every check below.
 const DISPUTE_EVENT_TYPES = new Set(['webhook', 'dispute_search']);
-const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
-// Resolves a dispute webhook event into the trusted context used for live
-// dispute calls. Every failure is an ApiProblem.
-function requireDisputeContext(eventId, service, store) {
-  const event = loadEvent(eventId, store, { noun: 'dispute event' });
+function assertDisputeEventShape(event) {
   if (event.sample === true) {
     throw new ApiProblem(
       409,
@@ -32,12 +37,18 @@ function requireDisputeContext(eventId, service, store) {
       'Dispute actions require a verified dispute webhook event.'
     );
   }
+}
 
-  const { state } = requireCatalogState(service, {
-    requireGatewayString: true,
-    message: 'Merchant account discovery is unavailable. Refresh the gateway catalog first.',
-  });
-  assertCurrentGateway(event, state, {
+// Resolves a dispute webhook event into the trusted context used for live
+// dispute calls. Every failure is an ApiProblem.
+function requireDisputeContext(eventId, service, store) {
+  const { event, state } = requireRootEvent(eventId, service, store, {
+    noun: 'dispute event',
+    checkShape: assertDisputeEventShape,
+    readCatalog: (catalog) => requireCatalogState(catalog, {
+      requireGatewayString: true,
+      message: 'Merchant account discovery is unavailable. Refresh the gateway catalog first.',
+    }),
     historicalMessage: 'This dispute belongs to a different or unknown gateway configuration and is read-only.',
   });
 
@@ -93,9 +104,9 @@ function requireDisputeContext(eventId, service, store) {
     );
   }
 
-  const rootCurrency = normalizeCurrency(root.currency || root.intent?.currency);
-  const eventCurrency = normalizeCurrency(event.currency);
-  const accountCurrency = normalizeCurrency(account.currency);
+  const rootCurrency = currencyCodeOrNull(root.currency || root.intent?.currency);
+  const eventCurrency = currencyCodeOrNull(event.currency);
+  const accountCurrency = currencyCodeOrNull(account.currency);
   const currencies = [rootCurrency, eventCurrency, accountCurrency].filter(Boolean);
   if (currencies.length === 0 || currencies.some((currency) => currency !== currencies[0])) {
     throw new ApiProblem(
@@ -174,7 +185,6 @@ async function findLiveDispute(client, context) {
 }
 
 module.exports = {
-  assertLiveDispute,
   findLiveDispute,
   requireDisputeContext,
 };

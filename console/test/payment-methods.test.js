@@ -1,5 +1,7 @@
 'use strict';
 
+// Payment-method normalisation, nonce inspection and instrument mapping.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

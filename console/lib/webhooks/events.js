@@ -1,5 +1,10 @@
 'use strict';
 
+// Signed webhook notifications and the dispute activity rows: summarising a
+// notification, recording it once, finding the sale it belongs to, and the
+// rows the Activity and Disputes pages show. Used by routes/webhooks-api.js,
+// routes/activity.js and disputes/service.js.
+
 const { normalizeStatus } = require('../http');
 const { nonEmptyString, safeDate, safeString } = require('../values');
 
@@ -17,6 +22,9 @@ const SUPPORTED_WEBHOOK_KINDS = new Set([
 const DISPUTE_RECORD_TYPES = new Set(['webhook', 'dispute_search']);
 
 const MAX_ACTIVITY_EVENTS = 50;
+
+// Scenario ids are short, lower-case style slugs. Anything else is dropped.
+const SCENARIO_ID_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
 
 // One plain sentence per supported webhook kind, for the console Activity view
 // and the storefront webhook page. Describes what happened, never what to do.
@@ -246,9 +254,6 @@ function disputeSource(event) {
   return event?.type === 'dispute_search' ? 'disputes_api' : 'signed_webhook';
 }
 
-// Scenario ids are short, lower-case style slugs. Anything else is dropped.
-const SCENARIO_ID_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
-
 // The sale that a linked dispute belongs to: the transaction event whose id the
 // dispute record points at. Returns null when that sale is not in the list.
 function findSaleEvent(events, saleEventId, currentGateway) {
@@ -319,7 +324,6 @@ function disputeActivityRows(events, gatewayMerchantId) {
 }
 
 module.exports = {
-  DISPUTE_RECORD_TYPES,
   MAX_ACTIVITY_EVENTS,
   SUPPORTED_WEBHOOK_KINDS,
   activityEvent,

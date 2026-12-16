@@ -45,7 +45,7 @@ These are not used by a preset, but you can type them into the card fields in th
 
 | Use | Card number | What to expect | Check in rehearsal |
 | --- | --- | --- | --- |
-| Authentication Insight: Irish-issued card | 4023 4900 0000 0008 | Braintree returns `psd2` for an EEA acquirer | Yes. The result depends on the route's merchant account, so test on the EUR route |
+| Authentication Insight: Irish-issued card | 4023 4900 0000 0008 | Braintree returns `psd2` for an EEA acquirer | Yes. The result depends on the route's merchant account, so test on the EUR route. The acquirer of the Sandbox EUR account is not verified, so do not promise the EEA result before the rehearsal |
 | Authentication Insight: US-issued card | 4012 0000 3333 0620 | Braintree returns `unregulated` | Yes |
 | Fraud screening: review | 4111 1400 0000 0002 | The console does not display a fraud screening result. Check the transaction in the Sandbox Control Panel | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |
 | Fraud screening: rejection | 4000 1111 1111 1511 | As above, in the Control Panel | Yes. Needs Fraud Protection Advanced in the Sandbox to return a decision |

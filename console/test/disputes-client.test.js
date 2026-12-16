@@ -2,9 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { CONSOLE_SHARED_SCRIPTS, jsonResponse, runPublicScripts } = require('./support/browser-scripts');
 
 class FakeElement {
   constructor(tagName, document) {
@@ -150,16 +148,6 @@ class FakeDocument {
   }
 }
 
-function response(status, payload) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    async json() {
-      return structuredClone(payload);
-    },
-  };
-}
-
 function disputeRow(overrides = {}) {
   return {
     eventId: 'webhook-event-1',
@@ -242,18 +230,18 @@ function createHarness({
   async function fetch(url, options = {}) {
     calls.push({ url, options: structuredClone(options) });
     if (url === '/api/demo/webhooks/activity') {
-      return response(200, { success: true, disputes });
+      return jsonResponse(200, { success: true, disputes });
     }
     if (url === '/demo/disputes/check') {
-      return response(200, structuredClone(checkResult));
+      return jsonResponse(200, structuredClone(checkResult));
     }
     if (url === '/demo/disputes/sample-webhook') {
-      return response(200, { success: true, recorded: true });
+      return jsonResponse(200, { success: true, recorded: true });
     }
-    if (url.endsWith('/status')) return response(200, liveStatus(liveState, liveEvidence));
+    if (url.endsWith('/status')) return jsonResponse(200, liveStatus(liveState, liveEvidence));
     if (heldActions && url.includes('/actions/')) await heldActions;
     if (url.endsWith('/actions/evidence')) {
-      return response(200, {
+      return jsonResponse(200, {
         ...liveStatus('open', true),
         action: 'evidence',
         audit: { persisted: true },
@@ -261,7 +249,7 @@ function createHarness({
       });
     }
     if (url.endsWith('/actions/finalize')) {
-      return response(200, {
+      return jsonResponse(200, {
         ...liveStatus('under_review', true),
         action: 'finalize',
         audit: { persisted: true },
@@ -270,16 +258,16 @@ function createHarness({
     }
     if (url.endsWith('/actions/accept')) {
       if (outcome === 'retry-unsafe') {
-        return response(502, {
+        return jsonResponse(502, {
           success: false,
           retrySafe: false,
           error: { message: 'The action outcome is unknown. Do not retry.' },
         });
       }
       if (outcome === 'refused') {
-        return response(422, { success: false, error: { message: REFUSAL } });
+        return jsonResponse(422, { success: false, error: { message: REFUSAL } });
       }
-      return response(200, {
+      return jsonResponse(200, {
         ...liveStatus('accepted'),
         action: 'accept',
         audit: { persisted: true },
@@ -289,11 +277,8 @@ function createHarness({
     throw new Error(`Unexpected request: ${url}`);
   }
 
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo-disputes.js'),
-    'utf8'
-  );
-  vm.runInNewContext(source, {
+  // The shared console scripts load into the same context first, as console/head does in the browser.
+  runPublicScripts({
     document,
     fetch,
     HTMLTextAreaElement: FakeTextAreaElement,
@@ -309,7 +294,7 @@ function createHarness({
     },
     console,
     encodeURIComponent,
-  });
+  }, [...CONSOLE_SHARED_SCRIPTS, 'scripts/demo-disputes.js']);
 
   return {
     calls,

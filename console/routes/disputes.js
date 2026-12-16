@@ -1,5 +1,11 @@
 'use strict';
 
+/**
+ * Disputes page (/demo/disputes) and its JSON routes: dispute check, sample
+ * webhook, status and the accept, evidence and finalize actions. Gateway work
+ * goes through lib/disputes.
+ */
+
 const express = require('express');
 
 const { getGatewayClient } = require('../lib/braintree/gateway');
@@ -138,18 +144,10 @@ function createDisputesRouter({
   return router;
 }
 
-const router = createDisputesRouter();
-router.ApiProblem = ApiProblem;
-router.actionState = actionState;
-router.activityRows = activityRows;
-router.createDisputesRouter = createDisputesRouter;
-router.requireDisputeContext = requireDisputeContext;
-router.safeDisputeSummary = safeDisputeSummary;
-
-module.exports = router;
-module.exports.ApiProblem = ApiProblem;
-module.exports.actionState = actionState;
-module.exports.activityRows = activityRows;
-module.exports.createDisputesRouter = createDisputesRouter;
-module.exports.requireDisputeContext = requireDisputeContext;
-module.exports.safeDisputeSummary = safeDisputeSummary;
+module.exports = {
+  actionState,
+  activityRows,
+  createDisputesRouter,
+  requireDisputeContext,
+  safeDisputeSummary,
+};

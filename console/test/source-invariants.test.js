@@ -1,5 +1,7 @@
 'use strict';
 
+// Project-wide source rules: no gateway-specific IDs, PayPal goes through Braintree, 3D Secure ordering.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

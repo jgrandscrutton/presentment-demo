@@ -3,7 +3,8 @@
  * syntax: it exposes one global, window.MerchantDemo, and runs without a DOM
  * too (tests load it with node:vm). It wires the console's header disclosures,
  * the presenter notes panel, the console's tab name and the console's way back
- * to the storefront tab. The storefront does not load it.
+ * to the storefront tab. It also holds the JSON call and the status writer that
+ * every console page script shares. The storefront does not load it.
  */
 (function (root) {
   'use strict';
@@ -187,10 +188,35 @@
     }
   }
 
+  // Every console page's JSON call. It never throws on a bad body: an unreadable
+  // reply comes back as readable: false with a fixed message, so the caller
+  // decides what to say about an outcome it cannot see.
+  async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    try {
+      return { response, payload: await response.json(), readable: true };
+    } catch {
+      return {
+        response,
+        payload: { success: false, error: { message: 'The server returned an unreadable response.' } },
+        readable: false,
+      };
+    }
+  }
+
+  // The one status writer: text plus the data-state the stylesheet colours.
+  function setStatusText(element, message, state = '') {
+    element.textContent = message;
+    if (state) element.dataset.state = state;
+    else delete element.dataset.state;
+  }
+
   var api = {
     CONSOLE_WINDOW_NAME: CONSOLE_WINDOW_NAME,
     STOREFRONT_PATH_KEY: STOREFRONT_PATH_KEY,
     safeStorefrontPath: function (value) { return safeStorefrontPath(value, root); },
+    requestJson: requestJson,
+    setStatusText: setStatusText,
   };
   root.MerchantDemo = api;
 

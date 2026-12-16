@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
+const { routeHandler } = require('./support/routes');
 
 const {
   buildReadinessViewModel,
@@ -113,14 +114,6 @@ function webhookEvents() {
       response: { customerEmail: 'must-not-render@example.test' },
     },
   ];
-}
-
-function routeHandler(router, method, routePath) {
-  const layer = router.stack.find(
-    (candidate) => candidate.route?.path === routePath && candidate.route.methods[method]
-  );
-  assert.ok(layer, `${method.toUpperCase()} ${routePath} route was not registered`);
-  return layer.route.stack.at(-1).handle;
 }
 
 function invoke(handler, request = {}) {

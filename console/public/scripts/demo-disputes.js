@@ -1,6 +1,15 @@
+/*
+ * The Disputes page on /demo/disputes: the live dispute cards, their actions and
+ * the polling that keeps them current. A classic script loaded by
+ * console/views/disputes.hbs.
+ */
 (() => {
   'use strict';
 
+  // The shared wording and the console's JSON call and status writer, all loaded
+  // by console/head before this script.
+  const MerchantLabels = window.MerchantLabels;
+  const { requestJson, setStatusText } = window.MerchantDemo;
   const list = document.getElementById('dispute-list');
   const empty = document.getElementById('empty-disputes');
   const pollingStatus = document.getElementById('polling-status');
@@ -51,29 +60,6 @@
     }
   }
 
-  async function requestJson(url, options) {
-    const response = await fetch(url, options);
-    let payload;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = {
-        success: false,
-        error: { message: 'The server returned an unreadable response.' },
-      };
-    }
-    return { response, payload };
-  }
-
-  // Plain names for Braintree statuses.
-  const STATUS_LABELS = Object.freeze({
-    open: 'Open',
-    disputed: 'Disputed',
-    under_review: 'Under review',
-    won: 'Won',
-    lost: 'Lost',
-    accepted: 'Accepted',
-  });
   // Glyph plus label carries the meaning; colour only reinforces it. Red is for
   // a lost case only: an accepted dispute is closed by choice, not by failure.
   const STATUS_TONES = Object.freeze({
@@ -108,8 +94,7 @@
   }
 
   function plainStatus(value) {
-    const key = String(value ?? '').trim().toLowerCase();
-    return STATUS_LABELS[key] || plainText(key) || 'Unknown';
+    return MerchantLabels.statusLabel(String(value ?? '')) || 'Unknown';
   }
 
   // A status badge is a glyph and a label. setStatusBadge updates it in place.
@@ -162,9 +147,7 @@
   function setCardStatus(card, message, state = '') {
     const status = card.querySelector('[data-action-status]');
     if (!status) return;
-    status.textContent = message;
-    if (state) status.dataset.state = state;
-    else delete status.dataset.state;
+    setStatusText(status, message, state);
   }
 
   // Per-card state: whether an action is running or locked, which actions

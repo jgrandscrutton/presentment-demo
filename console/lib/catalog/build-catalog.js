@@ -1,14 +1,13 @@
 'use strict';
 
+// Builds the merchant account catalog the console routes against: each discovered
+// account with its payment types, payment methods and 3D Secure policy, after the
+// routing-policy overlay and automatic assignment. Output is validated before it
+// is returned. Used by ./service.js and ./policy-writer.js.
+
 const { deepFreeze } = require('./copies');
 const { PAYMENT_TYPES } = require('../payments/payment-types');
 const { warning } = require('./policy');
-
-// The page shows the plain message; the raw text (with account and gateway
-// IDs) is kept in the API response only.
-function plainWarning(code, message, technicalDetail = message) {
-  return Object.freeze({ ...warning(code, message), technicalDetail });
-}
 const {
   DEFAULT_PAYMENT_METHODS,
   IMPLEMENTED_PAYMENT_METHODS,
@@ -26,6 +25,11 @@ const {
   normalizeThreeDSecurePolicy,
 } = require('../three-d-secure');
 
+// The page shows the plain message; the raw text (with account and gateway
+// IDs) is kept in the API response only.
+function plainWarning(code, message, technicalDetail = message) {
+  return Object.freeze({ ...warning(code, message), technicalDetail });
+}
 
 function compareStrings(left, right) {
   if (left < right) return -1;
@@ -463,6 +467,5 @@ function buildMerchantAccountCatalog({
 }
 
 module.exports = {
-  PAYMENT_TYPES,
   buildMerchantAccountCatalog,
 };

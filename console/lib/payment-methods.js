@@ -1,6 +1,14 @@
 'use strict';
 
+// The payment methods this demo knows about, and their normalisation, nonce
+// types and labels. Used by the routing, catalog, payment and recurring modules.
+
+// The method labels come from the shared labels module, so the server and the
+// browser read the same words.
+const { PAYMENT_METHOD_LABELS } = require('../public/scripts/console/labels');
+
 const PAYMENT_METHOD_CARD = 'card';
+// Named so the source-invariant scan sees this as a payment-method value.
 const paymentMethodPayPal = 'paypal';
 const PAYMENT_METHOD_PAYPAL = paymentMethodPayPal;
 
@@ -12,10 +20,6 @@ const PAYMENT_METHOD_ORDER = Object.freeze([
   'google_pay',
   'local_payment',
 ]);
-
-// The method labels come from the shared labels module, so the server and the
-// browser read the same words.
-const { PAYMENT_METHOD_LABELS } = require('../public/scripts/console/labels');
 
 const KNOWN_PAYMENT_METHODS = new Set(PAYMENT_METHOD_ORDER);
 const IMPLEMENTED_PAYMENT_METHODS = new Set([
@@ -100,15 +104,11 @@ module.exports = {
   DEFAULT_PAYMENT_METHODS,
   IMPLEMENTED_PAYMENT_METHODS,
   KNOWN_PAYMENT_METHODS,
-  PAYMENT_INSTRUMENT_TYPES,
   PAYMENT_METHOD_LABELS,
-  PAYMENT_METHOD_NONCE_TYPES,
-  PAYMENT_METHOD_ORDER,
   PAYMENT_METHOD_CARD,
   PAYMENT_METHOD_PAYPAL,
   normalizePaymentMethod,
   paymentMethodFromNonce,
   paymentMethodFromInstrumentType,
-  paymentMethodFromNonceType,
   sortPaymentMethods,
 };

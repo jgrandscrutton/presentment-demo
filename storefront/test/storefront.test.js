@@ -7,13 +7,15 @@ const devices = require('../../data/devices');
 const paymentRouter = require('../routes/storefront-payment');
 const braintree = require('braintree');
 const { buyerCountryFor } = require('../config/braintree-environment');
+const { missing } = require('./support/gateways');
+const { startStorefront } = require('./support/storefront-app');
+const { listen, close } = require('./support/http');
 
 const device = devices[0];
 const sales = [];
 const account = { id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' };
 const customers = new Map();
 const subscriptions = new Map();
-const missing = () => { throw Object.assign(new Error('Not found'), { type: 'notFoundError' }); };
 const gateway = {
   merchantAccount: { all: callback => callback(null, [account]), find: async () => account },
   clientToken: { generate: async () => ({ clientToken: 'test-client-token' }) },
@@ -32,33 +34,9 @@ const gateway = {
     return options.paymentMethodNonce === 'declined' ? { success: false, message: 'Processor declined' } : { success: true, transaction: { id: `sandbox-transaction-${sales.length}`, amount: options.amount, ...(options.options.storeInVaultOnSuccess ? { paypalAccount: { token: `vault-${options.customerId}`, payerEmail: 'buyer@example.test' } } : {}) } };
   } },
 };
-const gatewayPath = require.resolve('../config/braintree');
-require.cache[gatewayPath] = { id: gatewayPath, filename: gatewayPath, loaded: true, exports: gateway };
-process.env.MERCHANT_ACCOUNT_ID = '';
-process.env.PAYMENTS_DB_PATH = ':memory:';
-const app = require('../app');
-let server;
-let base;
-before(async () => {
-  server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-after(async () => { await new Promise(resolve => server.close(resolve)); });
-
-function browser() {
-  let cookie;
-  return async function request(path, body) {
-    const response = await fetch(base + path, {
-      method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
-      headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';')[0];
-    const text = await response.text();
-    return { status: response.status, location: response.headers.get('location'), text, json: () => JSON.parse(text) };
-  };
-}
+let storefront;
+before(async () => { storefront = await startStorefront(gateway); });
+after(() => storefront.stop());
 
 test('device and basket prices come from the catalogue, ignoring submitted prices', () => {
   const result = quote({ kind: 'device', deviceId: device.id, amount: '0.01' });
@@ -89,7 +67,7 @@ test('invalid catalogue choices and quantities are rejected', () => {
 });
 
 test('the restored storefront, plans and existing Braintree demos render', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const path of ['/', '/devices', `/devices/${device.id}`, '/plans', '/plans/basic', '/plans/variable', '/plans/autotopup', '/cart', '/basic', '/billing']) {
     const page = await request(path);
     assert.equal(page.status, 200, path);
@@ -101,7 +79,7 @@ test('the restored storefront, plans and existing Braintree demos render', async
 });
 
 test('basket selections, quantity updates and checkout steps persist in the session', async () => {
-  const request = browser();
+  const request = storefront.browser();
   assert.equal((await request('/checkout')).location, '/cart');
   assert.equal((await request('/cart/add', { deviceId: device.id, storageIndex: 0 })).json().cartCount, 1);
   const basket = await request('/cart');
@@ -121,7 +99,7 @@ test('basket selections, quantity updates and checkout steps persist in the sess
 });
 
 test('the save option on checkout follows the customer type: guests have none, signed-in customers have it', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: device.id, storageIndex: 0 });
   await request('/checkout/account', { email: 'buyer@example.test' });
   await request('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
@@ -131,13 +109,13 @@ test('the save option on checkout follows the customer type: guests have none, s
 });
 
 test('Braintree client tokens use a GBP merchant account', async () => {
-  const result = await browser()('/api/storefront/client-token');
+  const result = await storefront.browser()('/api/storefront/client-token');
   assert.equal(result.status, 200);
   assert.equal(result.json().clientToken, 'test-client-token');
 });
 
 test('successful Braintree payment records a receipt and clears the paid basket', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: device.id });
   const prepared = (await request('/api/storefront/quote', { kind: 'cart', amount: '0.01' })).json();
   const paid = await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-approved', amount: '0.01' });
@@ -156,7 +134,7 @@ test('successful Braintree payment records a receipt and clears the paid basket'
 });
 
 test('a declined payment keeps the basket and does not create a receipt', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: device.id });
   const prepared = (await request('/api/storefront/quote', { kind: 'cart' })).json();
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'declined' })).status, 400);
@@ -165,7 +143,7 @@ test('a declined payment keeps the basket and does not create a receipt', async 
 });
 
 test('changing the basket invalidates an earlier payment quote', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: device.id });
   const prepared = (await request('/api/storefront/quote', { kind: 'cart' })).json();
   await request('/cart/add', { deviceId: device.id });
@@ -175,7 +153,7 @@ test('changing the basket invalidates an earlier payment quote', async () => {
 });
 
 test('card payments require gateway-confirmed 3D Secure authentication', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const prepared = (await request('/api/storefront/quote', { kind: 'device', deviceId: device.id })).json();
   const count = sales.length;
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'card-unverified', method: 'paypal' })).status, 400);
@@ -188,16 +166,16 @@ test('a USD merchant account is rejected before issuing a storefront token', asy
   const isolated = express();
   isolated.use(session({ secret: 'test-only', resave: false, saveUninitialized: false }));
   isolated.use(paymentRouter({ ...gateway, merchantAccount: { all: callback => callback(null, [{ id: 'usd', default: true, currencyIsoCode: 'USD' }]) } }));
-  const instance = await new Promise(resolve => { const listening = isolated.listen(0, '127.0.0.1', () => resolve(listening)); });
+  const server = await listen(isolated);
   try {
-    const response = await fetch(`http://127.0.0.1:${instance.address().port}/client-token`);
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/client-token`);
     assert.equal(response.status, 503);
     assert.match((await response.json()).error, /GBP/);
-  } finally { await new Promise(resolve => instance.close(resolve)); }
+  } finally { await close(server); }
 });
 
 test('a setup-only usage plan confirms the saved method and shows the order reference, never a transaction ID', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'first-time' });
   const salesBefore = sales.length;
   const prepared = (await request('/api/storefront/quote', { kind: 'plan', planId: 'variable' })).json();
@@ -211,7 +189,7 @@ test('a setup-only usage plan confirms the saved method and shows the order refe
 });
 
 test('billing API owns saved methods and cancellation; another session cannot access them', async () => {
-  const owner = browser(); const stranger = browser();
+  const owner = storefront.browser(); const stranger = storefront.browser();
   await owner('/api/storefront/persona', { mode: 'first-time' });
   const prepared = (await owner('/api/storefront/quote', { kind: 'plan', planId: 'basic' })).json();
   assert.equal((await owner('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-plan' })).status, 400);
@@ -228,7 +206,7 @@ test('billing API owns saved methods and cancellation; another session cannot ac
 });
 
 test('webhook processing requires a valid Braintree signature and deduplicates delivery', async () => {
-  const request = browser();
+  const request = storefront.browser();
   assert.equal((await request('/api/webhooks/braintree', { kind: 'subscription_charged_successfully' })).status, 400);
   assert.equal((await request('/api/webhooks/braintree', { bt_signature: 'forged', bt_payload: '{}' })).status, 400);
   const body = { bt_signature: 'verified-test-signature', bt_payload: JSON.stringify({ kind: 'check', timestamp: '2026-11-23T10:00:00Z' }) };
@@ -239,7 +217,7 @@ test('webhook processing requires a valid Braintree signature and deduplicates d
 });
 
 test('legacy billing pages redirect to the functional demo and retired payment endpoints cannot create one-off-only plans', async () => {
-  const request = browser();
+  const request = storefront.browser();
   assert.equal((await request('/subscription')).location, '/basic?type=subscription');
   assert.equal((await request('/api/create-subscription', { nonce: 'anything' })).status, 410);
 });
@@ -256,7 +234,7 @@ const slotTags = text => text.match(/<[^>]*data-paylater-message[^>]*>/g) || [];
 const placementOf = tag => tag.match(/data-paylater-placement="([^"]+)"/)?.[1];
 
 test('each storefront page carries its Pay Later message in its planned place, and no page has the site-wide strip', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const expected = {
     '/': ['home'],
     '/devices': ['category'],
@@ -273,7 +251,7 @@ test('each storefront page carries its Pay Later message in its planned place, a
 });
 
 test('the basket and each checkout step carry one message under the Total, and the empty basket carries none', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const empty = await request('/cart');
   assert.deepEqual(slotTags(empty.text), [], 'the empty basket has no summary, so no message');
   assert.doesNotMatch(empty.text, /data-storefront-payment/);
@@ -292,7 +270,7 @@ test('the basket and each checkout step carry one message under the Total, and t
 });
 
 test('the scripts load on every page; card and wallet scripts only on payment pages', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const path of ['/', '/devices', '/plans', '/billing', '/nope-not-a-page']) {
     const page = await request(path);
     assert.match(page.text, /js\/client\.min\.js/, path);
@@ -305,7 +283,7 @@ test('the scripts load on every page; card and wallet scripts only on payment pa
 });
 
 test('pages without a payment container render no PayPal buttons', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const path of ['/', '/devices', '/plans', '/billing']) {
     assert.doesNotMatch((await request(path)).text, /data-paypal-buttons/, path);
   }
@@ -337,7 +315,7 @@ test('the buyer-country flag is GB for Sandbox and absent for any other environm
 });
 
 test('the storefront body carries the buyer-country flag only in Sandbox', async () => {
-  const page = await browser()('/devices');
+  const page = await storefront.browser()('/devices');
   assert.match(page.text, /<body data-buyer-country="GB">/, 'the storefront gateway is Sandbox');
 });
 
@@ -360,7 +338,7 @@ test('amount messages are rebuilt on amount change, never updated in place', () 
 });
 
 test('the device page amount is the only Pay Later message, inside the price block that storefront.js updates', async () => {
-  const page = await browser()(`/devices/${device.id}`);
+  const page = await storefront.browser()(`/devices/${device.id}`);
   const [first] = slotTags(page.text);
   assert.match(first, /data-paylater-amount=/, 'the device message carries the amount');
   assert.equal(placementOf(first), 'product');
@@ -370,12 +348,12 @@ test('the device page amount is the only Pay Later message, inside the price blo
 });
 
 test('every page has a storefront icon, so browsers stop requesting a missing favicon', async () => {
-  const page = await browser()('/');
+  const page = await storefront.browser()('/');
   assert.match(page.text, /<link rel="icon" href="data:image\/svg\+xml,/);
 });
 
 test('the order confirmation page shows no Pay Later message', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: device.id });
   const prepared = (await request('/api/storefront/quote', { kind: 'cart' })).json();
   assert.equal((await request('/api/storefront/pay', { quoteId: prepared.id, nonce: 'paypal-approved' })).status, 200);
@@ -581,7 +559,7 @@ test('a message takes its placement and layout from its own slot, with no contai
 });
 
 test('the shop nav and footer carry no billing links', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const path of ['/', '/devices', '/plans', '/billing']) {
     const page = (await request(path)).text;
     const nav = page.match(/<nav class="nav">[\s\S]*?<\/nav>/)[0];
@@ -597,7 +575,7 @@ test('the shop nav and footer carry no billing links', async () => {
 });
 
 test('the storefront no longer serves the webhook activity page, and its files are gone', async () => {
-  assert.equal((await browser()('/webhook-activity')).status, 404);
+  assert.equal((await storefront.browser()('/webhook-activity')).status, 404);
   for (const file of ['views/webhook-activity.hbs', 'views/index.hbs', 'views/bundled.hbs', 'views/installments.hbs', 'views/recurring.hbs', 'views/subscription.hbs', 'views/unscheduled.hbs', 'views/success.hbs', 'views/layouts/store.hbs', 'public/scripts/payment-flow.js', 'public/stylesheets/style.css', 'public/img/pp-logo.png']) {
     assert.equal(fs.existsSync(path.join(__dirname, '..', file)), false, `${file} is deleted`);
   }
@@ -622,7 +600,7 @@ test('the storefront client script uses bank wording and no developer copy', () 
 });
 
 test('the devices list has one Pay Later line in its results row, and no per-card messages', async () => {
-  const page = await browser()('/devices');
+  const page = await storefront.browser()('/devices');
   assert.deepEqual(slotTags(page.text).map(placementOf), ['category'], 'one category message');
   assert.doesNotMatch(page.text, /data-paylater-band/, 'the count line has no collapsing band, so the count is never hidden');
   assert.doesNotMatch(page.text, /paylater-strip/);

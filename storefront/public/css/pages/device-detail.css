@@ -1,0 +1,125 @@
+  /* ── Detail hero ─────────────────────────────── */
+  .detail-hero { background: var(--pp-white); padding: 32px 0; border-bottom: 1px solid #E0E8F0; }
+  .detail-hero-inner {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+    align-items: flex-start;
+  }
+
+  .detail-visual {
+    background: var(--pp-light);
+    border-radius: 20px;
+    padding: 40px 32px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* Sticky at desktop widths: the short card stays in view while the long info column scrolls. The grid row is flex-start, so the card keeps its own height and can move. */
+    position: sticky;
+    top: 84px;
+    align-self: start;
+    text-align: center;
+  }
+  .detail-badge {
+    position: absolute;
+    top: 16px; left: 16px;
+    background: var(--pp-navy);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 4px 12px;
+    border-radius: 50px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .detail-badge.gold { background: var(--pp-gold); color: var(--pp-navy); }
+  .detail-emoji { font-size: 8rem; line-height: 1; filter: drop-shadow(0 8px 24px rgba(0,48,135,0.15)); }
+
+
+  .colour-options, .storage-options { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .colour-pill, .storage-pill {
+    padding: 6px 14px;
+    border-radius: 50px;
+    border: 2px solid #C8D8E8;
+    background: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    color: var(--pp-text);
+  }
+  .colour-pill.active, .storage-pill.active { border-color: var(--pp-navy); background: var(--pp-navy); color: #fff; }
+  .colour-pill:hover:not(.active), .storage-pill:hover:not(.active) { border-color: var(--pp-blue); color: var(--pp-blue); }
+
+  /* ── Detail info ─────────────────────────────── */
+  .detail-title { font-size: 2.2rem; font-weight: 800; color: var(--pp-navy); margin-bottom: 10px; line-height: 1.15; }
+  .detail-tagline { color: var(--pp-muted); font-size: 1rem; margin-bottom: 16px; line-height: 1.6; }
+
+  .detail-price-block {
+    background: var(--pp-gray);
+    border-radius: var(--radius);
+    padding: 20px 24px 10px;
+    margin-bottom: 20px;
+  }
+  .detail-price { font-size: 2.4rem; font-weight: 800; color: var(--pp-navy); line-height: 1; }
+  .detail-price .price-unit { font-size: 1rem; font-weight: 500; color: var(--pp-muted); }
+
+  .detail-options { display: flex; flex-direction: column; gap: 16px; margin-bottom: 20px; }
+  .detail-info .colour-options, .detail-info .storage-options { justify-content: flex-start; }
+
+  .detail-actions { display: flex; gap: 12px; margin-bottom: 16px; }
+
+  .highlights-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .highlights-list li {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 0.9rem; color: var(--pp-text);
+  }
+  .highlights-list li::before {
+    content: '✓';
+    display: flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px;
+    background: var(--pp-navy); color: #fff;
+    border-radius: 50%; font-size: 0.7rem; font-weight: 700; flex-shrink: 0;
+  }
+
+  /* ── Body grid ───────────────────────────────── */
+  .detail-body-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+    align-items: flex-start;
+  }
+
+  /* ── Spec table ──────────────────────────────── */
+  .spec-table-wrap { }
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .spec-table th, .spec-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid #E8EFF5; vertical-align: top; }
+  .spec-table th { color: var(--pp-muted); font-weight: 600; width: 38%; background: var(--pp-gray); }
+  .spec-table td { color: var(--pp-text); }
+  .spec-table tr:last-child th, .spec-table tr:last-child td { border-bottom: none; }
+
+  /* ── Plan chips ──────────────────────────────── */
+  .plan-chip {
+    display: inline-block;
+    padding: 6px 16px;
+    background: var(--pp-light);
+    color: var(--pp-navy);
+    border-radius: 50px;
+    font-size: 0.825rem;
+    font-weight: 600;
+    border: 1px solid #C8D8E8;
+    transition: all 0.15s ease;
+  }
+  .plan-chip:hover { background: var(--pp-navy); color: #fff; border-color: var(--pp-navy); }
+
+  /* ── Responsive ──────────────────────────────── */
+  @media (max-width: 860px) {
+    .detail-hero-inner, .detail-body-grid { grid-template-columns: 1fr; gap: 32px; }
+    .detail-title { font-size: 1.8rem; }
+    .detail-emoji { font-size: 6rem; }
+    /* Stacked columns: the card scrolls with the page, as before. */
+    .detail-visual { position: relative; top: auto; }
+  }
+  @media (max-width: 500px) {
+    .detail-actions { flex-direction: column; }
+  }

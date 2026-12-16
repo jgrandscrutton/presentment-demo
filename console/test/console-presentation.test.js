@@ -5,17 +5,13 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 
 const { createConsoleApp } = require('..');
+const { listen, closeServer, baseUrlOf } = require('./support/http');
+const { runPublicScripts } = require('./support/browser-scripts');
+const { sentinelRouter, emptyStore } = require('./support/fixtures');
 
 const ROOT = path.join(__dirname, '..');
-
-function sentinel(label) {
-  const router = express.Router();
-  router.get('/', (req, res) => res.type('text/plain').send(label));
-  return router;
-}
 
 function catalogDownApiRouter() {
   const router = express.Router();
@@ -42,21 +38,19 @@ async function startHost(t) {
   const app = express().use(createConsoleApp({
     routers: {
       payments: brokenDemoRouter(),
-      activity: sentinel('log'),
-      disputes: sentinel('disputes'),
-      readiness: sentinel('preflight'),
-      routingRules: sentinel('routes'),
-      transactionsApi: sentinel('ops'),
-      recurringApi: sentinel('recurring'),
+      activity: sentinelRouter('log'),
+      disputes: sentinelRouter('disputes'),
+      readiness: sentinelRouter('preflight'),
+      routingRules: sentinelRouter('routes'),
+      transactionsApi: sentinelRouter('ops'),
+      recurringApi: sentinelRouter('recurring'),
       api: catalogDownApiRouter(),
     },
-    store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
+    store: emptyStore(),
   }));
-  const server = await new Promise((resolve) => {
-    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
-  });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  return `http://127.0.0.1:${server.address().port}`;
+  const server = await listen(app);
+  t.after(() => closeServer(server));
+  return baseUrlOf(server);
 }
 
 test('browser 404 and 503 responses render the branded console page with a way back', async (t) => {
@@ -133,10 +127,7 @@ test('catalog-unavailable responses use plain words for API and text callers, ne
 });
 
 function loadCommonScript(target) {
-  const source = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'console', 'common.js'), 'utf8');
-  const context = vm.createContext(target);
-  vm.runInContext(source, context, { filename: 'common.js' });
-  return context;
+  return runPublicScripts(target, ['scripts/console/common.js']);
 }
 
 function fakeDocument() {
@@ -526,26 +517,24 @@ test('the console head loads the labels script after common.js, with the indigo 
 });
 
 test('the retired Start here hub is gone, and /demo opens Activity or the runner', async (t) => {
-  const paymentsRouter = require('../routes/payments');
+  const { createPaymentsRouter } = require('../routes/payments');
   const { ALSO_AVAILABLE } = require('../presentation/story');
   const app = express().use(createConsoleApp({
     routers: {
-      payments: paymentsRouter,
-      activity: sentinel('log'),
-      disputes: sentinel('disputes'),
-      readiness: sentinel('preflight'),
-      routingRules: sentinel('routes'),
-      transactionsApi: sentinel('ops'),
-      recurringApi: sentinel('recurring'),
-      api: sentinel('api'),
+      payments: createPaymentsRouter(),
+      activity: sentinelRouter('log'),
+      disputes: sentinelRouter('disputes'),
+      readiness: sentinelRouter('preflight'),
+      routingRules: sentinelRouter('routes'),
+      transactionsApi: sentinelRouter('ops'),
+      recurringApi: sentinelRouter('recurring'),
+      api: sentinelRouter('api'),
     },
-    store: { list: () => [], append() {}, appendIfAbsent() {}, get() {}, clear: () => 0 },
+    store: emptyStore(),
   }));
-  const server = await new Promise((resolve) => {
-    const candidate = app.listen(0, '127.0.0.1', () => resolve(candidate));
-  });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const server = await listen(app);
+  t.after(() => closeServer(server));
+  const base = baseUrlOf(server);
 
   const plain = await fetch(`${base}/demo`, { redirect: 'manual' });
   assert.equal(plain.status, 302);

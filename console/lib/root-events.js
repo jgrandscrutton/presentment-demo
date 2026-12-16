@@ -1,5 +1,10 @@
 'use strict';
 
+// Shared authority checks for the operations that start from a stored audit
+// event (disputes, transactions and recurring). Each *authority.js module
+// supplies its own shape rules and messages; this file owns the common order:
+// well-formed ID, stored event, catalog, then gateway identity.
+
 const { ApiProblem } = require('./http');
 
 const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
@@ -72,9 +77,27 @@ function assertCurrentGateway(event, state, { legacy = null, historicalMessage, 
   }
 }
 
+// Resolves a stored audit event into the trusted root of an action. `checkShape`
+// runs right after the event loads and before any catalog read, so each module's
+// type and stage refusals keep their place in the order. `readCatalog` maps the
+// service to `{ state, ... }`. Every failure is an ApiProblem.
+function requireRootEvent(eventId, service, store, {
+  noun,
+  retrySafe,
+  checkShape,
+  readCatalog,
+  legacy,
+  historicalMessage,
+}) {
+  const event = loadEvent(eventId, store, { noun, retrySafe });
+  if (checkShape) checkShape(event);
+  const catalog = readCatalog(service);
+  assertCurrentGateway(event, catalog.state, { legacy, historicalMessage, retrySafe });
+  return { event, ...catalog };
+}
+
 module.exports = {
   EVENT_ID_PATTERN,
-  assertCurrentGateway,
-  loadEvent,
   requireCatalogState,
+  requireRootEvent,
 };

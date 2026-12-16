@@ -1,3 +1,4 @@
+// The plans page and the plan detail pages, with the contract prices for fixed plans. Mounted at /plans.
 const express = require('express');
 const router = express.Router();
 const { fixedPlans, paygPlans, allPlans } = require('../../data/plans');

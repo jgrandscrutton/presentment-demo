@@ -7,7 +7,6 @@ const {
   assertPayPalSandboxStrategy,
   buildVerificationCases,
   parseVerifierArguments,
-  parseScenarioArguments,
   selectVerificationCases,
   verifyCase,
   verifyStage5Routes,
@@ -176,7 +175,7 @@ test('verification matrix proves payment method is not a routing input', () => {
 test('reviewed partial runs can select exact scenarios before any mutation', async () => {
   const cases = buildVerificationCases([account()]);
   const selectedId = 'verify-routing-gbp-one-time-paypal';
-  assert.deepEqual(parseScenarioArguments(['--scenario', selectedId]), [selectedId]);
+  assert.deepEqual(parseVerifierArguments(['--scenario', selectedId]).scenarioIds, [selectedId]);
   assert.deepEqual(
     parseVerifierArguments(['--allow-mocked-paypal', '--scenario', selectedId]),
     { scenarioIds: [selectedId], allowMockedPayPal: true }
@@ -187,7 +186,7 @@ test('reviewed partial runs can select exact scenarios before any mutation', asy
     /Unknown routing verification scenario/
   );
   assert.throws(
-    () => parseScenarioArguments(['--unknown']),
+    () => parseVerifierArguments(['--unknown']).scenarioIds,
     /Unknown routing verifier argument/
   );
 

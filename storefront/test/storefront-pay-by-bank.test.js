@@ -8,8 +8,7 @@ const device = devices[0];
 const sales = [], creates = [];
 let accounts = [{ id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' }];
 const customers = new Map();
-const missing = () => { throw Object.assign(new Error('Not found'), { type: 'notFoundError' }); };
-const CARD = 'tokencc_verified_8Hq3Zk1Wp7Rb4f2a';
+const { missing } = require('./support/gateways');
 const PAYPAL = 'tokenpp_approved_6Yt2Nq9Vc1Ld0a3b';
 const LOCAL = 'tokenlpm_approved_5Ff6Gg7Hh8Ii9j0k';
 const DECLINED = 'tokencc_verified_declined_0Aa1Bb2Cc3Dd';
@@ -47,42 +46,19 @@ const gateway = {
     },
   },
 };
-const gatewayPath = require.resolve('../config/braintree');
-require.cache[gatewayPath] = { id: gatewayPath, filename: gatewayPath, loaded: true, exports: gateway };
-process.env.MERCHANT_ACCOUNT_ID = '';
-process.env.PAYMENTS_DB_PATH = ':memory:';
-const app = require('../app');
-const { convertGbpAmount } = require('../../console/lib/money/demo-fx');
+const { convertGbpAmount } = require('../../console');
+const { startStorefront } = require('./support/storefront-app');
 
-let server;
-let base;
-before(async () => {
-  server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-after(async () => { await new Promise(resolve => server.close(resolve)); });
-
-function browser() {
-  let cookie;
-  return async function request(path, body) {
-    const response = await fetch(base + path, {
-      method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
-      headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';')[0];
-    const text = await response.text();
-    return { status: response.status, text, json: () => JSON.parse(text) };
-  };
-}
+let storefront;
+before(async () => { storefront = await startStorefront(gateway); });
+after(() => storefront.stop());
 
 async function quoteDevice(request, extra = {}) {
   return (await request('/api/storefront/quote', { kind: 'device', deviceId: device.id, storageIndex: 0, ...extra })).json();
 }
 
 test('pay by bank is not offered when no active EUR account exists', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const prepared = await quoteDevice(request);
   assert.equal(prepared.localPayment, undefined);
 });
@@ -90,7 +66,7 @@ test('pay by bank is not offered when no active EUR account exists', async () =>
 test('pay by bank quotes the EUR amount, starts the bank payment, and charges the quoted amount on the EUR account', async () => {
   accounts = [...accounts, { id: 'eur-sandbox', currencyIsoCode: 'EUR', status: 'active' }];
   try {
-    const request = browser();
+    const request = storefront.browser();
     const prepared = await quoteDevice(request);
     const local = prepared.localPayment;
     assert.deepEqual(local, { amount: convertGbpAmount(prepared.amount, 'EUR'), currency: 'EUR', rate: '1.18', methods: ['ideal', 'bancontact'] });
@@ -132,7 +108,7 @@ test('pay by bank quotes the EUR amount, starts the bank payment, and charges th
 test('pay by bank is never offered for plans, and local payments never vault or bill', async () => {
   accounts = [...accounts, { id: 'eur-sandbox', currencyIsoCode: 'EUR', status: 'active' }];
   try {
-    const request = browser();
+    const request = storefront.browser();
     const plan = (await request('/api/storefront/quote', { kind: 'plan', planId: 'basic', contractLengthId: '12month' })).json();
     assert.equal(plan.localPayment, undefined);
     const bank = (await quoteDevice(request));

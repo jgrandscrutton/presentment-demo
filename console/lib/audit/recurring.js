@@ -1,12 +1,18 @@
 'use strict';
 
+// Audit events for recurring billing: the vault, first-cycle and follow-up
+// transactions, subscription creation and cancellation, and the gateway-error
+// records written when a start or follow-up fails after Braintree was called.
+// Used by recurring/start, billing and actions.
+
 const {
   summarizeGatewayResult,
   summarizeSubscription,
   summarizeVaultResult,
 } = require('../braintree/result');
 const { publicDecision } = require('../intent');
-const { paymentMethodTypeFor } = require('../payments/payment-method');
+const { paymentMethodTypeFor } = require('../payments/payment-method-rules');
+const { threeDSecureAuditFields } = require('../three-d-secure');
 
 // Vault event (W9): the saved payment method and its verification.
 function appendVaultEvent(store, context, result, verification, customerId) {
@@ -24,13 +30,7 @@ function appendVaultEvent(store, context, result, verification, customerId) {
     paymentMethodVerified: verification.passed,
     paymentMethod: context.paymentMethod,
     paymentMethodType: paymentMethodTypeFor(context.paymentMethod),
-    threeDSecurePolicy: threeDSecure?.policy ?? null,
-    threeDSecureStatus: threeDSecure?.status ?? null,
-    liabilityShiftPossible: threeDSecure?.liabilityShiftPossible ?? null,
-    liabilityShifted: threeDSecure?.liabilityShifted ?? null,
-    threeDSecureEvidenceScope: threeDSecure?.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated:
-      threeDSecure?.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(threeDSecure),
     currency: verification.actualCurrency || context.decision.intent.currency,
     customerId,
     recurringModel: context.recurringModel,
@@ -70,13 +70,7 @@ function appendTransactionEvent({
     paymentMethod: context.paymentMethod,
     paymentMethodType: transaction?.paymentInstrumentType ||
       paymentMethodTypeFor(context.paymentMethod),
-    threeDSecurePolicy: threeDSecure?.policy ?? null,
-    threeDSecureStatus: threeDSecure?.status ?? null,
-    liabilityShiftPossible: threeDSecure?.liabilityShiftPossible ?? null,
-    liabilityShifted: threeDSecure?.liabilityShifted ?? null,
-    threeDSecureEvidenceScope: threeDSecure?.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated:
-      threeDSecure?.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(threeDSecure),
     amount: context.amount,
     currency: transaction?.currencyIsoCode || context.decision.intent.currency,
     outcome: result?.success === true && verification.passed ? 'succeeded' : 'failed',
@@ -134,13 +128,7 @@ function appendSubscriptionEvent({
     verified: verification.passed,
     paymentMethod: context.paymentMethod,
     paymentMethodType: paymentMethodTypeFor(context.paymentMethod),
-    threeDSecurePolicy: threeDSecure?.policy ?? null,
-    threeDSecureStatus: threeDSecure?.status ?? null,
-    liabilityShiftPossible: threeDSecure?.liabilityShiftPossible ?? null,
-    liabilityShifted: threeDSecure?.liabilityShifted ?? null,
-    threeDSecureEvidenceScope: threeDSecure?.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated:
-      threeDSecure?.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(threeDSecure),
     amount: summary?.price ?? context.amount ?? null,
     currency: context.currency,
     outcome:
@@ -188,19 +176,10 @@ function appendStartFailure(store, routeContext, { vaultEvent, customerId, billi
     verified: false,
     paymentMethod: routeContext.paymentMethod,
     paymentMethodType: paymentMethodTypeFor(routeContext.paymentMethod),
-    threeDSecurePolicy:
-      routeContext.threeDSecureVerification?.policy ??
-      routeContext.decision.account.threeDSecurePolicy,
-    threeDSecureStatus:
-      routeContext.threeDSecureVerification?.status ?? null,
-    liabilityShiftPossible:
-      routeContext.threeDSecureVerification?.liabilityShiftPossible ?? null,
-    liabilityShifted:
-      routeContext.threeDSecureVerification?.liabilityShifted ?? null,
-    threeDSecureEvidenceScope:
-      routeContext.threeDSecureVerification?.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated:
-      routeContext.threeDSecureVerification?.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(
+      routeContext.threeDSecureVerification,
+      routeContext.decision.account.threeDSecurePolicy
+    ),
     amount: routeContext.amount,
     currency: routeContext.decision.intent.currency,
     outcome: 'gateway_error',
@@ -245,15 +224,7 @@ function appendVaultedSaleFailure(store, {
     verified: false,
     paymentMethod: context.paymentMethod,
     paymentMethodType: paymentMethodTypeFor(context.paymentMethod),
-    threeDSecurePolicy: threeDSecureVerification?.policy ?? null,
-    threeDSecureStatus: threeDSecureVerification?.status ?? null,
-    liabilityShiftPossible:
-      threeDSecureVerification?.liabilityShiftPossible ?? null,
-    liabilityShifted: threeDSecureVerification?.liabilityShifted ?? null,
-    threeDSecureEvidenceScope:
-      threeDSecureVerification?.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated:
-      threeDSecureVerification?.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(threeDSecureVerification),
     amount: context.amount,
     currency: context.currency,
     outcome: 'gateway_error',
@@ -281,18 +252,7 @@ function appendCancelFailure(store, context, error) {
     verified: false,
     paymentMethod: context.paymentMethod,
     paymentMethodType: paymentMethodTypeFor(context.paymentMethod),
-    threeDSecurePolicy:
-      context.threeDSecureVerification?.policy ?? null,
-    threeDSecureStatus:
-      context.threeDSecureVerification?.status ?? null,
-    liabilityShiftPossible:
-      context.threeDSecureVerification?.liabilityShiftPossible ?? null,
-    liabilityShifted:
-      context.threeDSecureVerification?.liabilityShifted ?? null,
-    threeDSecureEvidenceScope:
-      context.threeDSecureVerification?.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated:
-      context.threeDSecureVerification?.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(context.threeDSecureVerification),
     amount: context.amount,
     currency: context.currency,
     outcome: 'gateway_error',

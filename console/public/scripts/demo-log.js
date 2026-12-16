@@ -1,8 +1,15 @@
+/*
+ * The Activity log on /demo/log: the live Braintree status and the allowed
+ * actions (capture, void, settle, refund) for each operable row. A classic
+ * script loaded by console/views/activity.hbs.
+ */
 (() => {
   'use strict';
 
-  // The shared wording, loaded by console/head before this script.
+  // The shared wording and the console's JSON call and status writer, all loaded
+  // by console/head before this script.
   const MerchantLabels = window.MerchantLabels;
+  const { requestJson, setStatusText } = window.MerchantDemo;
   const entries = [...document.querySelectorAll(
     '.transaction-log-entry[data-operable="true"]'
   )];
@@ -17,10 +24,6 @@
     }
   }
 
-  function sentenceCase(text) {
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-
   function plainLiveStatus(rawStatus) {
     const key = String(rawStatus || '').trim().toLowerCase();
     if (key === '') return 'Unknown';
@@ -28,28 +31,10 @@
     return MerchantLabels.statusLabel(key);
   }
 
-  async function requestJson(url, options) {
-    const response = await fetch(url, options);
-    let payload;
-    let readable = true;
-    try {
-      payload = await response.json();
-    } catch {
-      readable = false;
-      payload = {
-        success: false,
-        error: { message: 'The server returned an unreadable response.' },
-      };
-    }
-    return { response, payload, readable };
-  }
-
   function setStatus(entry, message, state = '') {
     const status = entry.querySelector('[data-live-status]');
     if (!status) return;
-    status.textContent = message;
-    if (state) status.dataset.state = state;
-    else delete status.dataset.state;
+    setStatusText(status, message, state);
   }
 
   function setBusy(entry, busy) {
@@ -177,7 +162,7 @@
       const warning = payload.audit?.persisted === false
         ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
         : '';
-      setStatus(entry, `${sentenceCase(action)} succeeded.${warning}`, warning ? 'error' : 'success');
+      setStatus(entry, `${MerchantLabels.sentenceCase(action)} succeeded.${warning}`, warning ? 'error' : 'success');
       if (warning) return;
       window.location.reload();
     } catch (error) {

@@ -1,5 +1,6 @@
+{{!-- Run a payment (/demo/payments): the scenario presets, the payment form, the routing proof and the narration. Rendered by console/routes/payments.js; demo.js drives the page. --}}
 {{> console/head stylesheet="demo" description="A sandbox demonstration of server-side payment routing across Braintree merchant accounts."}}
-<body class="routing-demo" data-catalog-available="{{catalogAvailable}}" data-catalog-status="{{catalogStatus}}">
+<body class="routing-demo" data-catalog-available="{{catalogAvailable}}">
   {{> console/header current="payments" skipHref="#runner" skipLabel="Skip to the payment runner"}}
 
   <main id="main">
@@ -35,7 +36,7 @@
               <summary>More payment types <small>{{morePresets.length}} more, such as disputes. Each sets the amount and the expected result. You type the test card.</small></summary>
               <div class="scenario-presets" role="group" aria-label="More payment presets">
                 {{#each morePresets}}
-              {{> runner/preset-button}}
+                {{> runner/preset-button}}
                 {{/each}}
               </div>
             </details>
@@ -77,9 +78,7 @@
                         data-demo-amount="{{demoAmount}}"
                         data-demo-rate="{{demoRate}}"
                         data-processor-declined-amount="{{processorDeclinedAmount}}"
-                        data-gateway-rejected-amount="{{gatewayRejectedAmount}}"
-                        data-low-value-exemption-limit="{{lowValueExemptionLimit}}"
-                        data-unsupported="{{unsupported}}"{{#if (eq code ../initialCurrency)}} selected{{/if}}>{{label}}</option>
+                        data-gateway-rejected-amount="{{gatewayRejectedAmount}}"{{#if (eq code ../initialCurrency)}} selected{{/if}}>{{label}}</option>
                     {{/each}}
                   {{else}}
                     <option value="">Unavailable</option>
@@ -120,13 +119,10 @@
               <label>
                 <span>Simulate the result</span>
                 <select id="expected-outcome" name="expectedOutcome" {{#unless catalogAvailable}}disabled{{/unless}}>
-                  <option value="approved"{{#if (eq initialExpectedOutcome "approved")}} selected{{/if}}>Approved</option>
-                  <option value="processor_declined"{{#if (eq initialExpectedOutcome "processor_declined")}} selected{{/if}}>Declined by the bank</option>
-                  <option value="gateway_rejected"{{#if (eq initialExpectedOutcome "gateway_rejected")}} selected{{/if}}>Rejected by Braintree</option>
+                  {{#each outcomeOptions}}<option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>{{/each}}
                 </select>
               </label>
             </div>
-
 
             <section id="recurring-options" class="recurring-options" aria-labelledby="recurring-options-title" hidden>
               <div class="recurring-options-heading">
@@ -343,6 +339,9 @@
   <script src="https://js.braintreegateway.com/web/3.148.0/js/three-d-secure.min.js"></script>
   <script src="https://js.braintreegateway.com/web/3.148.0/js/paypal-checkout.min.js"></script>
   <script src="https://js.braintreegateway.com/web/3.148.0/js/data-collector.min.js"></script>
+  <script src="/scripts/payments/narration.js"></script>
+  <script src="/scripts/payments/expected-returned.js"></script>
+  <script src="/scripts/payments/card-copy.js"></script>
   <script src="/scripts/demo.js"></script>
 </body>
 </html>

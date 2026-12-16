@@ -1,8 +1,14 @@
 'use strict';
 
+// Dispute status, the accept, evidence and finalise actions, and the sample
+// notifications. Every action re-reads the dispute from Braintree and must pass
+// the trusted context from disputes/authority.js. Used by routes/disputes.js.
+// Disputes API discovery lives in disputes/discovery.js.
+
 const crypto = require('node:crypto');
 
-const { ApiProblem, normalizeStatus } = require('../http');
+const { ApiProblem, logUnexpectedError, normalizeStatus } = require('../http');
+const { recordAuditEvent } = require('../audit/record-audit');
 const { activeAccount, readCatalogState } = require('../catalog-access');
 const { requireCatalogState } = require('../root-events');
 const {
@@ -123,9 +129,7 @@ async function getDisputeStatus({ gateway, catalog, store, logger, eventId }) {
       }),
     };
   } catch (error) {
-    if (!(error instanceof ApiProblem)) {
-      logger.error('Dispute status error:', error?.name ?? 'Error');
-    }
+    logUnexpectedError(logger, 'Dispute status error:', error);
     throw error;
   }
 }
@@ -223,18 +227,12 @@ async function runDisputeAction({ gateway, catalog, store, logger, locks, eventI
     operationConfirmed = true;
 
     const after = await findLiveDispute(client, context);
-    let auditEventId = null;
-    let audit = { persisted: true };
-    try {
-      auditEventId = appendActionAudit(store, context, action, after, true).id;
-    } catch (auditError) {
-      logger.error('Dispute action audit error:', auditError?.name ?? 'Error');
-      audit = {
-        persisted: false,
-        warning:
-          'Braintree returned a result, but the local audit event could not be saved. Do not retry; inspect the Sandbox Control Panel.',
-      };
-    }
+    const { auditEventId, audit } = recordAuditEvent(
+      logger,
+      'Dispute action audit error:',
+      () => appendActionAudit(store, context, action, after, true),
+      'Braintree returned a result, but the local audit event could not be saved. Do not retry; inspect the Sandbox Control Panel.'
+    );
 
     // Evidence that just succeeded is audited above, so it counts as submitted.
     const evidenceSubmitted = action === 'evidence' || hasSubmittedEvidence(store, context.disputeId);
@@ -250,9 +248,7 @@ async function runDisputeAction({ gateway, catalog, store, logger, locks, eventI
       retrySafe: false,
     };
   } catch (error) {
-    if (!(error instanceof ApiProblem)) {
-      logger.error('Dispute action error:', error?.name ?? 'Error');
-    }
+    logUnexpectedError(logger, 'Dispute action error:', error);
     if (operationConfirmed && context) {
       throw new ApiProblem(
         502,
@@ -367,9 +363,7 @@ async function runDisputeCheck({ gateway, catalog, store, logger }) {
       }
     } catch (error) {
       failedSearches += 1;
-      if (!(error instanceof ApiProblem)) {
-        logger.error('Dispute check search error:', error?.name ?? 'Error');
-      }
+      logUnexpectedError(logger, 'Dispute check search error:', error);
     }
   }
   if (candidates.length > 0 && searched === 0) {
@@ -442,12 +436,9 @@ async function runSampleWebhook({ gateway, catalog, store, kind, randomHex = () 
 module.exports = {
   MAX_CHECKED_TRANSACTIONS,
   activityRows,
-  appendActionAudit,
   getDisputeStatus,
-  hasSubmittedEvidence,
   recentLinkedTransactions,
   runDisputeAction,
   runDisputeCheck,
   runSampleWebhook,
-  validateActionInput,
 };

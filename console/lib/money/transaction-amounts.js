@@ -1,6 +1,11 @@
 'use strict';
 
+// Parsing, subtraction and validation of the amounts an operator types into a
+// transaction action (refund, capture, void). Used by lib/transactions and the
+// transaction routes.
+
 const {
+  amountPatternFor,
   amountText,
   formatMinorUnits,
   getCurrencyDecimalPlaces,
@@ -12,9 +17,7 @@ function parseAmount(value, currency, { allowZero = false } = {}) {
   const normalizedCurrency = normalizeCurrencyCode(currency);
   const decimalPlaces = getCurrencyDecimalPlaces(normalizedCurrency);
   const text = amountText(value);
-  const pattern = decimalPlaces === 0 ? /^\d+$/ : /^\d+(?:\.\d{1,2})?$/;
-
-  if (!pattern.test(text)) {
+  if (!amountPatternFor(decimalPlaces).test(text)) {
     throw new TypeError(
       decimalPlaces === 0
         ? `${normalizedCurrency} amounts must be whole numbers.`

@@ -1,9 +1,10 @@
 'use strict';
 
+// The local event log: persistence, locking, redaction on write and load, and the duplicate check.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const {
@@ -11,11 +12,11 @@ const {
   createEventStore,
 } = require('../lib/events/store');
 const { REDACTED } = require('../lib/inspector/redact');
+const { tempDirectory } = require('./support/temp');
 
 function temporaryStore(t, overrides = {}) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'presentment-events-'));
+  const directory = tempDirectory(t, 'presentment-events-');
   const filePath = path.join(directory, 'nested', 'events.json');
-  t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
 
   return {
     directory,
@@ -156,9 +157,8 @@ test('events survive a new store instance and clear is persisted', (t) => {
 });
 
 test('multiple store instances append without overwriting one another', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'presentment-events-shared-'));
+  const directory = tempDirectory(t, 'presentment-events-shared-');
   const filePath = path.join(directory, 'events.json');
-  t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
 
   const firstStore = createEventStore({
     filePath,
@@ -187,9 +187,8 @@ test('multiple store instances append without overwriting one another', (t) => {
 });
 
 test('appendIfAbsent makes the duplicate decision atomically across store instances', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'presentment-events-dedupe-'));
+  const directory = tempDirectory(t, 'presentment-events-dedupe-');
   const filePath = path.join(directory, 'events.json');
-  t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
 
   const firstStore = createEventStore({
     filePath,
@@ -268,9 +267,8 @@ test('append gets gateway identity from the store and cannot be spoofed by event
 });
 
 test('existing events without gateway metadata remain unchanged', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'presentment-events-legacy-'));
+  const directory = tempDirectory(t, 'presentment-events-legacy-');
   const filePath = path.join(directory, 'events.json');
-  t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
 
   const legacyEvent = {
     id: 'legacy-event',
@@ -299,9 +297,8 @@ test('existing events without gateway metadata remain unchanged', (t) => {
 });
 
 test('constructor fails loudly for malformed or invalid persisted data', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'presentment-events-invalid-'));
+  const directory = tempDirectory(t, 'presentment-events-invalid-');
   const filePath = path.join(directory, 'events.json');
-  t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
 
   fs.writeFileSync(filePath, '{not-json', 'utf8');
   assert.throws(() => createEventStore({ filePath }), /Could not parse event store/);

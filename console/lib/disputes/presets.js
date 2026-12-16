@@ -1,5 +1,9 @@
 'use strict';
 
+// Reads the dispute-related parts of the demo presets (the chargeback preset id,
+// the home currency and sale titles) for the Disputes page. Used by
+// disputes/service.js and routes/disputes.js.
+
 const { buildDemoScenarios } = require('../demo/scenarios');
 
 // The runner's own preset list, read at request time. The chargeback preset id,

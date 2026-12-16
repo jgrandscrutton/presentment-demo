@@ -1,11 +1,13 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
 const express = require('express');
 const session = require('express-session');
 const devices = require('../../data/devices');
 const paymentRouter = require('../routes/storefront-payment');
 const { createPaymentStore } = require('../services/payment-store');
+const { missing } = require('./support/gateways');
+const { startStorefront } = require('./support/storefront-app');
+const { listen, close, createBrowser, rawRequest } = require('./support/http');
 
 // The gateway stub is installed before the app loads, so no test ever reaches Braintree.
 const device = devices[0];
@@ -14,7 +16,6 @@ const RETURNING_ID = 'bt-customer-jordan';
 const clientTokens = [], customerCreates = [], sales = [];
 const customers = new Map();
 let failCustomerCreate = false;
-const missing = () => { throw Object.assign(new Error('Not found'), { type: 'notFoundError' }); };
 function stubGateway() {
   return {
     merchantAccount: { all: callback => callback(null, [{ id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' }]), find: async () => ({ id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' }) },
@@ -39,53 +40,13 @@ function stubGateway() {
 }
 
 const gateway = stubGateway();
-const gatewayPath = require.resolve('../config/braintree');
-require.cache[gatewayPath] = { id: gatewayPath, filename: gatewayPath, loaded: true, exports: gateway };
-process.env.MERCHANT_ACCOUNT_ID = '';
-process.env.PAYMENTS_DB_PATH = ':memory:';
-const app = require('../app');
-const { store } = require('../config/payment-runtime');
-let server;
-let base;
+let storefront;
+let store;
 before(async () => {
-  server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
-  base = `http://127.0.0.1:${server.address().port}`;
+  storefront = await startStorefront(gateway);
+  ({ store } = require('../config/payment-runtime'));
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); });
-
-// A browser keeps one session cookie, as a shopper's browser does.
-function browser(baseUrl = base) {
-  let cookie;
-  return async function request(path, body) {
-    const response = await fetch(baseUrl + path, {
-      method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
-      headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';')[0];
-    const text = await response.text();
-    return { status: response.status, location: response.headers.get('location'), text, json: () => JSON.parse(text) };
-  };
-}
-
-// Raw requests let a test choose the Host and forwarding headers, as a tunnel or another computer on the network would send them.
-function rawRequest(path, { method = 'GET', headers = {}, body } = {}) {
-  const payload = body === undefined ? undefined : JSON.stringify(body);
-  return new Promise((resolve, reject) => {
-    const outgoing = http.request({
-      host: '127.0.0.1', port: server.address().port, path, method,
-      headers: { ...(payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }), ...headers },
-    }, response => {
-      let text = '';
-      response.on('data', chunk => { text += chunk; });
-      response.on('end', () => resolve({ status: response.statusCode, text }));
-    });
-    outgoing.on('error', reject);
-    if (payload !== undefined) outgoing.write(payload);
-    outgoing.end();
-  });
-}
+after(() => storefront.stop());
 
 // Captures everything the server writes to the console while the work runs, so card data can be checked for.
 async function captureConsole(work) {
@@ -99,7 +60,7 @@ async function captureConsole(work) {
 }
 
 test('a new shopper starts as a guest, with no saved methods and no Sandbox customer', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const persona = (await request('/api/storefront/persona')).json();
   assert.equal(persona.mode, 'guest');
   assert.equal(persona.signedIn, false);
@@ -109,7 +70,7 @@ test('a new shopper starts as a guest, with no saved methods and no Sandbox cust
 });
 
 test('the first switch to returning creates the Sandbox customer with the 2701 test card, and never logs the card', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const { result: switched, output } = await captureConsole(() => request('/api/storefront/persona', { mode: 'returning' }));
   assert.equal(switched.status, 200);
   const view = switched.json();
@@ -134,7 +95,7 @@ test('the first switch to returning creates the Sandbox customer with the 2701 t
 });
 
 test('later switches to returning reuse the customer, and the client token carries its id', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'guest' });
   const again = await request('/api/storefront/persona', { mode: 'returning' });
   assert.equal(again.status, 200);
@@ -145,7 +106,7 @@ test('later switches to returning reuse the customer, and the client token carri
 });
 
 test('first-time and guest shoppers never inherit the returning customer', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const firstTime = (await request('/api/storefront/persona', { mode: 'first-time' })).json();
   assert.equal(firstTime.mode, 'first-time');
   assert.equal(firstTime.name, 'Alex Morgan');
@@ -165,7 +126,7 @@ test('first-time and guest shoppers never inherit the returning customer', async
 });
 
 test('an unknown persona is refused and the shopper keeps their current one', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'first-time' });
   const refused = await request('/api/storefront/persona', { mode: 'admin' });
   assert.equal(refused.status, 400);
@@ -173,7 +134,7 @@ test('an unknown persona is refused and the shopper keeps their current one', as
 });
 
 test('a signed-in customer skips the account step and goes straight to payment, with the details shown', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'returning' });
   assert.equal((await request('/cart/add', { deviceId: device.id, storageIndex: 0, colour: device.colours[0] })).status, 200);
 
@@ -198,7 +159,7 @@ test('a signed-in customer skips the account step and goes straight to payment, 
 });
 
 test('guest checkout asks for an email, and the signed-in details are cleared on switching', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'first-time' });
   await request('/cart/add', { deviceId: device.id, storageIndex: 0, colour: device.colours[0] });
   assert.equal((await request('/checkout')).location, '/checkout/payment', 'the first-time customer is signed in, so payment comes first');
@@ -218,9 +179,9 @@ test('a failed Sandbox provisioning shows a plain error and leaves the session o
   isolated.use(express.json());
   isolated.use(session({ secret: 'test-only', resave: false, saveUninitialized: false }));
   isolated.use('/api/storefront', paymentRouter(isolatedGateway, { store: isolatedStore }));
-  const instance = await new Promise(resolve => { const listening = isolated.listen(0, '127.0.0.1', () => resolve(listening)); });
+  const server = await listen(isolated);
   try {
-    const request = browser(`http://127.0.0.1:${instance.address().port}`);
+    const request = createBrowser(`http://127.0.0.1:${server.address().port}`);
     const previous = (await request('/api/storefront/persona')).json();
     const count = customerCreates.length;
     const { result: failed, output } = await captureConsole(() => request('/api/storefront/persona', { mode: 'returning' }));
@@ -231,7 +192,7 @@ test('a failed Sandbox provisioning shows a plain error and leaves the session o
     assert.equal(customerCreates.length, count + 1);
     assert.deepEqual((await request('/api/storefront/persona')).json(), previous, 'the session stays on the previous persona');
     assert.equal(isolatedStore.get('customer', 'demo-returning-customer', 'demo-returning-customer'), undefined, 'no ready customer is stored');
-  } finally { await new Promise(resolve => instance.close(resolve)); }
+  } finally { await close(server); }
 });
 
 test('provisioning creates no billing agreements', () => {
@@ -240,7 +201,7 @@ test('provisioning creates no billing agreements', () => {
 
 // Guests never vault: the checkout hides the save box, and a posted flag must not save a card either.
 test('a guest checkout never saves a card, even when the request asks for it', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'guest' });
   const quoted = (await request('/api/storefront/quote', { kind: 'device', deviceId: device.id, storageIndex: 0, colour: device.colours[0] })).json();
   const creates = customerCreates.length, saleCount = sales.length;
@@ -254,7 +215,7 @@ test('a guest checkout never saves a card, even when the request asks for it', a
 
 // Positive control for the test above: a signed-in shopper who ticks save does get a vaulted card.
 test('a first-time customer who ticks save gets a Braintree customer and a vaulted card', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'first-time' });
   const quoted = (await request('/api/storefront/quote', { kind: 'device', deviceId: device.id, storageIndex: 0, colour: device.colours[0] })).json();
   const creates = customerCreates.length;
@@ -266,7 +227,7 @@ test('a first-time customer who ticks save gets a Braintree customer and a vault
 });
 
 test('a guest cannot start a plan, because plans always save a payment method', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'guest' });
   const quoted = (await request('/api/storefront/quote', { kind: 'plan', planId: 'basic', contractLengthId: '12month' })).json();
   assert.ok(quoted.id, 'the guest can see the plan quote');
@@ -279,22 +240,22 @@ test('a guest cannot start a plan, because plans always save a payment method', 
 });
 
 test('a remote visitor cannot switch the shared shopper, but can still read it', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/api/storefront/persona', { mode: 'first-time' });
   const count = customerCreates.length;
-  const hostRefused = await rawRequest('/api/storefront/persona', { method: 'POST', headers: { host: 'demo.example.ngrok.app' }, body: { mode: 'returning' } });
-  const forwardedRefused = await rawRequest('/api/storefront/persona', { method: 'POST', headers: { host: '127.0.0.1', 'x-forwarded-for': '203.0.113.9' }, body: { mode: 'returning' } });
+  const hostRefused = await rawRequest(storefront.port, '/api/storefront/persona', { method: 'POST', headers: { host: 'demo.example.ngrok.app' }, body: { mode: 'returning' } });
+  const forwardedRefused = await rawRequest(storefront.port, '/api/storefront/persona', { method: 'POST', headers: { host: '127.0.0.1', 'x-forwarded-for': '203.0.113.9' }, body: { mode: 'returning' } });
   assert.equal(hostRefused.status, 403);
   assert.equal(forwardedRefused.status, 403);
   assert.equal(customerCreates.length, count, 'the returning customer is not provisioned from a remote request');
-  const readable = await rawRequest('/api/storefront/persona', { headers: { host: 'demo.example.ngrok.app' } });
+  const readable = await rawRequest(storefront.port, '/api/storefront/persona', { headers: { host: 'demo.example.ngrok.app' } });
   assert.equal(readable.status, 200);
   assert.equal(JSON.parse(readable.text).mode, 'guest', 'a remote visitor sees a fresh session, not the presenter\'s');
   assert.equal((await request('/api/storefront/persona')).json().mode, 'first-time', 'the presenter keeps their persona');
 });
 
 test('Back on the payment page goes to the basket for a signed-in customer, and to shipping for a guest', async () => {
-  const guest = browser();
+  const guest = storefront.browser();
   await guest('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   await guest('/checkout/account', { email: 'buyer@example.test' });
   await guest('/checkout/shipping', { firstName: 'Test', lastName: 'Buyer', line1: '1 Test Road', city: 'London', postcode: 'SW1A 1AA', country: 'GB' });
@@ -302,7 +263,7 @@ test('Back on the payment page goes to the basket for a signed-in customer, and 
   assert.equal(guestPayment.status, 200);
   assert.match(guestPayment.text, /<a href="\/checkout\/shipping" class="btn btn-outline">Back<\/a>/, 'a guest goes back to shipping');
 
-  const shopper = browser();
+  const shopper = storefront.browser();
   assert.equal((await shopper('/api/storefront/persona', { mode: 'first-time' })).status, 200);
   await shopper('/cart/add', { deviceId: 'iphone-16-pro', storageIndex: 0, colour: 'Black Titanium' });
   const signedIn = await shopper('/checkout/payment');

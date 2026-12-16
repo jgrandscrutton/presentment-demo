@@ -1,3 +1,5 @@
+// The storefront's device catalogue: specs, colours, storage options and upfront prices, in pounds.
+// Read by the device routes, the home page and storefront-quote.js, which prices every order from here.
 const devices = [
   {
     id: 'iphone-16-pro',

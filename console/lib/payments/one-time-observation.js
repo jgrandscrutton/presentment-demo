@@ -1,6 +1,11 @@
 'use strict';
 
+// Turns a completed one-time sale into the persisted transaction event and the
+// response. Used by one-time-payment.js. The local write is the only side
+// effect besides logging, and only verified results come back as success.
+
 const { ApiProblem } = require('../http');
+const { recordAuditEvent } = require('../audit/record-audit');
 const {
   buildSandboxTransactionUrl,
   summarizeGatewayResult,
@@ -80,6 +85,28 @@ function appendOneTimeGatewayError(store, {
   });
 }
 
+// The persisted outcome label. A verified match is "approved" (or "authorized"
+// for authorise-only); a mismatch with a real transaction is "failed" when
+// verification failed, and "expected_*" or "unexpected_*" otherwise.
+function observedOutcome({
+  observationSucceeded,
+  actualOutcome,
+  transactionMode,
+  hasTransaction,
+  routeVerified,
+  paymentMethodVerified,
+  threeDSecureVerified,
+}) {
+  if (observationSucceeded) {
+    if (actualOutcome !== 'approved') return `expected_${actualOutcome}`;
+    return transactionMode === 'authorize_only' ? 'authorized' : 'succeeded';
+  }
+  if (hasTransaction && !(routeVerified && paymentMethodVerified && threeDSecureVerified)) {
+    return 'failed';
+  }
+  return `unexpected_${actualOutcome}`;
+}
+
 // Records and answers a completed sale. Returns `{ status, body }` for the
 // success and unexpected-outcome responses, and throws an ApiProblem for the
 // verification failures. The local write is the only side effect besides logging.
@@ -131,11 +158,10 @@ function recordOneTimeObservation({
     paymentMethodVerified &&
     threeDSecureVerified;
   const controlPanelUrl = buildSandboxTransactionUrl(merchantId, transactionId);
-  let auditEventId = null;
-  let audit = { persisted: true };
-
-  try {
-    const event = store.append({
+  const { auditEventId, audit } = recordAuditEvent(
+    logger,
+    'Transaction audit persistence error:',
+    () => store.append({
       type: 'transaction',
       stage: 2,
       endpoint: 'payments/one-time',
@@ -159,17 +185,15 @@ function recordOneTimeObservation({
       transactionStatus,
       request: safeRequest,
       response: braintreeResult,
-      outcome: observationSucceeded
-        ? actualOutcome === 'approved'
-          ? safeRequest.transactionMode === 'authorize_only'
-            ? 'authorized'
-            : 'succeeded'
-          : `expected_${actualOutcome}`
-        : result?.transaction && (
-            !routeVerified || !paymentMethodVerified || !threeDSecureVerified
-          )
-          ? 'failed'
-          : `unexpected_${actualOutcome}`,
+      outcome: observedOutcome({
+        observationSucceeded,
+        actualOutcome,
+        transactionMode: safeRequest.transactionMode,
+        hasTransaction: Boolean(result?.transaction),
+        routeVerified,
+        paymentMethodVerified,
+        threeDSecureVerified,
+      }),
       route: publicDecision(decision),
       verification,
       currencyVerification,
@@ -177,16 +201,9 @@ function recordOneTimeObservation({
       threeDSecureVerification,
       demoOutcome,
       braintreeResult,
-    });
-    auditEventId = event.id;
-  } catch (error) {
-    logger.error('Transaction audit persistence error:', error?.name ?? 'Error');
-    audit = {
-      persisted: false,
-      warning:
-        'Braintree returned a transaction result, but the local audit event could not be saved. Do not retry a successful payment.',
-    };
-  }
+    }),
+    'Braintree returned a transaction result, but the local audit event could not be saved. Do not retry a successful payment.'
+  );
 
   const payload = {
     success: observationSucceeded,

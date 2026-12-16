@@ -1,5 +1,7 @@
 'use strict';
 
+// Redaction rules for card data, nonces, tokens and contact details.
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

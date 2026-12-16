@@ -1,13 +1,13 @@
 'use strict';
 
+// Trusted context for transaction status and actions: the original sale event
+// whose route was verified on the current gateway. Every failure is an ApiProblem.
+
 const { ApiProblem } = require('../http');
 const { activeAccount } = require('../catalog-access');
-const { assertCurrentGateway, loadEvent, requireCatalogState } = require('../root-events');
+const { requireCatalogState, requireRootEvent } = require('../root-events');
 
-// Resolves an original transaction audit event into the trusted context used
-// by status and action requests. Every failure is an ApiProblem.
-function requireRootContext(eventId, service, store) {
-  const event = loadEvent(eventId, store, { noun: 'transaction audit event' });
+function assertTransactionRootShape(event) {
   if (event.type !== 'transaction' || event.relatedEventId) {
     throw new ApiProblem(
       409,
@@ -15,12 +15,18 @@ function requireRootContext(eventId, service, store) {
       'Actions can only start from an original transaction event, not a route or follow-up event.'
     );
   }
+}
 
-  const { state } = requireCatalogState(service, {
-    requireGatewayString: true,
-    message: 'Merchant account discovery is unavailable. Refresh the gateway catalog before operating on a transaction.',
-  });
-  assertCurrentGateway(event, state, {
+// Resolves an original transaction audit event into the trusted context used
+// by status and action requests.
+function requireRootContext(eventId, service, store) {
+  const { event, state } = requireRootEvent(eventId, service, store, {
+    noun: 'transaction audit event',
+    checkShape: assertTransactionRootShape,
+    readCatalog: (catalog) => requireCatalogState(catalog, {
+      requireGatewayString: true,
+      message: 'Merchant account discovery is unavailable. Refresh the gateway catalog before operating on a transaction.',
+    }),
     legacy: { message: 'This legacy event has no gateway identity and is read-only.' },
     historicalMessage: 'This transaction belongs to a different gateway configuration and is read-only.',
   });

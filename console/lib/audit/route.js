@@ -1,6 +1,10 @@
 'use strict';
 
+// Audit events written by the payment routes: route resolution (every request
+// that reaches a route) and 3D Secure blocks. Used by payments and recurring.
+
 const { publicDecision } = require('../intent');
+const { threeDSecureAuditFields } = require('../three-d-secure');
 
 // Route-resolution event. Written before any validation that can reject the
 // request, so every resolved route leaves a local trace.
@@ -59,12 +63,7 @@ function appendThreeDSecureBlockedEvent(store, {
     resolvedMerchantAccountId: decision.account.merchantAccountId,
     verified: false,
     paymentMethodType: paymentMethod,
-    threeDSecurePolicy: verification.policy,
-    threeDSecureStatus: verification.status,
-    liabilityShiftPossible: verification.liabilityShiftPossible,
-    liabilityShifted: verification.liabilityShifted,
-    threeDSecureEvidenceScope: verification.evidenceScope ?? null,
-    transactionThreeDSecureAuthenticated: verification.transactionAuthenticated ?? null,
+    ...threeDSecureAuditFields(verification),
     amount: amount ?? null,
     currency: decision.intent.currency,
     outcome: 'blocked',

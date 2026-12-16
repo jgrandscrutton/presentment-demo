@@ -1208,15 +1208,6 @@
   .paypal-actions {
     flex: 1 1 100%;
   }
-
-  .account-title-row {
-    flex-direction: column;
-  }
-
-  .routing-demo .account-meta > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
 }
 
 /* The four lead presets fill one row from tablet width up; the narrower

@@ -1,7 +1,12 @@
 'use strict';
 
+// Links from console rows to the Braintree Sandbox dashboard. Returns null unless
+// both IDs are safe identifiers, so a stored value can never build a foreign URL.
+// Used through ./result.js.
+
+const { SAFE_IDENTIFIER_PATTERN } = require('../values');
+
 const SANDBOX_BASE_URL = 'https://sandbox.braintreegateway.com';
-const SAFE_IDENTIFIER_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 function buildSandboxResourceUrl(merchantId, collection, resourceId) {
   if (

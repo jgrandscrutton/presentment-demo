@@ -1,5 +1,11 @@
 'use strict';
 
+/**
+ * Console JSON API under /api/demo: catalogue refresh, route preview, client token
+ * and the one-time payment. The Run a payment page's scripts call these routes.
+ * Gateway work goes through lib/payments; this file parses input and answers.
+ */
+
 const crypto = require('node:crypto');
 const express = require('express');
 
@@ -141,7 +147,6 @@ function createApiRouter({
   return router;
 }
 
-const router = createApiRouter();
-router.createApiRouter = createApiRouter;
-
-module.exports = router;
+module.exports = {
+  createApiRouter,
+};

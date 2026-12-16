@@ -6,49 +6,16 @@ const devices = require('../../data/devices');
 const { fixedPlans, allPlans } = require('../../data/plans');
 const { formatMoney } = require('../services/format');
 const { consentText, quote } = require('../services/storefront-quote');
-
-// Preview-only gateway: these tests never call Braintree or PayPal.
-const account = { id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' };
-const gateway = {
-  merchantAccount: { all: callback => callback(null, [account]), find: async () => account },
-  clientToken: { generate: async () => ({ clientToken: 'test-client-token' }) },
-  webhookNotification: { parse: async () => { throw new Error('Invalid signature'); } },
-};
-const gatewayPath = require.resolve('../config/braintree');
-require.cache[gatewayPath] = { id: gatewayPath, filename: gatewayPath, loaded: true, exports: gateway };
-process.env.MERCHANT_ACCOUNT_ID = '';
-process.env.PAYMENTS_DB_PATH = ':memory:';
-const app = require('../app');
+const { previewGateway } = require('./support/gateways');
+const { startStorefront } = require('./support/storefront-app');
 
 const ROOT = path.join(__dirname, '..');
 const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 const readRepo = relative => fs.readFileSync(path.join(ROOT, '..', relative), 'utf8');
 
-let server;
-let base;
-before(async () => {
-  server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-after(async () => { await new Promise(resolve => server.close(resolve)); });
-
-// One cookie jar per browser, so basket and checkout state carry across requests.
-function browser() {
-  let cookie;
-  return async function request(requestPath, body, { form } = {}) {
-    const headers = { ...(cookie ? { Cookie: cookie } : {}) };
-    let payload;
-    if (form) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; payload = new URLSearchParams(form).toString(); }
-    else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
-    const response = await fetch(base + requestPath, {
-      method: payload === undefined ? 'GET' : 'POST', redirect: 'manual', headers, body: payload,
-    });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';')[0];
-    const text = await response.text();
-    return { status: response.status, location: response.headers.get('location'), text };
-  };
-}
+let storefront;
+before(async () => { storefront = await startStorefront(previewGateway); });
+after(() => storefront.stop());
 
 // The words a shopper reads: no scripts, styles, markup or attribute values.
 const shopperText = html => html
@@ -99,7 +66,7 @@ test('payment descriptions and summaries use the display name', () => {
 const SHOPPER_PAGES = ['/', '/devices', '/devices/oneplus-13', '/devices/iphone-16-pro', '/plans', '/plans/basic', '/plans/standard', '/plans/unlimited', '/plans/autotopup', '/basic'];
 
 test('no shopper page says Sandbox or Installments', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const pagePath of SHOPPER_PAGES) {
     const response = await request(pagePath);
     assert.equal(response.status, 200, pagePath);
@@ -110,7 +77,7 @@ test('no shopper page says Sandbox or Installments', async () => {
 });
 
 test('the basket and checkout pages say Sandbox nowhere, and show the display name in the summary', async () => {
-  const request = browser();
+  const request = storefront.browser();
   await request('/cart/add', { deviceId: 'oneplus-13', storageIndex: 0, colour: 'Black Eclipse' });
   const cart = await request('/cart');
   assert.match(shopperText(cart.text), /OnePlus 13/);
@@ -128,7 +95,7 @@ test('the basket and checkout pages say Sandbox nowhere, and show the display na
 });
 
 test('no shopper page repeats the brand in the device name, and the title uses the display name', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const nothing = await request('/devices/nothing-phone-3');
   assert.match(nothing.text, /<title>Nothing Phone \(3\) \| Merchant/);
   assert.match(nothing.text, /<h1 class="detail-title">Phone \(3\)<\/h1>/);
@@ -136,7 +103,7 @@ test('no shopper page repeats the brand in the device name, and the title uses t
 });
 
 test('the Nothing Phone shows a phone emoji on the home page and on its device page, not the no-phones sign', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const home = await request('/');
   const card = home.text.match(/<a href="\/devices\/nothing-phone-3" class="product-card">[\s\S]*?<\/a>/);
   assert.ok(card, 'the home page has the Nothing card');
@@ -146,7 +113,7 @@ test('the Nothing Phone shows a phone emoji on the home page and on its device p
 });
 
 test('the home plan block names and prices match the plans, and each card links to its plan page', async () => {
-  const home = (await browser()('/')).text;
+  const home = (await storefront.browser()('/')).text;
   for (const plan of fixedPlans) {
     assert.match(home, new RegExp(`<p class="plan-name">${plan.name}</p>`), `${plan.name} card`);
     assert.match(home, new RegExp(`href="/plans/${plan.id}" class="btn`), `${plan.name} link`);
@@ -157,7 +124,7 @@ test('the home plan block names and prices match the plans, and each card links 
 });
 
 test('the device pages name real plans in their Available on chips, and each chip links to its plan', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const device of ['iphone-16-pro', 'samsung-s25-ultra', 'iphone-se-4']) {
     const html = (await request(`/devices/${device}`)).text;
     const chips = [...html.matchAll(/<a href="\/plans\/([^"]+)" class="plan-chip">([^<]+)<\/a>/g)];
@@ -171,7 +138,7 @@ test('the device pages name real plans in their Available on chips, and each chi
 });
 
 test('fixed plan pages show prices in the pence format, and carry no cancel-anytime line beside the contracts', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const basic = (await request('/plans/basic')).text;
   assert.match(basic, /£7\.60\/mo/, '12-month Basic price is £7.60');
   assert.match(basic, /£7\.20\/mo/, '24-month Basic price is £7.20');
@@ -182,14 +149,14 @@ test('fixed plan pages show prices in the pence format, and carry no cancel-anyt
 });
 
 test('device prices use the grouped format, and the raw amounts stay in data attributes', async () => {
-  const detail = (await browser()('/devices/iphone-16-pro')).text;
+  const detail = (await storefront.browser()('/devices/iphone-16-pro')).text;
   assert.match(detail, /<span id="price-upfront">£1,199<\/span>/);
   assert.match(detail, /data-upfront="1199"/);
   assert.match(detail, /data-paylater-amount="1199"/);
 });
 
 test('the device page shows the PayPal buttons and no wallet availability note', async () => {
-  const detail = (await browser()('/devices/iphone-16-pro')).text;
+  const detail = (await storefront.browser()('/devices/iphone-16-pro')).text;
   assert.ok(detail.indexOf('data-paypal-buttons') > 0);
   assert.doesNotMatch(detail, /data-wallet-availability/);
   assert.doesNotMatch(detail, /data-audience/);
@@ -223,7 +190,7 @@ test('customer-facing error copy has no developer wording', () => {
 });
 
 test('the devices page has no unused hooks, and the plans carry no unused data field', async () => {
-  const html = (await browser()('/devices')).text;
+  const html = (await storefront.browser()('/devices')).text;
   for (const hook of ['data-storefront-messaging', 'data-pp-style-logo-type', 'data-pp-style-text-color', 'id="paypal-feedback"', 'id="plan-feedback"']) {
     assert.ok(!html.includes(hook), `no ${hook} on the storefront`);
   }
@@ -244,7 +211,7 @@ test('cookie-parser is gone from the app and the package files, and nothing read
 });
 
 test('the plan picker offers the contract lengths and starts on the rolling price', async () => {
-  const plan = (await browser()('/plans/standard')).text;
+  const plan = (await storefront.browser()('/plans/standard')).text;
   assert.match(plan, /data-contract-id="12month"/);
   assert.match(plan, /id="plan-price">£20<\/span>/, 'the 1-month Standard price shows as £20');
   assert.match(plan, /data-price="19"/, 'the 12-month Standard price is £19');
@@ -255,7 +222,7 @@ const escapeHtml = value => String(value)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 
 test('home features four devices from the catalogue, each a whole-card link with the upfront price and no monthly price', async () => {
-  const home = (await browser()('/')).text;
+  const home = (await storefront.browser()('/')).text;
   const featured = ['iphone-16-pro', 'samsung-s25-ultra', 'google-pixel-9-pro', 'nothing-phone-3'];
   assert.match(home, /<h2 class="section-title">Featured devices<\/h2>/);
   const cards = [...home.matchAll(/<a href="\/devices\/([^"]+)" class="product-card">([\s\S]*?)<\/a>/g)];
@@ -273,7 +240,7 @@ test('home features four devices from the catalogue, each a whole-card link with
 });
 
 test('the home hero badge quotes the cheapest fixed plan, and the home plan cards come from the plan data', async () => {
-  const home = (await browser()('/')).text;
+  const home = (await storefront.browser()('/')).text;
   const lowest = Math.min(...fixedPlans.map(plan => plan.baseMonthlyPrice));
   assert.ok(shopperText(home).includes(`From ${formatMoney(lowest)} /month`), 'the hero badge reads From £8 /month');
   assert.doesNotMatch(home, /£29/, 'the old hard-coded hero price is gone');
@@ -286,7 +253,7 @@ test('the home hero badge quotes the cheapest fixed plan, and the home plan card
 });
 
 test('Pay Later appears once per page in its place: the home band, one line on /devices, and under the device price', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const count = html => (html.match(/data-paylater-message/g) || []).length;
 
   const home = (await request('/')).text;
@@ -306,7 +273,7 @@ test('Pay Later appears once per page in its place: the home band, one line on /
 });
 
 test('plans and the plan pages carry no Pay Later message, and /basic carries none either', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const pagePath of ['/plans', '/plans/basic', '/plans/autotopup', '/basic']) {
     const html = (await request(pagePath)).text;
     assert.doesNotMatch(html, /data-paylater/, `${pagePath} has no Pay Later`);
@@ -314,7 +281,7 @@ test('plans and the plan pages carry no Pay Later message, and /basic carries no
 });
 
 test('the device page keeps the colour and storage pickers in the info column, under the price and above Add to basket', async () => {
-  const html = (await browser()('/devices/iphone-16-pro')).text;
+  const html = (await storefront.browser()('/devices/iphone-16-pro')).text;
   const visualAt = html.indexOf('class="detail-visual"');
   const infoAt = html.indexOf('class="detail-info"');
   const priceAt = html.indexOf('class="detail-price-block"');
@@ -329,7 +296,7 @@ test('the device page keeps the colour and storage pickers in the info column, u
 });
 
 test('the basket feedback line sits straight under Add to basket, and the express area follows it', async () => {
-  const html = (await browser()('/devices/iphone-16-pro')).text;
+  const html = (await storefront.browser()('/devices/iphone-16-pro')).text;
   assert.match(html, /<button id="add-to-basket"[^>]*>Add to basket<\/button>\s*<\/div>\s*<p id="basket-feedback" class="basket-feedback" role="status" hidden><\/p>\s*<div class="detail-paypal-actions">/);
   assert.doesNotMatch(html, /id="basket-feedback" style=/, 'the old inline-styled feedback div is gone');
   assert.match(html, /<div data-storefront-payment data-kind="device" data-device-id="iphone-16-pro">/);
@@ -338,17 +305,17 @@ test('the basket feedback line sits straight under Add to basket, and the expres
 
 test('the device page reduces the hero padding and tagline margin, and drops the trust strip', async () => {
   for (const pagePath of ['/devices/iphone-16-pro', '/plans/basic', '/plans/autotopup']) {
-    const html = (await browser()(pagePath)).text;
+    const html = (await storefront.browser()(pagePath)).text;
     assert.doesNotMatch(html, /class="detail-trust"/, pagePath);
     assert.doesNotMatch(shopperText(html), /Secure checkout|Use on any device/, pagePath);
   }
-  const device = (await browser()('/devices/iphone-16-pro')).text;
+  const device = (await storefront.browser()('/css/pages/device-detail.css')).text;
   assert.match(device, /\.detail-hero \{ background: var\(--pp-white\); padding: 32px 0;/);
   assert.match(device, /\.detail-tagline \{ color: var\(--pp-muted\); font-size: 1rem; margin-bottom: 16px;/);
 });
 
 test('related devices and other plans are whole-card links, like the listing cards', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const device = (await request('/devices/iphone-16-pro')).text;
   assert.doesNotMatch(device, /<div class="product-card">/, 'no inert product cards');
   const related = device.slice(device.indexOf('You might also like'));
@@ -362,7 +329,7 @@ test('related devices and other plans are whole-card links, like the listing car
 });
 
 test('the contract selector sits under the price in the right column, and the image card keeps only the badge and icon', async () => {
-  const html = (await browser()('/plans/standard')).text;
+  const html = (await storefront.browser()('/plans/standard')).text;
   const visualAt = html.indexOf('class="detail-visual"');
   const infoAt = html.indexOf('class="detail-info"');
   const priceAt = html.indexOf('class="detail-price-block"');
@@ -376,7 +343,7 @@ test('the contract selector sits under the price in the right column, and the im
 });
 
 test('a guest sees the sign-in notice in place of the plan payment block, and no card submit', async () => {
-  const request = browser();
+  const request = storefront.browser();
   for (const pagePath of ['/plans/basic', '/plans/autotopup', '/basic']) {
     const html = (await request(pagePath)).text;
     assert.match(html, /Plans save your payment method, so you need to be signed in\./, pagePath);
@@ -397,7 +364,7 @@ test('the card button defaults to Continue securely, and the plan page asks for 
 });
 
 test('the catalogue pages use sentence case in their headings and titles', async () => {
-  const request = browser();
+  const request = storefront.browser();
   const listing = (await request('/devices')).text;
   assert.match(listing, /<h1 style="[^"]*">All devices<\/h1>/);
   assert.match(listing, /<title>Devices \| Merchant/);

@@ -1,3 +1,4 @@
+// The storefront's /api root: the Braintree webhook receiver, and the retired endpoints that answer 410. Mounted at /api.
 const express = require('express');
 const router = express.Router();
 router.use('/webhooks', require('./webhooks'));

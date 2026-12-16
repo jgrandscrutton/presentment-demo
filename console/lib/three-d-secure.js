@@ -1,5 +1,9 @@
 'use strict';
 
+// 3D Secure policy and evidence rules for card payments. Each account carries a
+// policy (optional or required); verifyThreeDSecure turns the Braintree
+// 3DS evidence into a pass or fail that the payment routes enforce.
+
 const THREE_D_SECURE_OPTIONAL = 'optional';
 const THREE_D_SECURE_REQUIRED = 'required';
 const THREE_D_SECURE_POLICIES = new Set([
@@ -53,6 +57,20 @@ function extractThreeDSecureInfo(source) {
   });
 }
 
+// The 3DS fields persisted on every card audit event. The fields are always
+// present, so a reader can tell "not checked" from "field missing". The policy
+// falls back to the account policy when no verification exists.
+function threeDSecureAuditFields(verification, fallbackPolicy = null) {
+  return {
+    threeDSecurePolicy: verification?.policy ?? fallbackPolicy,
+    threeDSecureStatus: verification?.status ?? null,
+    liabilityShiftPossible: verification?.liabilityShiftPossible ?? null,
+    liabilityShifted: verification?.liabilityShifted ?? null,
+    threeDSecureEvidenceScope: verification?.evidenceScope ?? null,
+    transactionThreeDSecureAuthenticated: verification?.transactionAuthenticated ?? null,
+  };
+}
+
 function verifyThreeDSecure({ source, policy, paymentMethod } = {}) {
   const normalizedPolicy = normalizeThreeDSecurePolicy(policy);
   if (!normalizedPolicy) {
@@ -73,11 +91,11 @@ function verifyThreeDSecure({ source, policy, paymentMethod } = {}) {
     });
   }
 
-  const info = extractThreeDSecureInfo(source);
+  const threeDSecureInfo = extractThreeDSecureInfo(source);
   const required = normalizedPolicy === THREE_D_SECURE_REQUIRED;
-  const performed = Boolean(info?.status);
+  const performed = Boolean(threeDSecureInfo?.status);
   const passed = !required || Boolean(
-    performed && info.liabilityShifted === true
+    performed && threeDSecureInfo.liabilityShifted === true
   );
 
   let explanation;
@@ -87,7 +105,7 @@ function verifyThreeDSecure({ source, policy, paymentMethod } = {}) {
     explanation = 'The selected route requires 3D Secure, but the card nonce has no authentication evidence.';
   } else if (required) {
     explanation = 'The selected route requires a successful bank check that moves liability for fraud chargebacks, but the check did not complete.';
-  } else if (performed && info.liabilityShifted === true) {
+  } else if (performed && threeDSecureInfo.liabilityShifted === true) {
     explanation = 'The optional bank check was completed, and liability for fraud chargebacks moved to the bank.';
   } else if (performed) {
     explanation = 'The optional bank check was attempted, and liability for fraud chargebacks did not move to the bank.';
@@ -101,33 +119,20 @@ function verifyThreeDSecure({ source, policy, paymentMethod } = {}) {
     required,
     performed,
     policy: normalizedPolicy,
-    status: info?.status ?? null,
-    liabilityShiftPossible: info?.liabilityShiftPossible ?? null,
-    liabilityShifted: info?.liabilityShifted ?? null,
+    status: threeDSecureInfo?.status ?? null,
+    liabilityShiftPossible: threeDSecureInfo?.liabilityShiftPossible ?? null,
+    liabilityShifted: threeDSecureInfo?.liabilityShifted ?? null,
     explanation,
   });
 }
 
-// Low-value exemption requests are offered only where the documented limit is
-// known. The issuer may still decline the request and ask for a challenge.
-const LOW_VALUE_EXEMPTION_LIMITS = Object.freeze({
-  EUR: '30.00',
-});
-
-function lowValueExemptionLimitFor(currency) {
-  return Object.hasOwn(LOW_VALUE_EXEMPTION_LIMITS, currency)
-    ? LOW_VALUE_EXEMPTION_LIMITS[currency]
-    : null;
-}
-
 module.exports = {
-  LOW_VALUE_EXEMPTION_LIMITS,
   THREE_D_SECURE_OPTIONAL,
   THREE_D_SECURE_POLICIES,
   THREE_D_SECURE_REQUIRED,
   defaultThreeDSecurePolicy,
   extractThreeDSecureInfo,
-  lowValueExemptionLimitFor,
   normalizeThreeDSecurePolicy,
+  threeDSecureAuditFields,
   verifyThreeDSecure,
 };

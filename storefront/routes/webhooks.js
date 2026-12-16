@@ -1,8 +1,10 @@
+// Braintree's webhook receiver for the storefront (/api/webhooks). Checks the signature, applies the notification once, and keeps a short activity feed.
 const express = require('express');
 const { createHash } = require('node:crypto');
 const gateway = require('../config/braintree');
 const { billing, store } = require('../config/payment-runtime');
 const router = express.Router();
+// A notification already applied is answered with 200 and not applied twice; one still in progress gets 503.
 router.post('/braintree', async (req, res) => {
   if (typeof req.body.bt_signature !== 'string' || typeof req.body.bt_payload !== 'string') return res.status(400).send('A signed Braintree notification is required.');
   let notification;

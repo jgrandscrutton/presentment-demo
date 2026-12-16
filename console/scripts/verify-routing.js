@@ -1,5 +1,10 @@
 'use strict';
 
+// Sandbox check of routed payment methods. For each active route and enabled payment
+// method it runs a Braintree sale (recurring routes also vault a customer first), then
+// checks that Braintree returned the server-selected merchant account, currency and
+// instrument. Run it by hand with `npm run demo:verify`: it creates Sandbox objects.
+
 // Load .env before any console module resolves its data folder
 // (ROUTING_DEMO_DATA_DIR), but only when run as a script, not under tests.
 if (require.main === module) {
@@ -22,7 +27,7 @@ const {
   verifyVaultResult,
 } = require('../lib/braintree/result');
 const { createCatalogService } = require('../lib/catalog/service');
-const { getVerificationAmount } = require('../lib/currency');
+const { getVerificationAmount } = require('../lib/money/demo-fx');
 const { append: appendStoredEvent } = require('../lib/events/store');
 const { redact } = require('../lib/inspector/redact');
 const {
@@ -238,10 +243,6 @@ function parseVerifierArguments(args) {
     scenarioIds: scenarioIds.length > 0 ? scenarioIds : null,
     allowMockedPayPal,
   };
-}
-
-function parseScenarioArguments(args) {
-  return parseVerifierArguments(args).scenarioIds;
 }
 
 function assertPayPalSandboxStrategy(cases, { allowMockedPayPal = false } = {}) {
@@ -673,15 +674,11 @@ if (require.main === module) {
 }
 
 module.exports = {
-  DEFAULT_TEST_NONCES,
-  assertNonceMethod,
   assertPayPalSandboxStrategy,
   buildVerificationCases,
   parseVerifierArguments,
-  parseScenarioArguments,
   selectVerificationCases,
   verifyCase,
   verifyStage5Routes,
-  verifyStage5Sandbox,
   verifyTransactionResult,
 };

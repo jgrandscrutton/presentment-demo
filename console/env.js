@@ -1,6 +1,11 @@
 'use strict';
 
 /**
+ * Merchant ID read from the environment. The gateway configuration, the start-up
+ * and the local-state readers all read it here, so they name the same account.
+ */
+
+/**
  * Raw merchant ID from the environment. BRAINTREE_MERCHANT_ID takes precedence
  * over the legacy MERCHANT_ID. The value is returned untrimmed and may be
  * undefined; callers that need a validated ID should use getMerchantId().

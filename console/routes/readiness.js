@@ -1,5 +1,10 @@
 'use strict';
 
+/**
+ * Readiness page (/demo/preflight): the presenter's pre-demo checks, the view
+ * model behind them, and the refresh action that re-reads merchant accounts.
+ */
+
 const express = require('express');
 
 const {
@@ -8,11 +13,8 @@ const {
 } = require('../lib/catalog/runtime');
 const eventStore = require('../lib/events/store');
 const { PAYMENT_METHOD_LABELS } = require('../lib/payment-methods');
-
-const PAYMENT_TYPE_LABELS = Object.freeze({
-  one_time: 'One-time',
-  recurring: 'Recurring',
-});
+const { PAYMENT_TYPE_LABELS } = require('../public/scripts/console/labels');
+const { displayTimestamp } = require('../presentation/format');
 
 const THREE_D_SECURE_LABELS = Object.freeze({
   required: 'Required',
@@ -23,16 +25,6 @@ function safeText(value, fallback = 'Unavailable') {
   return typeof value === 'string' && value.trim() !== ''
     ? value.trim()
     : fallback;
-}
-
-function displayTimestamp(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Unknown time';
-  return new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Europe/London',
-  }).format(date);
 }
 
 function readableWebhookKind(value) {
@@ -184,7 +176,8 @@ function latestWebhookEvidence(store) {
     latestWebhook: {
       kindLabel: readableWebhookKind(latest.webhookKind),
       timestampLabel: displayTimestamp(
-        latest.webhookTimestamp || latest.timestamp
+        latest.webhookTimestamp || latest.timestamp,
+        'Unknown time'
       ),
       receiverLabel: 'Recorded in this demo\'s history',
       receiverClass: 'is-passed',
@@ -379,7 +372,7 @@ function buildReadinessViewModel({
     refreshResult,
     catalogAvailable,
     discoveredAtLabel: state.discoveredAt
-      ? displayTimestamp(state.discoveredAt)
+      ? displayTimestamp(state.discoveredAt, 'Unknown time')
       : 'Not yet checked',
     // Empty when the snapshot is current: the page says nothing it does not need to.
     discoveryMessage: catalogAvailable
@@ -468,12 +461,8 @@ function createReadinessRouter({
   return router;
 }
 
-const router = createReadinessRouter();
-router.buildReadinessViewModel = buildReadinessViewModel;
-router.createReadinessRouter = createReadinessRouter;
-router.webhookConfiguration = webhookConfiguration;
-
-module.exports = router;
-module.exports.buildReadinessViewModel = buildReadinessViewModel;
-module.exports.createReadinessRouter = createReadinessRouter;
-module.exports.webhookConfiguration = webhookConfiguration;
+module.exports = {
+  buildReadinessViewModel,
+  createReadinessRouter,
+  webhookConfiguration,
+};

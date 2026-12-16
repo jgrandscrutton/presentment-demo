@@ -1,3 +1,4 @@
+// The storefront's Braintree environment, and whether a page may send the Sandbox buyer country. Used by config/braintree.js and app.js.
 const braintree = require('braintree');
 
 // The storefront gateway is Sandbox only (config/braintree.js reads this value).

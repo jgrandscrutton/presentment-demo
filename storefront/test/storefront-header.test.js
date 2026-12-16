@@ -3,35 +3,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-
-// Preview-only gateway: these tests never call Braintree or PayPal.
-const account = { id: 'gbp-sandbox', default: true, currencyIsoCode: 'GBP' };
-const gateway = {
-  merchantAccount: { all: callback => callback(null, [account]), find: async () => account },
-  clientToken: { generate: async () => ({ clientToken: 'test-client-token' }) },
-  webhookNotification: { parse: async () => { throw new Error('Invalid signature'); } },
-};
-const gatewayPath = require.resolve('../config/braintree');
-require.cache[gatewayPath] = { id: gatewayPath, filename: gatewayPath, loaded: true, exports: gateway };
-process.env.MERCHANT_ACCOUNT_ID = '';
-process.env.PAYMENTS_DB_PATH = ':memory:';
-const app = require('../app');
+const { previewGateway } = require('./support/gateways');
+const { startStorefront } = require('./support/storefront-app');
 
 const ROOT = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-let server;
+let storefront;
 let base;
 before(async () => {
-  server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
-  base = `http://127.0.0.1:${server.address().port}`;
+  storefront = await startStorefront(previewGateway);
+  base = storefront.base;
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); });
+after(() => storefront.stop());
 
 // The 404 page renders inside the main layout, so the header can be tested without a basket or a device.
 function renderLayout(locals = {}) {
   return new Promise((resolve, reject) => {
-    app.render('404', { title: 'Not Found', ...locals }, (error, html) => (error ? reject(error) : resolve(html)));
+    storefront.app.render('404', { title: 'Not Found', ...locals }, (error, html) => (error ? reject(error) : resolve(html)));
   });
 }
 

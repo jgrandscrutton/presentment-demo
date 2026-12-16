@@ -1,3 +1,4 @@
+// Price text for the storefront pages and Pay by bank copy. Used by the Handlebars helpers in app.js.
 // One en-GB price format for every amount a shopper sees: £1,199 for whole pounds, £7.60 when pence matter.
 // public/scripts/storefront.js carries a copy of this rule for live price updates; keep the two in step.
 function formatMoney(value) {

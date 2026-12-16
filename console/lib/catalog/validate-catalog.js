@@ -1,10 +1,14 @@
 'use strict';
 
-const { PAYMENT_TYPES } = require('../payments/payment-types');
+// Rejects a merchant account catalog that is unsafe to route against (duplicate
+// keys or IDs, unknown payment types or methods, two active accounts on one route,
+// no single active default). Used by ./build-catalog.js.
 
-const ALLOWED_PAYMENT_TYPES = new Set(PAYMENT_TYPES);
+const { PAYMENT_TYPES } = require('../payments/payment-types');
 const { IMPLEMENTED_PAYMENT_METHODS } = require('../payment-methods');
 const { THREE_D_SECURE_POLICIES } = require('../three-d-secure');
+
+const ALLOWED_PAYMENT_TYPES = new Set(PAYMENT_TYPES);
 const REQUIRED_FIELDS = [
   'key',
   'label',

@@ -1,5 +1,10 @@
 'use strict';
 
+// Redaction for everything the console stores, logs or returns: the event log,
+// problem bodies and the inspector. Secrets, nonces, tokens, card data and
+// contact details are replaced with REDACTED; the rules are deliberately narrow
+// so demo-safe fields stay readable. Security code: change rules only with tests.
+
 const REDACTED = '[REDACTED]';
 const CIRCULAR = '[Circular]';
 const TRUNCATED = '[Truncated]';
@@ -265,11 +270,7 @@ function redact(value, options = {}) {
       return Number.isNaN(current.getTime()) ? null : current.toISOString();
     }
 
-    if (Buffer.isBuffer(current) || ArrayBuffer.isView(current)) {
-      return REDACTED;
-    }
-
-    if (current instanceof ArrayBuffer) {
+    if (Buffer.isBuffer(current) || ArrayBuffer.isView(current) || current instanceof ArrayBuffer) {
       return REDACTED;
     }
 

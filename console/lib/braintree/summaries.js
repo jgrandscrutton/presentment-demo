@@ -1,7 +1,11 @@
 'use strict';
 
+// Turns Braintree SDK objects (transactions, subscriptions, vault results, gateway
+// results) into the plain, redacted summaries the console stores and renders.
+// Only whitelisted fields are copied. Used through ./result.js.
+
 const { REDACTED, redact } = require('../inspector/redact');
-const { PAYMENT_METHOD_CARD, PAYMENT_METHOD_PAYPAL } = require('../payment-methods');
+const { PAYMENT_METHOD_PAYPAL } = require('../payment-methods');
 const { extractThreeDSecureInfo } = require('../three-d-secure');
 const {
   getCardVerification,
@@ -239,6 +243,5 @@ module.exports = {
   summarizeGatewayResult,
   summarizeSubscription,
   summarizeTransaction,
-  summarizeValidationErrors,
   summarizeVaultResult,
 };

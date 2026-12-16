@@ -1,18 +1,18 @@
+// The storefront payment API (/api/storefront): quotes, Braintree client token, Pay by bank, payment and persona switching.
+// Built by app.js with the shared store and billing service; tests build it with their own.
 const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { quote, demoQuote, localPaymentTerms, publicLocalPayment, LOCAL_PAYMENT_METHODS } = require('../services/storefront-quote');
 const { createPaymentStore } = require('../services/payment-store');
 const { createBillingService } = require('../services/billing-service');
 const { applyPersona, personaSummary, personaView } = require('../services/personas');
+const { httpError } = require('../services/http-error');
+const { isValidEmail } = require('../services/validation');
 const { requireLocalConsole } = require('../../console');
 
 const QUOTE_LIFETIME_MS = 30 * 60 * 1000;
 const CHANGED_CHECKOUT = 'Your checkout has changed or expired. Refresh the page and try again.';
 const GUEST_PLAN_MESSAGE = 'Plans save a payment method, so guests cannot buy one. Switch to first-time or returning customer to continue.';
-
-function httpError(message, status) {
-  return Object.assign(new Error(message), { status });
-}
 
 // Local payment methods are offered for one-off basket and device orders, when an active EUR account exists.
 async function localPaymentOffer(selected, billing) {
@@ -105,7 +105,7 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
       if (!receipt) {
         if (Date.now() - prepared.createdAt > QUOTE_LIFETIME_MS || (prepared.kind === 'cart' && (prepared.cartVersion !== req.session.cartVersion || prepared.cartFingerprint !== JSON.stringify(req.session.cart || [])))) return res.status(409).json({ error: CHANGED_CHECKOUT });
         const email = req.body.email || req.session.checkoutAccount?.email;
-        if (email && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ error: 'Enter a valid email address.' });
+        if (email && !isValidEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
         // Guests never vault: a plan always saves a method, so a guest cannot start one, and only signed-in shoppers can ask to save a card.
         const signedIn = personaSummary(req).signedIn;
         if (prepared.billing && !signedIn) return res.status(409).json({ error: GUEST_PLAN_MESSAGE });

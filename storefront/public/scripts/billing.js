@@ -1,3 +1,5 @@
+// Billing dashboard on /billing (views/billing.hbs; the layout loads this script only when billingDashboard is set, as app.js does for /billing).
+// It renders the saved plans, payment methods and payment history from /api/billing, and every action reloads the list.
 (function () {
   const root = document.querySelector('[data-billing-dashboard]');
   if (!root) return;
@@ -25,9 +27,9 @@
     return node;
   }
   async function load() {
-    const data = await request('');
-    const plans = root.querySelector('[data-agreements]'); plans.replaceChildren();
-    for (const plan of data.agreements) {
+    const overview = await request('');
+    const agreementList = root.querySelector('[data-agreements]'); agreementList.replaceChildren();
+    for (const plan of overview.agreements) {
       const card = element('article', undefined, 'billing-card');
       const header = element('div', undefined, 'billing-card-header');
       header.append(element('h3', plan.name), element('span', plan.status.replaceAll('_', ' '), 'billing-status'));
@@ -37,9 +39,9 @@
       const actions = element('div', undefined, 'billing-actions');
       if (!['cancelled', 'completed', 'cancel_pending'].includes(plan.status)) {
         actions.append(button('Cancel future payments', () => request(`/agreements/${encodeURIComponent(plan.id)}/cancel`, {})));
-        if (data.methods.length > 1) {
+        if (overview.methods.length > 1) {
           const select = element('select', undefined, 'form-input'); select.setAttribute('aria-label', 'Plan payment method');
-          for (const method of data.methods) { const option = element('option', method.label); option.value = method.id; option.selected = plan.methodId === method.id; select.appendChild(option); }
+          for (const method of overview.methods) { const option = element('option', method.label); option.value = method.id; option.selected = plan.methodId === method.id; select.appendChild(option); }
           actions.append(select, button('Change payment method', () => request(`/agreements/${encodeURIComponent(plan.id)}/payment-method`, { methodId: select.value })));
         }
       }
@@ -60,24 +62,24 @@
         };
         card.append(form);
       }
-      plans.append(card);
+      agreementList.append(card);
     }
-    if (!data.agreements.length) plans.append(element('p', 'You have no billing plans yet.', 'payment-demo-note'));
+    if (!overview.agreements.length) agreementList.append(element('p', 'You have no billing plans yet.', 'payment-demo-note'));
     const methods = root.querySelector('[data-methods]'); methods.replaceChildren();
-    for (const method of data.methods) {
+    for (const method of overview.methods) {
       const row = element('div', undefined, 'billing-card billing-card-header');
       row.append(element('span', method.label), button('Remove', () => request(`/payment-methods/${encodeURIComponent(method.id)}/remove`, {}))); methods.append(row);
     }
-    if (!data.methods.length) methods.append(element('p', 'Payment methods saved during checkout appear here.', 'payment-demo-note'));
-    const history = root.querySelector('[data-payments]'); history.replaceChildren();
-    if (!data.payments.length) history.append(element('p', 'No payments yet.', 'payment-demo-note'));
+    if (!overview.methods.length) methods.append(element('p', 'Payment methods saved during checkout appear here.', 'payment-demo-note'));
+    const paymentHistory = root.querySelector('[data-payments]'); paymentHistory.replaceChildren();
+    if (!overview.payments.length) paymentHistory.append(element('p', 'No payments yet.', 'payment-demo-note'));
     else {
       const wrapper = element('div', undefined, 'billing-table-wrap'); const table = element('table', undefined, 'billing-table');
       const head = element('tr'); for (const label of ['Date', 'Description', 'Amount', 'Status', 'Reference']) head.append(element('th', label)); table.append(head);
-      for (const payment of data.payments) {
+      for (const payment of overview.payments) {
         const row = element('tr'); for (const text of [new Date(payment.createdAt).toLocaleDateString('en-GB', { timeZone: 'Europe/London' }), payment.description, `£${payment.amount}`, payment.status.replaceAll('_', ' '), payment.id]) row.append(element('td', text)); table.append(row);
       }
-      wrapper.append(table); history.append(wrapper);
+      wrapper.append(table); paymentHistory.append(wrapper);
     }
     feedback.textContent = '';
   }
