@@ -23,7 +23,20 @@ For presenters, start with [docs/presenter-guide.md](docs/presenter-guide.md).
    ```bash
    npm start
    ```
-6. Open the storefront at `http://localhost:3000/` on the same computer, with the default `HOST`. The start-up banner prints the merchant console link (`http://localhost:3000/demo/log`). The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only. The storefront's header has a **Merchant console** menu that opens the console pages in a new tab, on that computer only.
+6. Open the storefront at `http://localhost:3000/` on the same computer, with the default `HOST`. The start-up banner prints the merchant console link (`http://localhost:3000/demo/log`). The merchant console only answers on that computer. With `HOST=0.0.0.0` the banner lists the storefront for other devices and still gives the console link on this computer only. The storefront's header has a **Merchant console** menu that opens the console pages in a new tab, on that computer only. The hosted copy is different: see [Hosting on Render](#hosting-on-render).
+
+## Hosting on Render
+
+Render deploys the app from `main`. Set `MERCHANT_ID`, `PUBLIC_KEY` and `PRIVATE_KEY` (Sandbox) in the service's environment, and `DEMO_PRESENTER_PASSCODE` if presenters should be able to change the routing rules.
+
+Render sets `RENDER=true` in every service. With it:
+
+- the app listens on every interface (`0.0.0.0`) on the port Render gives it, unless `HOST` is set;
+- the merchant console is open to anyone who can reach the site, and the storefront shows everyone the **Merchant console** menu. That covers payments, refunds, captures, disputes and **Reset demo**, all in the Braintree Sandbox. Changing the routing rules still needs the presenter passcode, and console writes sent from other websites are still refused.
+
+Set `ROUTING_DEMO_PUBLIC_CONSOLE=false` to keep the console closed on the hosted site. `ROUTING_DEMO_PUBLIC_CONSOLE=true` opens it on any other host.
+
+Without a persistent disk, Render's file system is temporary, so the console's activity log, the routing rules and the storefront's saved data start again after each deploy or restart.
 
 ## URL map
 

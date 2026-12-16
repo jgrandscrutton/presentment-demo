@@ -4,7 +4,7 @@ This guide is for Braintree account managers and solution engineers presenting t
 
 The storefront header has the logo, **Devices** and **Plans** on the left. On the right are three controls:
 
-- **Merchant console** opens the back office in a new tab: **Run a payment**, **Activity**, **Disputes** and **Reports**, then **Presenter**, with **Readiness check** and **Routing rules**. It appears only on the presenting computer. See [The merchant console](#the-merchant-console-header-menu-in-a-new-tab).
+- **Merchant console** opens the back office in a new tab: **Run a payment**, **Activity**, **Disputes** and **Reports**, then **Presenter**, with **Readiness check** and **Routing rules**. It appears only on the presenting computer, except on the hosted copy on Render, where anyone with the link can use the console. See [The merchant console](#the-merchant-console-header-menu-in-a-new-tab).
 - **The customer switcher** (it reads **Guest**, or the signed-in name) switches the storefront between a guest, a first-time customer and a returning customer. See [Customer types](#customer-types-the-header-switcher).
 - **Basket** shows the basket and its item count.
 

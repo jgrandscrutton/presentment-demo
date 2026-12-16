@@ -6,7 +6,13 @@ const http = require('node:http');
 const express = require('express');
 const os = require('node:os');
 
-const { createRoutingDemoApp, describeConsoleAccess, isLocalRequest } = require('..');
+const {
+  createRoutingDemoApp,
+  describeConsoleAccess,
+  getServerHost,
+  isLocalRequest,
+  publicConsole,
+} = require('..');
 const { createDemoRoutesRouter } = require('../routes/demo-routes');
 
 function sentinelRouter(label) {
@@ -359,6 +365,138 @@ test('ROUTING_DEMO_ALLOW_REMOTE=true is announced prominently and changes what t
   const lan = describeConsoleAccess({ host: '192.168.1.20', port: 3000, environment, addresses: [] });
   assert.equal(lan.warnings.some((warning) => /cannot be reached/.test(warning)), false);
   assert.match(lan.lines[1], /http:\/\/192\.168\.1\.20:3000\/demo/);
+});
+
+// What Render's proxy sends: the public name, the visitor's address, HTTPS.
+const RENDER_SITE = 'presentment-demo.onrender.com';
+const viaRender = {
+  host: RENDER_SITE,
+  'x-forwarded-for': '203.0.113.9',
+  'x-forwarded-proto': 'https',
+};
+
+test('ROUTING_DEMO_PUBLIC_CONSOLE: true and false win, and on Render the console is public by default', () => {
+  assert.equal(publicConsole({}), false, 'off by default');
+  assert.equal(publicConsole({ ROUTING_DEMO_PUBLIC_CONSOLE: ' TRUE ' }), true);
+  assert.equal(publicConsole({ ROUTING_DEMO_PUBLIC_CONSOLE: 'false' }), false);
+  assert.equal(publicConsole({ ROUTING_DEMO_PUBLIC_CONSOLE: 'yes' }), false, 'only the word true opens it');
+  assert.equal(publicConsole({ RENDER: 'true' }), true);
+  assert.equal(publicConsole({ RENDER: 'true', ROUTING_DEMO_PUBLIC_CONSOLE: 'false' }), false);
+  assert.equal(publicConsole({ RENDER: 'true', ROUTING_DEMO_PUBLIC_CONSOLE: 'yes' }), true, 'an unknown value keeps the Render default');
+});
+
+test('a public console answers visitors through a proxy and still refuses writes from other websites', async () => {
+  await withHost({ ROUTING_DEMO_PUBLIC_CONSOLE: 'true' }, async (request) => {
+    assert.equal((await request('/demo', { headers: viaRender })).text, 'demo');
+    assert.equal((await request('/demo/log', { headers: viaRender })).text, 'log');
+    assert.equal((await request('/demo', { headers: { host: 'any-name.example' } })).status, 200, 'any host name');
+
+    const locals = await request('/locals', { headers: viaRender });
+    assert.equal(JSON.parse(locals.text).consoleAvailable, true, 'the storefront offers the console menu');
+
+    const post = (headers) => request('/api/demo/echo', {
+      method: 'POST',
+      headers: { ...viaRender, 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ currency: 'GBP' }),
+    });
+    const sameOrigin = await post({ origin: `https://${RENDER_SITE}`, 'sec-fetch-site': 'same-origin' });
+    assert.equal(sameOrigin.status, 200, 'the HTTPS Origin matches the proxied Host');
+
+    const crossSite = await post({ origin: 'https://evil.example' });
+    assert.equal(crossSite.status, 403);
+    assert.equal(JSON.parse(crossSite.text).error.code, 'CONSOLE_CROSS_SITE_REQUEST');
+    assert.equal((await post({ 'sec-fetch-site': 'cross-site', origin: `https://${RENDER_SITE}` })).status, 403);
+    assert.equal((await post({ referer: 'https://evil.example/page' })).status, 403);
+  });
+});
+
+test('on Render the console is open to visitors unless ROUTING_DEMO_PUBLIC_CONSOLE=false', async () => {
+  await withHost({ RENDER: 'true' }, async (request) => {
+    assert.equal((await request('/demo/log', { headers: viaRender })).status, 200);
+  });
+  await withHost({ RENDER: 'true', ROUTING_DEMO_PUBLIC_CONSOLE: 'false' }, async (request) => {
+    const page = await request('/demo/log', { headers: viaRender });
+    assert.equal(page.status, 403);
+    const api = await request('/api/demo/transactions', { headers: viaRender });
+    assert.equal(JSON.parse(api.text).error.code, 'CONSOLE_LOCAL_ONLY');
+    const locals = await request('/locals', { headers: viaRender });
+    assert.equal(JSON.parse(locals.text).consoleAvailable, false);
+  });
+});
+
+test('a public console still needs the presenter passcode to change the routing rules', async () => {
+  const router = createDemoRoutesRouter({
+    catalogService: {
+      getState: () => ({ status: 'failed', accounts: [], error: null }),
+      refresh: async () => ({ status: 'failed', accounts: [], error: null }),
+    },
+    policyWriter: {
+      save: async () => { throw new Error('a signed-out visitor must not save'); },
+      restore: async () => { throw new Error('a signed-out visitor must not restore'); },
+      hasBaseline: async () => false,
+    },
+    presenterPasscode: 'correct-passcode',
+    sessionSecret: 'test-session-secret',
+    environment: { ROUTING_DEMO_PUBLIC_CONSOLE: 'true' },
+  });
+  await withHost({ ROUTING_DEMO_PUBLIC_CONSOLE: 'true' }, async (request) => {
+    const page = await request('/demo/routes', { headers: { ...viaRender, accept: 'text/html' } });
+    assert.equal(page.status, 200);
+    assert.match(page.text, /class="route-login-form"/);
+    const setCookie = [].concat(page.headers['set-cookie'] || [])[0];
+    assert.match(setCookie, /; Secure/, 'the presenter cookie is Secure behind the HTTPS proxy');
+    const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+    const cookie = setCookie.split(';', 1)[0];
+
+    const form = (path, fields) => request(path, {
+      method: 'POST',
+      headers: {
+        ...viaRender,
+        accept: 'text/html',
+        origin: `https://${RENDER_SITE}`,
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie,
+      },
+      body: new URLSearchParams({ _csrf: csrf, ...fields }).toString(),
+    });
+    assert.equal((await form('/demo/routes/save', { 'route-GBP-one-time': 'any' })).status, 401);
+    assert.equal((await form('/demo/routes/restore', { confirmRestore: 'restore-starting-policy' })).status, 401);
+    assert.equal((await form('/demo/routes/login', { passcode: 'wrong' })).status, 401);
+  }, { demoRoutes: router });
+});
+
+test('the server listens on every interface on Render, and on loopback elsewhere, unless HOST is set', () => {
+  assert.equal(getServerHost({}), '127.0.0.1');
+  assert.equal(getServerHost({ HOST: '  ' }), '127.0.0.1');
+  assert.equal(getServerHost({ RENDER: 'true' }), '0.0.0.0', 'Render only routes to a port bound on every interface');
+  assert.equal(getServerHost({ RENDER: 'true', HOST: '127.0.0.1' }), '127.0.0.1', 'HOST still wins');
+  assert.equal(getServerHost({ ROUTING_DEMO_PUBLIC_CONSOLE: 'true' }), '127.0.0.1', 'a public console alone does not change the bind address');
+});
+
+test('the start-up banner names the public site and warns that the console is open to everyone', () => {
+  const render = describeConsoleAccess({
+    host: '0.0.0.0',
+    port: 10000,
+    environment: { RENDER: 'true', RENDER_EXTERNAL_URL: `https://${RENDER_SITE}/` },
+    addresses: ['10.0.0.5'],
+  });
+  assert.deepEqual(render.lines, [
+    `Shopper storefront: https://${RENDER_SITE}/`,
+    `Merchant console, open to anyone who can reach this site: https://${RENDER_SITE}/demo`,
+  ]);
+  assert.equal(render.warnings.length, 1);
+  assert.match(render.warnings[0], /open to anyone who can reach this site/);
+  assert.match(render.warnings[0], /Braintree Sandbox only/);
+  assert.match(render.warnings[0], /routing rules still needs the presenter passcode/);
+  assert.match(render.warnings[0], /ROUTING_DEMO_PUBLIC_CONSOLE=false/);
+
+  const loopback = describeConsoleAccess({ host: '127.0.0.1', port: 3000, environment: { ROUTING_DEMO_PUBLIC_CONSOLE: 'true' }, addresses: [] });
+  assert.equal(loopback.lines[0], 'Shopper storefront: http://localhost:3000/');
+  assert.equal(loopback.lines[1], 'Merchant console, open to anyone who can reach this site: http://localhost:3000/demo');
+
+  const named = describeConsoleAccess({ host: 'demo.internal', port: 3000, environment: { ROUTING_DEMO_PUBLIC_CONSOLE: 'true' }, addresses: [] });
+  assert.equal(named.lines[0], 'Shopper storefront: http://demo.internal:3000/');
+  assert.equal(named.warnings.some((warning) => /cannot be reached/.test(warning)), false, 'a public console can be reached by any name');
 });
 
 test('console bodies are parsed inside the console and parse errors stay JSON', async () => {

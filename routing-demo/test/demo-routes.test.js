@@ -820,6 +820,33 @@ test('the presenter cookie is Secure behind an HTTPS proxy only when remote acce
   assert.doesNotMatch(forwardedLocal.headers.get('set-cookie'), /Secure/);
 });
 
+test('the presenter cookie is Secure behind an HTTPS proxy when the console is public, as on Render', async (t) => {
+  const forwarded = { 'x-forwarded-proto': 'https' };
+  for (const environment of [{ ROUTING_DEMO_PUBLIC_CONSOLE: 'true' }, { RENDER: 'true' }]) {
+    const router = createDemoRoutesRouter({
+      catalogService: catalogFixture(),
+      policyWriter: writerFixture(),
+      presenterPasscode: 'correct-passcode',
+      environment,
+      now: clockFixture().now,
+    });
+    const baseUrl = await startRouter(t, router);
+    const viaProxy = await fetch(`${baseUrl}/demo/routes`, { headers: forwarded });
+    assert.match(viaProxy.headers.get('set-cookie'), /; Secure/, JSON.stringify(environment));
+  }
+
+  const lockedOnRender = createDemoRoutesRouter({
+    catalogService: catalogFixture(),
+    policyWriter: writerFixture(),
+    presenterPasscode: 'correct-passcode',
+    environment: { RENDER: 'true', ROUTING_DEMO_PUBLIC_CONSOLE: 'false' },
+    now: clockFixture().now,
+  });
+  const lockedUrl = await startRouter(t, lockedOnRender);
+  const locked = await fetch(`${lockedUrl}/demo/routes`, { headers: forwarded });
+  assert.doesNotMatch(locked.headers.get('set-cookie'), /Secure/, 'a console kept on this computer never trusts the forwarded scheme');
+});
+
 test('the restore area is reachable on the routing rules page and the page carries no raw error codes in business markup', async (t) => {
   const router = createDemoRoutesRouter({
     catalogService: catalogFixture(),

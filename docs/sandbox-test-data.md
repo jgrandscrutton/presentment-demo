@@ -178,4 +178,4 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | Pay by bank (iDEAL, Bancontact) | Storefront checkout payment, under **Pay by bank**. Hidden when local payment methods are not available |
 | Bank check cards on the storefront | Storefront checkout payment, typed into the card fields. See [Bank check cards on the storefront](#bank-check-cards-on-the-storefront) |
 | Customer switcher (the customer menu) | Storefront header. Reads **Guest**, or the signed-in name |
-| Merchant console menu (new tab) | Storefront header, on the presenting computer only |
+| Merchant console menu (new tab) | Storefront header, on the presenting computer only (for everyone on the hosted copy) |

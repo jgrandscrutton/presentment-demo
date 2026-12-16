@@ -6,6 +6,7 @@ const path = require('node:path');
 const express = require('express');
 
 const { DATA_DIRECTORY } = require('../paths');
+const { consoleServedBeyondThisComputer } = require('../config/console-access');
 const { getRuntimeCatalogService } = require('../lib/catalog/runtime');
 const {
   PolicyUpdateError,
@@ -279,8 +280,10 @@ function cookieValue(header) {
   return null;
 }
 
+// Console requests may arrive through a proxy only when the console is opened
+// beyond this computer (ROUTING_DEMO_ALLOW_REMOTE, or a public console).
 function remoteAccessAllowed(environment = process.env) {
-  return String(environment.ROUTING_DEMO_ALLOW_REMOTE || '').trim().toLowerCase() === 'true';
+  return consoleServedBeyondThisComputer(environment);
 }
 
 function cookieAttributes(value, { maxAgeSeconds, secure }) {
@@ -525,8 +528,8 @@ function createDemoRoutesRouter({
 
   // Secure follows the connection. A request that reaches the console through
   // an HTTPS proxy arrives over plain HTTP on the socket, so X-Forwarded-Proto
-  // counts too, but only with ROUTING_DEMO_ALLOW_REMOTE on (otherwise the
-  // local-only guard refuses forwarded requests before they get here).
+  // counts too, but only when the console is opened beyond this computer
+  // (otherwise the local-only guard refuses forwarded requests before they get here).
   function cookieSecure(req) {
     if (req.secure === true) return true;
     const forwarded = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();

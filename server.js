@@ -14,8 +14,8 @@ const { describeConsoleAccess, getServerHost, startRoutingDemo } = require('./ro
 
 function start() {
     const port = process.env.PORT || 3000;
-    // The demo listens on loopback unless HOST is set. The banner below says which
-    // links work for whom, given HOST and ROUTING_DEMO_ALLOW_REMOTE.
+    // The demo listens on loopback unless HOST is set (on Render: every interface).
+    // The banner below says which links work for whom.
     const host = getServerHost();
 
     const server = app.listen(port, host, error => {

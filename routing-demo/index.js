@@ -9,13 +9,20 @@
  *     parsed, answered and error-handled entirely inside the console;
  *   - load the environment before requiring this module;
  *   - call `startRoutingDemo()` once at start-up (it never throws) and bind to
- *     `getServerHost()` (loopback unless HOST is set).
+ *     `getServerHost()` (loopback unless HOST is set; every interface on Render).
  *
- * The console's presenter controls have no user accounts, so console pages and
- * APIs answer only requests made on this computer (see requireLocalConsole).
+ * The console's presenter controls have no user accounts, so by default console
+ * pages and APIs answer only requests made on this computer (see
+ * requireLocalConsole). ROUTING_DEMO_PUBLIC_CONSOLE, on by default on Render,
+ * opens them to anyone who can reach the site (see config/console-access.js).
  */
 
 const express = require('express');
+const {
+  publicConsole,
+  remoteConsoleAllowed,
+  runningOnRender,
+} = require('./config/console-access');
 const fs = require('node:fs/promises');
 const { constants: fsConstants } = require('node:fs');
 const net = require('node:net');
@@ -163,10 +170,6 @@ function isLocalRequest(req) {
   return LOOPBACK_ADDRESSES.has(req.socket?.remoteAddress);
 }
 
-function remoteConsoleAllowed(environment = process.env) {
-  return String(environment.ROUTING_DEMO_ALLOW_REMOTE || '').trim().toLowerCase() === 'true';
-}
-
 function normaliseName(value) {
   return String(value || '').trim().toLowerCase().replace(/\.$/, '');
 }
@@ -192,7 +195,10 @@ function hostAllowedForRemote(req, environment) {
 }
 
 // The one decision the guard, the presenter bar and the start-up banner share.
+// A public console answers everyone, by any host name and through any proxy:
+// the site is meant to be reachable, so there is nothing to rebind to.
 function consoleReachable(req, environment = process.env) {
+  if (publicConsole(environment)) return true;
   if (remoteConsoleAllowed(environment)) return hostAllowedForRemote(req, environment);
   return isLocalRequest(req);
 }
@@ -435,7 +441,8 @@ function createRoutingDemoApp({
 function getServerHost(environment = process.env) {
   const configured = environment.HOST;
   if (configured == null || String(configured).trim() === '') {
-    return '127.0.0.1';
+    // Render only routes traffic to a port bound on every interface.
+    return runningOnRender(environment) ? '0.0.0.0' : '127.0.0.1';
   }
 
   const host = String(configured).trim();
@@ -478,9 +485,8 @@ function networkAddresses(interfaces = os.networkInterfaces()) {
 }
 
 /**
- * Start-up banner: which URLs work for whom, given HOST and
- * ROUTING_DEMO_ALLOW_REMOTE. The console only answers on loopback unless the
- * remote flag is set, so the banner never promises a link the guard will refuse.
+ * Start-up banner: which URLs work for whom, given HOST, ROUTING_DEMO_ALLOW_REMOTE
+ * and a public console. It never promises a link the guard will refuse.
  */
 function describeConsoleAccess({
   host,
@@ -492,6 +498,19 @@ function describeConsoleAccess({
   const remote = remoteConsoleAllowed(environment);
   const lines = [];
   const warnings = [];
+
+  if (publicConsole(environment)) {
+    // Render names the public address; elsewhere fall back to this host.
+    const site = String(environment.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+    const base = site ||
+      (isLoopbackHost(host) || isWildcardHost(host) ? local : `http://${displayHost(host)}:${port}`);
+    lines.push(`Shopper storefront: ${base}/`);
+    lines.push(`Merchant console, open to anyone who can reach this site: ${base}/demo`);
+    warnings.push(
+      'The merchant console (payments, refunds, captures, disputes and Reset demo) is open to anyone who can reach this site. It uses the Braintree Sandbox only. Editing the routing rules still needs the presenter passcode. Set ROUTING_DEMO_PUBLIC_CONSOLE=false to keep the console on the presenting computer.'
+    );
+    return { lines, warnings };
+  }
 
   if (isLoopbackHost(host)) {
     lines.push(`Merchant console:       ${local}/demo/log`);
@@ -732,6 +751,7 @@ module.exports = {
   isLoopbackHost,
   isLocalRequest,
   migrateLegacyState,
+  publicConsole,
   remoteConsoleAllowed,
   requireLocalConsole,
   requireSameOriginWrites,
