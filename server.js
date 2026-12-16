@@ -8,9 +8,9 @@ if (missingCredentials.length > 0) {
     throw new Error(`Missing Braintree credentials: ${missingCredentials.join(', ')}. Add them to .env before starting the server.`);
 }
 
-const app = require('./app');
-const { billing } = require('./config/payment-runtime');
-const { describeConsoleAccess, getServerHost, startRoutingDemo } = require('./routing-demo');
+const app = require('./storefront/app');
+const { billing } = require('./storefront/config/payment-runtime');
+const { describeConsoleAccess, getServerHost, startConsole } = require('./console');
 
 function start() {
     const port = process.env.PORT || 3000;
@@ -30,7 +30,7 @@ function start() {
         billing.tick().catch(() => console.error('Billing reconciliation will retry on the next interval.'));
         // Read-only merchant-account discovery for the console. It never blocks or
         // stops the storefront; until it finishes the console shows "gateway unavailable".
-        startRoutingDemo();
+        startConsole();
     });
     const billingTimer = setInterval(() => billing.tick().catch(() => console.error('Billing reconciliation will retry on the next interval.')), 60000);
     billingTimer.unref();

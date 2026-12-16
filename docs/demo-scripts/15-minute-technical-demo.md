@@ -127,7 +127,7 @@ Close:
 - **Is the console reachable from the internet?** Not by default. It answers on the presenting computer (`localhost`). It refuses requests that come through a tunnel which sends forwarding headers (ngrok and cloudflared do). A relay that sends no such headers can still reach it, so expose only the storefront port through a tunnel, never the console's port. The hosted copy on Render is the exception: there the console is open to anyone with the link, in the Sandbox only, and changing the routing rules still needs the presenter passcode.
 - **What about PCI scope?** Card numbers go into Braintree's Hosted Fields. Ask the team's compliance contact for the formal scope statement. This demo does not make that claim.
 - **Is Drop-in used?** No. The demo uses Hosted Fields and the Braintree JavaScript client.
-- **Where is the code?** See the root README for the layout, and [routing-demo/README.md](../../routing-demo/README.md) for the console's modules, endpoints and invariants.
+- **Where is the code?** See the root README for the layout, and [console/README.md](../../console/README.md) for the console's modules, endpoints and invariants.
 
 ## If something goes wrong
 
