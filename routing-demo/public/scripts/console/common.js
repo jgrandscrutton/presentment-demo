@@ -1,74 +1,16 @@
 /*
- * Shared browser code for the Merchant & Co. demo (console and storefront
- * presenter bar). A classic script with no module syntax: it exposes one
- * global, window.MerchantDemo, and runs without a DOM too (tests load it with
- * node:vm). The presenter bar choice lasts for the browser session
- * (sessionStorage) and falls back to memory when the browser blocks storage.
- * It also wires the presenter notes panel, the console's tab name and the
- * console's way back to the storefront tab.
+ * Shared browser code for the merchant console. A classic script with no module
+ * syntax: it exposes one global, window.MerchantDemo, and runs without a DOM
+ * too (tests load it with node:vm). It wires the console's header disclosures,
+ * the presenter notes panel, the console's tab name and the console's way back
+ * to the storefront tab. The storefront does not load it.
  */
 (function (root) {
   'use strict';
 
-  var PRESENTER_BAR_KEY = 'merchantCo.presenterBar';
   var STOREFRONT_PATH_KEY = 'merchantCo.storefrontPath';
-  var HIDDEN_CLASS = 'presenter-bar-hidden';
   var CONSOLE_WINDOW_NAME = 'merchant-console';
   var NOTES_ID = 'presenter-notes';
-
-  var memory = {};
-
-  // The choice lasts for this browser session only, so a new session starts with
-  // the presenter bar shown, even if an older store says otherwise.
-  function storageFor(target) {
-    try {
-      return (target && target.sessionStorage) || null;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  function readSetting(target, key) {
-    var storage = storageFor(target);
-    try {
-      if (storage) return storage.getItem(key);
-    } catch (error) {
-      // Fall through to the in-memory copy when storage is blocked.
-    }
-    return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : null;
-  }
-
-  function writeSetting(target, key, value) {
-    var storage = storageFor(target);
-    memory[key] = value;
-    try {
-      if (storage) storage.setItem(key, value);
-    } catch (error) {
-      // Blocked storage only means the choice is not remembered across pages.
-    }
-  }
-
-  function isPresenterBarHidden(target) {
-    return readSetting(target, PRESENTER_BAR_KEY) === 'hidden';
-  }
-
-  function applyPresenterBarState(doc, hidden) {
-    if (!doc || !doc.documentElement) return;
-    if (hidden) doc.documentElement.classList.add(HIDDEN_CLASS);
-    else doc.documentElement.classList.remove(HIDDEN_CLASS);
-  }
-
-  function setPresenterBarHidden(doc, hidden, target) {
-    writeSetting(target || root, PRESENTER_BAR_KEY, hidden ? 'hidden' : 'shown');
-    applyPresenterBarState(doc, hidden);
-    return hidden;
-  }
-
-  // Runs before first paint (see head.hbs and the presenter bar partial) so
-  // a remembered choice never flashes the bar.
-  function applyStoredState(doc, target) {
-    applyPresenterBarState(doc, isPresenterBarHidden(target));
-  }
 
   // Header disclosures. The Presenter menu, and the primary Menu on narrow
   // screens, close on Escape (focus returns to the summary) and on any click
@@ -175,7 +117,6 @@
   }
 
   // The console names its window only when it has the storefront return link.
-  // common.js also loads on storefront pages, which name their own window.
   function nameConsoleWindow(doc, target) {
     if (!target || !doc || !doc.querySelector) return;
     if (!doc.querySelector('[data-storefront-return]')) return;
@@ -248,18 +189,12 @@
 
   var api = {
     CONSOLE_WINDOW_NAME: CONSOLE_WINDOW_NAME,
-    PRESENTER_BAR_KEY: PRESENTER_BAR_KEY,
     STOREFRONT_PATH_KEY: STOREFRONT_PATH_KEY,
-    applyPresenterBarState: applyPresenterBarState,
-    applyStoredState: applyStoredState,
-    isPresenterBarHidden: isPresenterBarHidden,
     safeStorefrontPath: function (value) { return safeStorefrontPath(value, root); },
-    setPresenterBarHidden: setPresenterBarHidden,
   };
   root.MerchantDemo = api;
 
   var doc = root.document;
-  if (doc && doc.documentElement) applyStoredState(doc, root);
   if (doc && doc.addEventListener) {
     doc.addEventListener('DOMContentLoaded', function () {
       bindConsoleChrome(doc, root);

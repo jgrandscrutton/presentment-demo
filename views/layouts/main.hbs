@@ -6,14 +6,11 @@
   <title>{{title}} | Merchant &amp; Co.</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232E2DA8'/%3E%3Ctext x='8' y='12' font-family='Arial,sans-serif' font-size='11' font-weight='700' text-anchor='middle' fill='%23ffffff'%3EM%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/console/presenter.css">
   <link rel="stylesheet" href="/css/narration.css">
   <link rel="stylesheet" href="/css/header-tools.css">
-  <script src="/scripts/console/common.js"></script>
 </head>
 <body{{#if buyerCountry}} data-buyer-country="{{buyerCountry}}"{{/if}}{{#if notFound}} data-not-found{{/if}}>
   <a href="#main" class="skip-link">Skip to content</a>
-  {{> console/presenter-bar narrationToggle=true}}
 
   <nav class="nav">
     <div class="container nav-inner">
@@ -27,8 +24,11 @@
       <ul class="nav-links" id="site-nav">
         <li><a href="/devices"{{#if (eq navCurrent 'devices')}} aria-current="page"{{/if}}>Devices</a></li>
         <li><a href="/plans"{{#if (eq navCurrent 'plans')}} aria-current="page"{{/if}}>Plans</a></li>
-        {{#if consoleAvailable}}
         <li class="nav-tool-item nav-tool-item--start">
+          <button type="button" class="btn btn-outline nav-tool-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">What's happening</button>
+        </li>
+        {{#if consoleAvailable}}
+        <li class="nav-tool-item">
           <div class="nav-tool-group" data-tool-group>
             <button type="button" class="btn btn-outline nav-tool-toggle" data-tool-toggle aria-expanded="false" aria-controls="console-menu">Merchant console <span class="nav-tool-caret" aria-hidden="true">▾</span></button>
             <div class="nav-tool-menu" id="console-menu" data-tool-menu hidden>
@@ -134,6 +134,5 @@
   <script src="/scripts/narration-drawer.js" defer></script>
   <script src="/scripts/storefront-payment.js" defer></script>
   {{#if billingDashboard}}<script src="/scripts/billing.js" defer></script>{{/if}}
-  <script src="/scripts/console/presenter-bar.js" defer></script>
 </body>
 </html>

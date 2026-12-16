@@ -145,7 +145,7 @@ test('ROUTING_DEMO_ALLOW_REMOTE=true lets network devices in by IP address or co
   });
 });
 
-test('the presenter bar flag and the console guard agree on which Hosts are reachable', async () => {
+test('the consoleAvailable flag and the console guard agree on which Hosts are reachable', async () => {
   const consoleAvailable = async (environment, host) => {
     let value;
     await withHost(environment, async (request) => {

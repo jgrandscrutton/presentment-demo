@@ -1,7 +1,9 @@
 /*
- * "What's happening" drawer for the storefront checkout. Presenter only: it is
- * closed by default and opened from the presenter bar. Classic script, no
- * modules. It exposes window.MerchantNarration.
+ * "What's happening" drawer for the storefront. It is a presenter aid that any
+ * viewer can open: it starts closed, and the What's happening button in the
+ * storefront header (every [data-narration-toggle]) opens and closes it.
+ * Classic script, no modules. It exposes
+ * window.MerchantNarration.
  *
  * Steps come only from storefront-payment.js, which reports real events. This
  * file never invents a step. A payment page starts a fresh log on load; other
@@ -138,17 +140,44 @@
     return true;
   }
 
-  // Escape and the close button return focus to the toggle; a programmatic close leaves focus where it is.
+  // The toggle that is on screen. On phones the toggle sits in the Menu, which is closed (display: none) until it is opened.
+  function visibleToggle() {
+    var list = toggles();
+    for (var index = 0; index < list.length; index += 1) {
+      var rects = list[index].getClientRects ? list[index].getClientRects() : [1];
+      if (rects.length) return list[index];
+    }
+    return null;
+  }
+
+  // Escape and the close button return focus to the visible toggle, or to the Menu button when the toggle is in a closed Menu.
+  // A programmatic close leaves focus where it is.
   function close(returnFocus) {
     write(OPEN_KEY, 'open', 'closed');
     applyOpen(false);
-    var list = toggles();
-    if (returnFocus && list.length && list[0].focus) list[0].focus();
+    if (returnFocus) {
+      var target = visibleToggle() || (doc.querySelector ? doc.querySelector('.nav-hamburger') : null);
+      if (target && target.focus) target.focus();
+    }
     return false;
   }
 
   function toggle() {
     return isOpen() ? close(true) : open();
+  }
+
+  // On narrow screens the toggle sits in the header Menu, which would cover the drawer, so the Menu closes first.
+  function collapseMenu() {
+    var button = doc.querySelector ? doc.querySelector('.nav-hamburger') : null;
+    if (!button || button.getAttribute('aria-expanded') !== 'true') return;
+    button.setAttribute('aria-expanded', 'false');
+    var links = doc.querySelector ? doc.querySelector('.nav-links') : null;
+    if (links) links.classList.remove('is-open');
+  }
+
+  function onToggleClick() {
+    collapseMenu();
+    toggle();
   }
 
   // The one entry point. Storefront code calls it for each real event:
@@ -183,6 +212,8 @@
     applyOpen(isOpen());
     render();
 
+    var list = toggles();
+    for (var index = 0; index < list.length; index += 1) list[index].addEventListener('click', onToggleClick);
     var closeButton = doc.querySelector('[data-narration-close]');
     // A mouse click on Close leaves focus where the browser puts it. Returning focus to the toggle would draw its focus ring for a mouse user.
     // The keyboard (Enter or Space, detail 0) and Escape still return focus to the toggle.

@@ -76,7 +76,7 @@ REHEARSAL: ____________________   Date: __________   Presenter: ____________
 [ ] (If used) Apple Pay: device signed into a Sandbox tester; button appears over HTTPS in Safari
 [ ] Routing rules: the read-only map shows without signing in; sign-in works with the passcode; Restore starting routing is tested and reverted
 [ ] Reset demo: Clear activity history is tested; the Braintree objects are still in the Control Panel
-[ ] Presenter bar: Hide bar and Show presenter bar work; What's happening opens from the bar
+[ ] What's happening: the button in the storefront header opens the drawer, and Close shuts it
 [ ] Presenter notes: open from the Presenter menu on a console page, and Escape closes them
 [ ] Timed run of the 10-minute script: record the real times and update the estimates
 [ ] Customer switcher is set back to Guest before the session
@@ -106,7 +106,7 @@ What to know:
 
 The storefront journey has four parts. Each one ends on the screen named in **Ends on**. The timed scripts are [10-minute business demo](demo-scripts/10-minute-business-demo.md) and [15-minute technical demo](demo-scripts/15-minute-technical-demo.md).
 
-The drawer, **What's happening**, follows the journey. Open it from the presenter bar before you start (see [The What's happening drawer](#the-whats-happening-drawer) below).
+The drawer, **What's happening**, follows the journey. Open it from the **What's happening** button in the storefront header before you start (see [The What's happening drawer](#the-whats-happening-drawer) below).
 
 ### 1. Product page (about 1 minute)
 
@@ -210,8 +210,6 @@ The **Merchant console** menu sits in the storefront header, beside the customer
 | **Readiness check** (under **Presenter**) | `/demo/preflight` | Merchant accounts, plans and notifications, and **Reset demo** |
 | **Routing rules** (under **Presenter**) | `/demo/routes` | Which merchant account each payment type uses. The map is read-only and shows without the passcode. Changing a rule needs the presenter passcode |
 
-The presenter bar has no console link. Use the header menu when you want the console in a new tab.
-
 The console header has the same four pages, then **← Storefront** and a **Presenter** menu (**Readiness check**, **Routing rules**, **Reset demo** and **Presenter notes**). **← Storefront** returns to the last storefront page you had open, in the storefront tab. **Presenter notes** opens in place on every console page, and Escape closes it.
 
 Use the console after the sale, to show the back office. The storefront sale itself is not in **Activity**, so start the console part with a payment from **Run a payment**.
@@ -311,9 +309,9 @@ Guests on plan pages see "Plans save your payment method, so you need to be sign
 
 ## The What's happening drawer
 
-**What's happening** is a presenter-only drawer. It opens on the right of the page, so the page does not move. On the device page and the basket it opens on the left. It is closed by default.
+**What's happening** is a presenter aid in the storefront header, and any viewer can open it. It opens on the right of the page, so the page does not move. On the device page and the basket it opens on the left. It is closed by default.
 
-**How to open it.** Select **What's happening** in the presenter bar. Select **Close**, or press **Escape**, to close it.
+**How to open it.** Select **What's happening** in the storefront header, just before **Merchant console**. Select **Close**, or press **Escape**, to close it.
 
 **What it shows.** Each step of the payment, as it happens: a title and a plain line. Steps include **Card fields ready**, **Card details secured**, **PayPal ready**, **Approved in PayPal**, **Bank check passed** or **Bank check did not pass**, **Payment sent to Braintree**, and **Order confirmed**. The newest step scrolls into view. The drawer shows no request or response bodies and no Braintree method names.
 
@@ -387,4 +385,4 @@ Three things reset, and they are separate:
 
 No reset deletes Braintree transactions, customers, saved payment methods, subscriptions or disputes. The returning customer's saved card stays in the Sandbox until you remove it in the Control Panel, so the returning-customer set-up may still be there in the next session. A saved PayPal account for a storefront shopper stays in the Sandbox for the same reason.
 
-Between sessions, close any open PayPal window. On the storefront, **Hide bar** and **Show presenter bar** control the presenter bar.
+Between sessions, close any open PayPal window.

@@ -10,7 +10,7 @@
   const consent = container?.querySelector('[data-billing-consent]');
   // One-time pages (device, basket) take the returning PayPal customer; Vault pages (plans, /basic) never do.
   const oneTime = !recurring && ['device', 'cart'].includes(container?.dataset.kind);
-  // Presenter-only "What's happening" log. A no-op when the drawer script is not loaded, and it never breaks a payment.
+  // The "What's happening" log, a presenter aid that any viewer can open from the header. A no-op when the drawer script is not loaded, and it never breaks a payment.
   const narrate = step => { try { window.MerchantNarration?.step(step); } catch { /* the drawer is optional */ } };
   // A message's band (data-paylater-band) collapses with it, so a message that never shows leaves no empty band.
   const collapseBand = element => { const band = element?.closest?.('[data-paylater-band]'); if (band) band.hidden = true; };

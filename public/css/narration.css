@@ -1,38 +1,8 @@
 /*
- * "What's happening" drawer and its presenter bar toggle (storefront only).
- * The drawer overlays the page: it is fixed, so nothing on the page moves when
- * it opens. Own file on purpose; style.css belongs to the shop.
+ * "What's happening" drawer (storefront only). Its toggle is the header button
+ * in header-tools.css. The drawer overlays the page: it is fixed, so nothing on
+ * the page moves when it opens. Own file on purpose; style.css belongs to the shop.
  */
-.presenter-narration-toggle {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 6px;
-  color: #ffffff;
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  height: 28px;
-  padding: 0 12px;
-  position: relative;
-  white-space: nowrap;
-}
-
-.presenter-narration-toggle::before {
-  content: "";
-  inset: -4px 0;
-  position: absolute;
-}
-
-.presenter-narration-toggle[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.presenter-narration-toggle:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: 2px;
-}
-
 .narration-drawer {
   background: #ffffff;
   border: 1px solid #d9dce3;
@@ -42,19 +12,15 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
-  max-height: min(420px, calc(100vh - 160px));
+  max-height: min(420px, calc(100vh - 100px));
   max-width: 90vw;
   overflow-y: auto;
   position: fixed;
   right: 16px;
-  /* Below the presenter bar and the sticky shop nav, so its header is never hidden under them. */
-  top: 140px;
+  /* Just below the sticky shop nav, which is 69px tall at every width, so the drawer's header is never hidden under it. */
+  top: 84px;
   width: 340px;
   z-index: 110;
-}
-
-.presenter-bar-hidden .narration-drawer {
-  top: 104px;
 }
 
 /* Pages whose payment controls are in the right column (device page, basket) open the drawer on the left. */

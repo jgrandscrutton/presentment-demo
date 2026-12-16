@@ -181,37 +181,23 @@ test('the console is Business only: common.js keeps no audience choice and write
   assert.equal(doc.attributes['data-audience'], undefined, 'no data-audience is written, even from an old stored value');
 });
 
-test('the presenter bar choice is applied before the page is shown, even without a DOM', () => {
+test('common.js keeps no presenter bar state: no class is set, no bar key is read, and no bar function is exposed', () => {
   const session = memoryStorage({ 'merchantCo.presenterBar': 'hidden' });
-  const doc = fakeDocument();
-  loadCommonScript({ sessionStorage: session, localStorage: memoryStorage(), document: doc });
-
-  assert.equal(doc.classes.has('presenter-bar-hidden'), true);
-
-  // A new session shows the bar, even when an older browser store (localStorage) says hidden.
-  const newSession = fakeDocument();
-  loadCommonScript({
-    sessionStorage: memoryStorage(),
-    localStorage: memoryStorage({ 'merchantCo.presenterBar': 'hidden' }),
-    document: newSession,
-  });
-  assert.equal(newSession.classes.has('presenter-bar-hidden'), false, 'a new session shows the presenter bar');
-
-  const headless = loadCommonScript({});
-  assert.equal(headless.MerchantDemo.setPresenterBarHidden(null, true, headless), true, 'works with blocked storage');
-});
-
-test('the presenter bar choice is written to sessionStorage, not localStorage', () => {
-  const session = memoryStorage();
-  const local = memoryStorage();
+  const local = memoryStorage({ 'merchantCo.presenterBar': 'hidden' });
   const doc = fakeDocument();
   const context = loadCommonScript({ sessionStorage: session, localStorage: local, document: doc });
-
-  context.MerchantDemo.setPresenterBarHidden(doc, true, context);
-  assert.equal(session.data['merchantCo.presenterBar'], 'hidden');
-  assert.equal(Object.hasOwn(local.data, 'merchantCo.presenterBar'), false);
-  assert.equal(doc.classes.has('presenter-bar-hidden'), true);
+  assert.equal(doc.classes.has('presenter-bar-hidden'), false, 'no class is applied, even from an old stored choice');
+  for (const name of ['PRESENTER_BAR_KEY', 'applyPresenterBarState', 'applyStoredState', 'isPresenterBarHidden', 'setPresenterBarHidden']) {
+    assert.equal(context.MerchantDemo[name], undefined, `${name} is not exposed`);
+  }
+  assert.equal(session.data['merchantCo.presenterBar'], 'hidden', 'the old key is never read or written');
+  const source = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'console', 'common.js'), 'utf8');
+  assert.doesNotMatch(source, /presenter-bar|presenterBar|PRESENTER_BAR|HIDDEN_CLASS|applyStoredState|sessionStorage|readSetting|writeSetting/, 'the source keeps no bar code');
+  const headless = loadCommonScript({});
+  assert.equal(typeof headless.MerchantDemo.safeStorefrontPath, 'function', 'the console API still loads without a DOM');
+  assert.equal(headless.MerchantDemo.STOREFRONT_PATH_KEY, 'merchantCo.storefrontPath');
 });
+
 
 test('the console header has no Business / Technical switch, and the head partial links no audience.css', () => {
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
@@ -300,49 +286,18 @@ test('the runner preview has no Technical-only request inspector', () => {
   assert.doesNotMatch(runner, /data-audience|inspector-details|request-json|Request the browser sent/);
 });
 
-test('storefront presenter bar partial is registered with the storefront engine', () => {
+test('the storefront engine has no console partials, and the storefront layout loads no console script or stylesheet', () => {
   const app = fs.readFileSync(path.join(ROOT, '..', 'app.js'), 'utf8');
-  assert.match(app, /namespace: 'console'/);
+  assert.doesNotMatch(app, /namespace: 'console'|CONSOLE_PARTIALS_DIRECTORY/, 'the console partials directory is not registered with the storefront');
+  assert.match(app, /partialsDir: path\.join\(__dirname, 'views', 'partials'\)/);
   const layout = fs.readFileSync(path.join(ROOT, '..', 'views', 'layouts', 'main.hbs'), 'utf8');
-  assert.match(layout, /\{\{> console\/presenter-bar[^}]*\}\}/);
-  assert.match(layout, /\/scripts\/console\/common\.js/);
-  assert.match(layout, /\/scripts\/console\/presenter-bar\.js/);
+  assert.doesNotMatch(layout, /\/scripts\/console\//);
+  assert.doesNotMatch(layout, /\/css\/console\//);
+  assert.doesNotMatch(layout, /\{\{>\s*console\//, 'no console partial is included');
   assert.doesNotMatch(layout, /3\.134\.0/);
   assert.match(layout, /3\.148\.0\/js\/three-d-secure\.min\.js/);
 });
 
-test('the storefront engine renders the presenter bar partial with its links and no console chrome', async () => {
-  const exphbs = require('express-handlebars');
-  const engine = exphbs.create({
-    extname: '.hbs',
-    defaultLayout: false,
-    partialsDir: [
-      path.join(ROOT, '..', 'views', 'partials'),
-      { dir: path.join(ROOT, 'views', 'partials', 'console'), namespace: 'console' },
-    ],
-  });
-  const partials = await engine.getPartials();
-  assert.ok(partials['console/presenter-bar'], 'the namespaced partial is discovered');
-  for (const [name, partial] of Object.entries(partials)) engine.handlebars.registerPartial(name, partial);
-  const template = engine.handlebars.compile('{{> console/presenter-bar}}');
-  const bar = template({ consoleAvailable: true }).replace(/<script>[\s\S]*?<\/script>/, '');
-  assert.match(bar, /class="presenter-bar" id="presenter-bar"/);
-  assert.match(bar, /Merchant &amp; Co\. demo/);
-  assert.doesNotMatch(bar, /Start here/);
-  // The header menu and the logo already cover the storefront and the console,
-  // so the bar carries status and tools only.
-  assert.doesNotMatch(bar, /<a\s/, 'the presenter bar has no links');
-  assert.doesNotMatch(bar, /Merchant console|href="\/demo/);
-  assert.match(bar, /Braintree Sandbox/);
-  assert.match(bar, /aria-expanded="true">Hide bar/);
-  assert.doesNotMatch(bar, /class="routing-demo"|site-header/);
-
-  // Viewers who cannot reach the console (tunnel, LAN) get the plain note and no links.
-  const remote = template({ consoleAvailable: false }).replace(/<script>[\s\S]*?<\/script>/, '');
-  assert.doesNotMatch(remote, /href="\/demo/);
-  assert.doesNotMatch(remote, /<a\s/, 'remote viewers get no links either');
-  assert.match(remote, /runs on the presenting computer/);
-});
 
 // A minimal DOM for the header disclosures: the primary Menu (a details
 // element that is open on wide screens), the Presenter menu, and a control
@@ -555,7 +510,7 @@ test('the base layer reserves the scrollbar gutter and has one notice pattern an
   assert.match(css, /\.panel-title \{[^}]*font-size: var\(--text-lg\);[^}]*font-weight: 600;[^}]*line-height: 28px;/);
 });
 
-test('the console footer has no inline script, so the audience and bar state come from common.js alone', () => {
+test('the console footer has no inline script, so common.js alone sets up the console', () => {
   const footer = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'footer.hbs'), 'utf8');
   assert.doesNotMatch(footer, /<script/);
   assert.doesNotMatch(footer, /applyStoredState/);
@@ -785,7 +740,7 @@ test('the console names its window merchant-console only where the storefront re
   consolePage.doc.fire('DOMContentLoaded');
   assert.equal(consolePage.context.name, 'merchant-console');
 
-  // common.js also loads on storefront pages, which name their own window.
+  // A console page without the storefront return link keeps its own window name.
   const storefront = loadConsolePage({});
   storefront.doc.fire('DOMContentLoaded');
   assert.notEqual(storefront.context.name, 'merchant-console');

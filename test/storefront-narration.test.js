@@ -234,7 +234,7 @@ test('the one-time option is gated by the page kind and the server flag, in one 
 });
 
 // The drawer script against a small fake DOM. Each call gets a fresh page; sessionStorage can be shared across pages.
-function drawerPage({ payment = false, storage = {}, pathname = '/cart', reducedMotion = false, demo } = {}) {
+function drawerPage({ payment = false, storage = {}, pathname = '/cart', reducedMotion = false, menu = {} } = {}) {
   const byId = {};
   const toggle = fakeElement();
   toggle.setAttribute('data-narration-toggle', '');
@@ -255,6 +255,8 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
     querySelector: selector => {
       if (selector === '[data-storefront-payment]') return payment ? fakeElement() : null;
       if (selector === '[data-narration-close]') return closeButton;
+      if (selector === '.nav-hamburger') return menu.hamburger || null;
+      if (selector === '.nav-links') return menu.links || null;
       return null;
     },
     querySelectorAll: selector => {
@@ -272,7 +274,6 @@ function drawerPage({ payment = false, storage = {}, pathname = '/cart', reduced
   const context = {
     document, sessionStorage, Date, JSON, Array, String, Number, Math, Object, Error, console, location: { pathname },
     matchMedia: query => ({ matches: reducedMotion && query.includes('prefers-reduced-motion'), media: query }),
-    MerchantDemo: demo,
   };
   context.window = context;
   vm.createContext(context);
@@ -366,6 +367,19 @@ test('Escape closes the open drawer and returns focus to the toggle', () => {
   assert.equal(page.toggle.focused, true);
 });
 
+test('on a 390px phone Escape returns focus to the Menu button, because the toggle sits in the closed Menu', () => {
+  const hamburger = fakeElement();
+  hamburger.focused = false;
+  hamburger.focus = () => { hamburger.focused = true; };
+  const page = drawerPage({ menu: { hamburger } });
+  page.toggle.getClientRects = () => [];
+  page.api.open();
+  page.documentListeners.keydown[0]({ key: 'Escape' });
+  assert.equal(page.drawer.hidden, true);
+  assert.equal(hamburger.focused, true, 'focus lands on the visible Menu button, not on the body');
+  assert.equal(page.toggle.focused, false, 'the hidden toggle is never focused');
+});
+
 test('the drawer is a fixed overlay, so opening it cannot reflow the page', () => {
   const css = read('public/css/narration.css');
   const drawer = css.match(/\.narration-drawer \{([^}]*)\}/);
@@ -378,63 +392,32 @@ test('the drawer is a fixed overlay, so opening it cannot reflow the page', () =
   assert.doesNotMatch(css, /margin-(left|right)/);
 });
 
-test('the presenter bar toggle opens the drawer on storefront pages, and the script has no console path checks', () => {
-  const script = read('routing-demo/public/scripts/console/presenter-bar.js');
-  assert.doesNotMatch(script, /\/demo/, 'no branch on the console path');
-  assert.doesNotMatch(script, /pathname/, 'the bar does not look at the page path');
-  assert.doesNotMatch(script, /aria-current/, 'the bar marks no links as current');
-  const build = ({ bar = true } = {}) => {
-    const toggleButton = fakeElement();
-    const narration = fakeElement();
-    let calls = 0;
-    const barElement = bar ? {
-      querySelector: selector => (selector === '.presenter-toggle' ? toggleButton : selector === '[data-narration-toggle]' ? narration : null),
-      querySelectorAll: () => [],
-    } : null;
-    const document = {
-      getElementById: id => (id === 'presenter-bar' ? barElement : null),
-      querySelector: () => null,
-      documentElement: fakeElement(),
-    };
-    const context = {
-      document, location: { pathname: '/devices/phone' }, console,
-      MerchantDemo: { setPresenterBarHidden() {}, applyStoredState() {} },
-      MerchantNarration: { toggle: () => { calls += 1; } },
-    };
-    context.window = context;
-    vm.createContext(context);
-    vm.runInContext(script, context);
-    return { narration, click: () => narration.listeners.click && narration.listeners.click.forEach(handler => handler()), calls: () => calls };
-  };
-  const shop = build();
-  shop.click();
-  assert.equal(shop.calls(), 1, 'the storefront toggle opens the drawer');
-  assert.doesNotThrow(() => build({ bar: false }), 'a page without the bar is untouched');
+test('the What\'s happening button in the header toggles the drawer, and an open narrow Menu closes first', () => {
+  const script = read('public/scripts/narration-drawer.js');
+  assert.doesNotMatch(script, /presenter-bar|presenterBar/, 'no reference to the removed bar');
+  assert.doesNotMatch(script, /\/demo\b/, 'no branch on the console path');
+  const hamburger = fakeElement();
+  hamburger.setAttribute('aria-expanded', 'true');
+  const links = fakeElement();
+  links.classList = { add() {}, remove(name) { links.removed = name; }, contains: () => true };
+  const page = drawerPage({ menu: { hamburger, links } });
+  assert.equal(page.toggle.listeners.click.length, 1, 'the drawer script wires the header button once');
+  assert.equal(page.drawer.hidden, true, 'the drawer starts closed');
+  page.toggle.listeners.click[0]({});
+  assert.equal(page.drawer.hidden, false, 'the first click opens the drawer');
+  assert.equal(page.toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(hamburger.getAttribute('aria-expanded'), 'false', 'the open Menu closes, so it cannot cover the drawer');
+  assert.equal(links.removed, 'is-open', 'the Menu list is folded away too');
+  page.toggle.listeners.click[0]({});
+  assert.equal(page.drawer.hidden, true, 'the second click closes it');
+  assert.equal(page.toggle.getAttribute('aria-expanded'), 'false');
 });
 
-test('the presenter bar partial shows the What\'s happening toggle only when the storefront passes the flag', async () => {
-  const exphbs = require('express-handlebars');
-  const engine = exphbs.create({
-    extname: '.hbs',
-    defaultLayout: false,
-    partialsDir: [
-      path.join(ROOT, 'views', 'partials'),
-      { dir: path.join(ROOT, 'routing-demo', 'views', 'partials', 'console'), namespace: 'console' },
-    ],
-  });
-  const partials = await engine.getPartials();
-  for (const [name, partial] of Object.entries(partials)) engine.handlebars.registerPartial(name, partial);
-  const withFlag = engine.handlebars.compile('{{> console/presenter-bar narrationToggle=true}}')({ consoleAvailable: true });
-  const withoutFlag = engine.handlebars.compile('{{> console/presenter-bar}}')({ consoleAvailable: true });
-  assert.match(withFlag, /class="presenter-narration-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">What's happening</);
-  assert.doesNotMatch(withoutFlag, /data-narration-toggle/);
-  assert.match(withoutFlag, /class="presenter-toggle"/);
-});
 
 test('the storefront layout loads the drawer before the payment script, and renders the closed drawer', () => {
   const layout = read('views/layouts/main.hbs');
   assert.match(layout, /<link rel="stylesheet" href="\/css\/narration\.css">/);
-  assert.match(layout, /\{\{> console\/presenter-bar narrationToggle=true\}\}/);
+  assert.doesNotMatch(layout, /presenter-bar|console\/common\.js|presenter\.css/, 'no bar partial, console script or console stylesheet');
   const drawerScript = layout.indexOf('/scripts/narration-drawer.js');
   const paymentScript = layout.indexOf('/scripts/storefront-payment.js" defer');
   assert.ok(drawerScript > 0 && drawerScript < paymentScript, 'drawer first');
@@ -442,44 +425,19 @@ test('the storefront layout loads the drawer before the payment script, and rend
   assert.match(layout, /<ol class="narration-steps" id="narration-steps" aria-live="polite">/);
 });
 
-test('the drawer sits below the presenter bar and the shop nav, and caps its height', () => {
+test('the drawer sits just below the 69px shop nav in every state, and caps its height', () => {
   const css = read('public/css/narration.css');
   const drawer = css.match(/\.narration-drawer \{([^}]*)\}/);
   assert.ok(drawer, 'the drawer rule exists');
-  assert.match(drawer[1], /top: 140px;/);
-  assert.match(drawer[1], /max-height: min\(420px, calc\(100vh - 160px\)\);/);
+  assert.match(drawer[1], /top: 84px;/, '15px below the nav, which is 69px tall');
+  assert.match(drawer[1], /max-height: min\(420px, calc\(100vh - 100px\)\);/);
   assert.match(drawer[1], /width: 340px;/, 'the width stays fixed');
-  assert.match(css, /\.presenter-bar-hidden \.narration-drawer \{\s*top: 104px;\s*\}/);
+  assert.doesNotMatch(css, /presenter-bar|top: 104px|top: 140px/, 'no per-state offsets are left');
+  const style = read('public/css/style.css');
+  assert.match(style, /\.nav-inner \{[^}]*height: 68px;/, 'the nav row is 68px, with a 1px border, so 69px in total');
+  assert.match(style, /\.nav \{[^}]*position: sticky;[^}]*top: 0;/, 'the nav stays at the top');
 });
 
-test('the presenter bar keeps its title and status, with no links and no current-page marking', () => {
-  const exphbs = require('express-handlebars');
-  const engine = exphbs.create({
-    extname: '.hbs',
-    defaultLayout: false,
-    partialsDir: [
-      path.join(ROOT, 'views', 'partials'),
-      { dir: path.join(ROOT, 'routing-demo', 'views', 'partials', 'console'), namespace: 'console' },
-    ],
-  });
-  return engine.getPartials().then(partials => {
-    for (const [name, partial] of Object.entries(partials)) engine.handlebars.registerPartial(name, partial);
-    const remote = engine.handlebars.compile('{{> console/presenter-bar narrationToggle=true}}')({ consoleAvailable: false });
-    const local = engine.handlebars.compile('{{> console/presenter-bar narrationToggle=true}}')({ consoleAvailable: true });
-    for (const html of [remote, local]) {
-      assert.match(html, /Merchant &amp; Co\. demo/);
-      assert.match(html, /Braintree Sandbox/);
-      assert.match(html, /What's happening/);
-      assert.match(html, /Hide bar/);
-      assert.doesNotMatch(html, /<a /, 'the bar has no links');
-      assert.doesNotMatch(html, /aria-current/);
-      assert.doesNotMatch(html, /presenter-bar-nav|presenter-bar-sep/);
-    }
-    assert.match(remote, /<span class="presenter-bar-note">The merchant console runs on the presenting computer\.<\/span>/);
-    assert.doesNotMatch(local, /presenting computer/, 'the note is for remote viewers only');
-    assert.doesNotMatch(local, /Storefront|Merchant console<\/a>/);
-  });
-});
 
 test('the drawer opens on the left when the page says so, and the default stays on the right', () => {
   const css = read('public/css/narration.css');
@@ -529,10 +487,12 @@ test('Close with the mouse leaves focus where it is, and Close from the keyboard
   assert.equal(keyboard.toggle.focused, true, 'keyboard users keep their place');
 });
 
-test('the presenter bar toggle shows its ring for keyboard focus only', () => {
-  const css = read('public/css/narration.css');
-  assert.match(css, /\.presenter-narration-toggle:focus-visible \{/);
-  assert.doesNotMatch(css, /presenter-narration-toggle:focus(?!-visible)/, 'no plain :focus ring');
+test('the What\'s happening header button shows its ring for keyboard focus only, and a pressed state while open', () => {
+  const css = read('public/css/header-tools.css');
+  assert.match(css, /\.nav-tool-toggle:focus-visible \{/);
+  assert.doesNotMatch(css, /\.nav-tool-toggle:focus(?!-visible)/, 'no plain :focus ring');
+  assert.match(css, /\.nav-tool-toggle\[aria-expanded="true"\] \{ background: var\(--pp-navy\); color: var\(--pp-white\); \}/, 'open reads as pressed');
+  assert.doesNotMatch(read('public/css/narration.css'), /presenter-narration-toggle/, 'the old toggle rules are gone');
 });
 
 test('the drawer has no stage tracker, request and response blocks, or Technical width change', () => {

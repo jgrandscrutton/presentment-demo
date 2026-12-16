@@ -146,7 +146,7 @@ With `ROUTING_DEMO_ALLOW_REMOTE=true` the console is also listed at the network 
 
 With a public console the table above does not apply. The banner lists the storefront and the console at `RENDER_EXTERNAL_URL` (Render sets it), or at this host, and warns that the console is open to anyone who can reach the site.
 
-The storefront's **Merchant console** header menu shows only to a viewer on this computer, or to everyone when the console is public. The presenter bar has no console links. Anyone else (a tunnel or LAN visitor) sees no console menu, and the presenter bar shows the note "The merchant console runs on the presenting computer." instead.
+The storefront's **Merchant console** header menu shows only to a viewer on this computer, or to everyone when the console is public. Anyone else (a tunnel or LAN visitor) sees no console menu. The **What's happening** button sits in the storefront header for every viewer.
 
 Start-up validation: a non-Sandbox `BRAINTREE_ENVIRONMENT` leaves the console in its "gateway unavailable" state (it does not stop the process). Missing or bad Sandbox credentials are rejected by `server.js` before the app starts. Discovery failures leave the console unavailable, so presenters can still open diagnostics.
 
@@ -427,8 +427,7 @@ Files are listed with `find routing-demo -name '*.js' -not -path '*/test/*'`. Te
 | `demo-log.js` | The activity page: operation buttons and confirmations |
 | `demo-disputes.js` | The disputes page: polling, the dispute list, actions and sample notifications |
 | `presenter-reset.js` | The Readiness check's "Clear activity history" control |
-| `console/common.js` | Shared code for the storefront presenter bar and the console: presenter notes panel, console tab name, and the way back to the storefront |
-| `console/presenter-bar.js` | The storefront presenter bar's hide and show controls |
+| `console/common.js` | Shared code for the console: header disclosures, presenter notes panel, console tab name, and the way back to the storefront. The storefront does not load it |
 
 ### Scripts (`scripts/`)
 

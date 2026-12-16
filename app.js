@@ -9,9 +9,6 @@ const { environment: braintreeEnvironment, buyerCountryFor } = require('./config
 const { createRoutingDemoApp } = require('./routing-demo');
 const { formatMoney, formatEuro } = require('./services/format');
 const { personaSummary } = require('./services/personas');
-// The console's presenter bar partial is shared with the storefront layout.
-const CONSOLE_PARTIALS_DIRECTORY = path.join(__dirname, 'routing-demo', 'views', 'partials', 'console');
-
 const storeRouter = require('./routes/store');
 const basicRouter = require('./routes/basic')
 const apiRouter = require('./routes/api');
@@ -22,10 +19,7 @@ app.set('views', path.join(__dirname, 'views'));
 app.engine('hbs', exphbs.engine({ 
   extname: '.hbs',
   defaultLayout: 'main',
-  partialsDir: [
-    path.join(__dirname, 'views', 'partials'),
-    { dir: CONSOLE_PARTIALS_DIRECTORY, namespace: 'console' },
-  ],
+  partialsDir: path.join(__dirname, 'views', 'partials'),
   helpers: {
     eq: (a, b) => a === b,
     gt: (a, b) => a > b,

@@ -173,7 +173,7 @@ In the Sandbox, `compelling_evidence` wins the dispute and `losing_evidence` los
 | Routes, payment methods and bank check policy | Run a payment, under **Routing and proof**; and the Readiness check |
 | Dispute list and actions | Disputes (`/demo/disputes`) |
 | How this payment ran (the steps after a run) | Run a payment, below Routing and proof. Hidden until a payment runs |
-| What's happening (storefront checkout steps) | Storefront, presenter bar, **What's happening**. Closed by default |
+| What's happening (storefront checkout steps) | Storefront header, **What's happening** button. Closed by default |
 | Redacted route, amount and result evidence | Activity (`/demo/log`), under each row's **Details** |
 | Pay by bank (iDEAL, Bancontact) | Storefront checkout payment, under **Pay by bank**. Hidden when local payment methods are not available |
 | Bank check cards on the storefront | Storefront checkout payment, typed into the card fields. See [Bank check cards on the storefront](#bank-check-cards-on-the-storefront) |

@@ -66,7 +66,7 @@ img { display: block; max-width: 100%; }
   border-bottom: 1px solid #E0E8F0;
   position: sticky;
   top: 0;
-  /* Above the "What's happening" drawer (110), so an open header menu draws over it. The drawer sits at 140px, below the bar, so the nav never covers its header. */
+  /* Above the "What's happening" drawer (110), so an open header menu draws over it. The drawer sits at 84px, just below this 69px nav, so the nav never covers its header. */
   z-index: 120;
   box-shadow: 0 2px 8px rgba(46,45,168,0.06);
 }

@@ -457,12 +457,13 @@ test('the express label sits above the wallets on the device page and the basket
   assert.doesNotMatch(view('cart.hbs'), /data-stage/);
 });
 
-test('the stylesheet has no audience rules, and the layout still loads the shared console script for the presenter bar', () => {
+test('the stylesheet has no audience rules, and the storefront head loads no console script', () => {
   const css = fs.readFileSync(path.join(root, 'public', 'css', 'style.css'), 'utf8');
   assert.doesNotMatch(css, /data-audience/, 'no rule hides or shows by audience');
   assert.match(css, /\.local-method-options \{ display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; \}/);
   assert.doesNotMatch(css, /scenario-/);
   const layout = view('layouts/main.hbs');
   const head = layout.slice(0, layout.indexOf('</head>'));
-  assert.match(head, /<script src="\/scripts\/console\/common\.js"><\/script>/, 'common.js stays in the head for the presenter bar');
+  assert.doesNotMatch(head, /\/scripts\/console\//, 'no console script loads on the storefront, since the presenter bar is gone');
+  assert.doesNotMatch(head, /presenter\.css/, 'no console stylesheet loads on the storefront');
 });

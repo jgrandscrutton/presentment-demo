@@ -194,7 +194,7 @@ function hostAllowedForRemote(req, environment) {
   return allowed.has(hostname);
 }
 
-// The one decision the guard, the presenter bar and the start-up banner share.
+// The one decision the guard, the storefront header and the start-up banner share.
 // A public console answers everyone, by any host name and through any proxy:
 // the site is meant to be reachable, so there is nothing to rebind to.
 function consoleReachable(req, environment = process.env) {
@@ -338,8 +338,8 @@ function createRoutingDemoApp({
   app.set('view engine', 'hbs');
 
   // Every request, storefront included, learns whether the console is reachable
-  // from where it came, so the storefront's presenter bar links only where they
-  // work. Only the console's own paths are guarded and parsed below.
+  // from where it came, so the storefront's Merchant console menu shows only where it
+  // works. Only the console's own paths are guarded and parsed below.
   app.use((req, res, next) => {
     res.locals.consoleAvailable = consoleReachable(req, environment);
     next();

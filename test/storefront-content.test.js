@@ -49,10 +49,8 @@ function browser() {
   };
 }
 
-// The words a shopper reads: no scripts, styles, markup or attribute values. The presenter bar is
-// the presenter's own control strip (it names the Sandbox on purpose), so it is not shopper copy.
+// The words a shopper reads: no scripts, styles, markup or attribute values.
 const shopperText = html => html
-  .replace(/<aside class="presenter-bar"[\s\S]*?<\/aside>/g, ' ')
   .replace(/<style[\s\S]*?<\/style>/g, ' ')
   .replace(/<script[\s\S]*?<\/script>/g, ' ')
   .replace(/<[^>]+>/g, ' ')

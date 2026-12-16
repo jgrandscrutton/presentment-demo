@@ -580,21 +580,19 @@ test('a message takes its placement and layout from its own slot, with no contai
   assert.doesNotMatch(storefrontScript, /ppStyleLayout|data-pp-style-layout|paylater-strip|collapseStrip|collapseStrips/, 'the container fallback and strip code are gone');
 });
 
-test('the shop nav, footer and presenter bar carry no billing links', async () => {
+test('the shop nav and footer carry no billing links', async () => {
   const request = browser();
   for (const path of ['/', '/devices', '/plans', '/billing']) {
     const page = (await request(path)).text;
     const nav = page.match(/<nav class="nav">[\s\S]*?<\/nav>/)[0];
     const footer = page.match(/<footer class="footer">[\s\S]*?<\/footer>/)[0];
-    const bar = page.match(/<aside class="presenter-bar"[\s\S]*?<\/aside>/)[0];
     assert.doesNotMatch(nav + footer, /href="#"/, path);
     assert.doesNotMatch(nav, /Webhooks|>Demo</, path);
-    assert.doesNotMatch(nav, /href="\/basic"|href="\/billing"/, path);
+    assert.doesNotMatch(nav, /href="\/basic"|href="\/billing"|Billing models|presenter-bar-backoffice/, path);
     assert.doesNotMatch(footer, /href="\/webhook-activity"|href="\/basic"|href="\/billing"/, path);
     assert.doesNotMatch(footer, /Account<\/p>/, 'the footer has no empty Account column');
     assert.doesNotMatch(footer, /Privacy|Terms|Cookies|Latest Phones|Pay As You Go/, path);
     assert.doesNotMatch(footer, /security of PayPal/, path);
-    assert.doesNotMatch(bar, /presenter-bar-backoffice|Billing models|href="\/basic"|href="\/billing"/, path);
   }
 });
 

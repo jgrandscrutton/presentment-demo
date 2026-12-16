@@ -142,7 +142,7 @@ test('the console menu and the switcher sit inside the nav links, so the hamburg
 test('the hamburger comes before the list it controls, and a skip link opens the main content', async () => {
   const html = await renderLayout({ consoleAvailable: true });
   const skip = html.indexOf('<a href="#main" class="skip-link">Skip to content</a>');
-  assert.ok(skip > 0 && skip < html.indexOf('<aside class="presenter-bar"'), 'the skip link is the first thing in the body');
+  assert.ok(skip > 0 && skip < html.indexOf('<nav class="nav">'), 'the skip link is the first thing in the body');
   assert.equal((html.match(/<main/g) || []).length, 1, 'one main landmark');
   assert.match(html, /<main id="main">/);
   const hamburger = html.indexOf('<button class="nav-hamburger"');
@@ -486,16 +486,17 @@ test('on wide screens the opener opens the switcher and leaves the hamburger alo
   assert.equal(header.personaMenu.hidden, false);
 });
 
-test('from 960px the logo and the first link are 32px apart, and the right-hand tools sit 8px apart', () => {
+test('from 960px the logo and the first link are 24px apart, and the right-hand tools sit 8px apart', () => {
   const css = read('public/css/header-tools.css');
   const wide = css.match(/@media \(min-width: 960px\) \{([\s\S]*?)\n\}/);
   assert.ok(wide, 'a block for 960px and wider exists');
-  assert.match(wide[1], /\.nav-links \{ margin-left: 32px; \}/, 'the logo and Devices are 32px apart');
-  assert.match(wide[1], /\.nav-links > \.nav-tool-item \+ \.nav-tool-item \{ margin-left: -16px; \}/, 'the tools step in 16px from the 24px link gap, so they sit 8px apart');
+  assert.match(wide[1], /\.nav-links \{ margin-left: 24px; \}/, 'the logo and Devices are 24px apart');
+  assert.match(wide[1], /\.nav-links > \.nav-tool-item \+ \.nav-tool-item \{ margin-left: -12px; \}/, 'the tools step in 12px from the 20px link gap, so they sit 8px apart');
+  assert.match(css, /\.nav-links \{ flex: 1; justify-content: flex-start; gap: 20px; \}/, 'the links keep a 20px gap');
   assert.match(wide[1], /\.nav-actions \{ margin-left: 8px; \}/, 'the basket sits 8px after the customer pill');
   const narrow = css.slice(css.indexOf('@media (max-width: 959px)'), css.indexOf('@media (min-width: 960px)'));
   assert.ok(narrow.length > 0, 'the narrow block is found');
-  assert.doesNotMatch(narrow, /margin-left: (32px|8px|-16px)/, 'the hamburger layout below 960px takes none of these margins');
+  assert.doesNotMatch(narrow, /margin-left: (24px|8px|-12px)/, 'the hamburger layout below 960px takes none of these margins');
 });
 
 test('an open header menu draws above the What\'s happening drawer, and the drawer stays above the page and below the skip link', () => {
@@ -508,5 +509,59 @@ test('an open header menu draws above the What\'s happening drawer, and the draw
   assert.ok(navZ > drawerZ, 'the nav, and so its open menus, sit above the drawer');
   assert.ok(drawerZ > 0, 'the drawer sits above the page content');
   assert.ok(skipZ > navZ, 'the skip link stays on top of everything');
-  assert.match(narration, /\.narration-drawer \{[\s\S]*?top: 140px;/, 'the drawer starts below the nav, so its own header is never under the bar');
+  assert.match(narration, /\.narration-drawer \{[\s\S]*?top: 84px;/, 'the drawer starts just below the 69px nav, so its own header is never under it');
+  assert.equal(narration.match(/\.narration-drawer \{[^}]*top: \d+px;/g).length, 1, 'one top offset, in every state');
+});
+
+test('the header holds one What\'s happening button, with or without the console, first among the tools', async () => {
+  for (const consoleAvailable of [true, false]) {
+    const html = await renderLayout({ consoleAvailable });
+    const toggles = html.match(/<button [^>]*data-narration-toggle[^>]*>/g) || [];
+    assert.equal(toggles.length, 1, `exactly one [data-narration-toggle] (console ${consoleAvailable})`);
+    assert.equal(
+      toggles[0],
+      '<button type="button" class="btn btn-outline nav-tool-toggle" data-narration-toggle aria-controls="narration-drawer" aria-expanded="false">',
+      `the button is a pill disclosure (console ${consoleAvailable})`,
+    );
+    assert.match(html, /<li class="nav-tool-item nav-tool-item--start">\s*<button type="button" class="btn btn-outline nav-tool-toggle" data-narration-toggle[^>]*>What's happening<\/button>\s*<\/li>/);
+    const list = html.indexOf('<ul class="nav-links" id="site-nav">');
+    const toggleAt = html.indexOf('data-narration-toggle');
+    assert.ok(list > 0 && toggleAt > list, 'the button sits in the header list, after the shop links');
+    assert.ok(toggleAt < html.indexOf('<div class="nav-actions">'), 'and before the basket');
+    if (consoleAvailable) {
+      assert.ok(toggleAt < html.indexOf('id="console-menu"'), 'and before the Merchant console menu');
+      assert.equal((html.match(/nav-tool-item--start/g) || []).length, 1, 'only the first tool carries the push-right modifier');
+    }
+  }
+});
+
+test('from 960px the wordmark stays on screen, and only the header logo steps down, so the footer keeps its size', () => {
+  const css = read('public/css/header-tools.css');
+  assert.doesNotMatch(css, /\.nav-logo span \{/, 'no rule hides the wordmark');
+  assert.doesNotMatch(css, /(?<!nav\.nav )\.nav-logo \{/, 'every logo rule is scoped to the header nav, not the footer logo');
+  assert.match(css, /@media \(min-width: 960px\) and \(max-width: 1115px\) \{\s*nav\.nav \.nav-logo \{ font-size: 1\.2rem; \}/);
+  const narrowBand = css.match(/@media \(min-width: 960px\) and \(max-width: 1023px\) \{([\s\S]*?)\n\}/);
+  assert.ok(narrowBand, 'the 960px to 1023px band exists');
+  assert.match(narrowBand[1], /nav\.nav \.nav-logo \{ font-size: 1\.1rem; \}/, 'the logo steps down once more in the narrowest desktop band');
+  assert.match(narrowBand[1], /\.nav-links \{ gap: 14px; margin-left: 16px; \}/, 'the links sit closer together in that band');
+});
+
+test('the storefront layout renders no presenter bar and loads none of its assets', async () => {
+  const html = await renderLayout({ consoleAvailable: true });
+  assert.doesNotMatch(html, /presenter-bar|presenter-reveal|presenter-toggle|presenter-narration-toggle|presenter-dot/);
+  assert.doesNotMatch(html, /Show presenter bar|Hide bar|Show bar/);
+  assert.doesNotMatch(html, /Braintree Sandbox/, 'the Sandbox badge is gone from the storefront');
+  assert.doesNotMatch(html, /presenting computer/, 'the remote note went with the bar');
+  assert.doesNotMatch(html, /presenter-bar-hidden/);
+  assert.doesNotMatch(html, /\/scripts\/console\/|\/css\/console\//, 'no console script or stylesheet is linked');
+  assert.doesNotMatch(html, /aside class="presenter/);
+  for (const file of [
+    'routing-demo/views/partials/console/presenter-bar.hbs',
+    'routing-demo/public/scripts/console/presenter-bar.js',
+    'routing-demo/public/css/console/presenter.css',
+  ]) {
+    assert.equal(fs.existsSync(path.join(ROOT, file)), false, `${file} is deleted`);
+  }
+  // The header keeps its own nav, skip link and main landmark, with nothing above them.
+  assert.match(html, /^[\s\S]*?<a href="#main" class="skip-link">Skip to content<\/a>\s*<nav class="nav">/, 'the skip link and the nav open the page');
 });

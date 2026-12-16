@@ -15,7 +15,7 @@ Work through the rehearsal checklist in [presenter-guide.md](../presenter-guide.
 - Start the app yourself. Open the storefront (`http://localhost:3000/`) on the presenting computer, in a tab on `localhost`.
 - Set the customer switcher in the header to **Guest**, and check that it reads **Guest**.
 - Make sure the first switch to **Returning customer** has already been done in rehearsal, so the saved card is ready.
-- Open **What's happening** in the presenter bar once, to check that it opens, and close it again.
+- Open **What's happening** from the storefront header once, to check that it opens, and close it again.
 - Check **Readiness check** (`/demo/preflight`, from the **Merchant console** menu, under **Presenter**), so you know which merchant accounts exist.
 - Run one frictionless pass card payment and one PayPal payment before the session. Mark both **check in rehearsal** until you have seen them work in your Sandbox.
 - Check whether **Pay by bank** appears on checkout. If it does not, say so and skip that part.

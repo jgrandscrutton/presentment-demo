@@ -3,7 +3,7 @@
    so the rules here take over from its older nav and breakpoint rules. All header rules live in this file. */
 
 /* Desktop: shop links next to the logo, tools pushed right. The basket sits in .nav-actions, after the links. */
-.nav-links { flex: 1; justify-content: flex-start; gap: 24px; }
+.nav-links { flex: 1; justify-content: flex-start; gap: 20px; }
 .nav-links > li > a[aria-current="page"] {
   color: var(--pp-navy);
   text-decoration: underline;
@@ -12,15 +12,18 @@
 }
 .nav-tool-item--start { margin-left: auto; }
 .nav-actions { margin-left: auto; }
+/* The logo keeps its name on one line: the links and tools give up room, not the brand. */
+nav.nav .nav-logo { flex-shrink: 0; white-space: nowrap; }
 .nav-tool-item,
 .nav-tool-group { position: relative; }
 
+/* Pills: the tools and the basket fit on one row from 960px (see the 960px to 1115px block below). */
 .nav-links .nav-tool-toggle.btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 18px;
-  font-size: 0.92rem;
+  gap: 4px;
+  padding: 12px;
+  font-size: 0.88rem;
   white-space: nowrap;
 }
 .nav-tool-toggle[aria-expanded="true"] { background: var(--pp-navy); color: var(--pp-white); }
@@ -33,14 +36,14 @@
 .nav-actions > .nav-cart {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: auto;
   height: auto;
   min-height: 42px;
-  padding: 8px 18px;
+  padding: 8px 12px;
   border: 2px solid var(--pp-navy);
   border-radius: 999px;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -195,11 +198,28 @@
 }
 
 /* Wide screens (960px and up): a clear gap after the logo, and the right-hand tools 8px apart.
-   The links keep their 24px gap; the tools step in 16px so Console, Customer and Basket read as one group. */
+   The links keep a 20px gap; the tools step in 12px so the four tools still read as one group, 8px apart. */
 @media (min-width: 960px) {
-  .nav-links { margin-left: 32px; }
-  .nav-links > .nav-tool-item + .nav-tool-item { margin-left: -16px; }
+  .nav-links { margin-left: 24px; }
+  .nav-links > .nav-tool-item + .nav-tool-item { margin-left: -12px; }
   .nav-actions { margin-left: 8px; }
+}
+
+/* 960px to 1115px: the row is at its fullest, so the header logo steps down a size and every
+   link and tool stays on one line, with the wordmark still showing. Scoped to the header, so the
+   footer's wordmark keeps its own size. */
+@media (min-width: 960px) and (max-width: 1115px) {
+  nav.nav .nav-logo { font-size: 1.2rem; }
+}
+
+/* 960px to 1023px: the narrowest desktop row. The logo steps down once more and the gaps and
+   pill padding tighten, so the wordmark and every tool still fit on one line. */
+@media (min-width: 960px) and (max-width: 1023px) {
+  nav.nav .nav-logo { font-size: 1.1rem; }
+  .nav-links { gap: 14px; margin-left: 16px; }
+  .nav-links .nav-tool-toggle.btn { padding: 10px; }
+  .nav-actions > .nav-cart { padding: 8px 10px; }
+  .nav-actions { margin-left: 6px; }
 }
 
 /* Phones and small tablets: the basket shows its icon and count; the word "Basket" is read by screen readers only. */
