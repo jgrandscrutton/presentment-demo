@@ -3,7 +3,7 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { httpError } = require('../services/http-error');
 
-module.exports = function createBillingRouter({ billing, store }) {
+function createBillingRouter({ billing, store }) {
   const router = express.Router();
   router.use((req, res, next) => {
     req.session.billingOwner ||= randomUUID();
@@ -27,4 +27,6 @@ module.exports = function createBillingRouter({ billing, store }) {
     return receipt;
   }));
   return router;
-};
+}
+
+module.exports = createBillingRouter;

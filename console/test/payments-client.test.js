@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { jsonResponse, runPublicScripts } = require('./support/browser-scripts');
+const { jsonResponse, PAYMENTS_PAGE_SCRIPTS, runPublicScripts } = require('./support/browser-scripts');
 
 class FakeClassList {
   constructor() {
@@ -1211,8 +1211,8 @@ function createClientHarness(paymentOutcome = 'route-mismatch', options = {}) {
     delete window.braintree.paypalCheckout;
   }
 
-  // The shared scripts load into the same context first, in the order console/head
-  // and payments.hbs load them in the browser. demo.js comes last.
+  // The scripts load into one context in the order console/head and payments.hbs
+  // load them in the browser (PAYMENTS_PAGE_SCRIPTS); payments/start.js comes last.
   runPublicScripts({
     document,
     window,
@@ -1256,16 +1256,6 @@ async function choosePayPal(harness) {
   await harness.elements['payment-method-paypal'].dispatch('change');
   await waitFor(() => harness.calls.paypalRenders > 0);
 }
-
-// The payment runner's browser scripts, in load order (see views/payments.hbs).
-const PAYMENTS_PAGE_SCRIPTS = [
-  'scripts/console/common.js',
-  'scripts/console/labels.js',
-  'scripts/payments/narration.js',
-  'scripts/payments/expected-returned.js',
-  'scripts/payments/card-copy.js',
-  'scripts/demo.js',
-];
 
 test('method chooser exposes only policy-enabled methods for the resolved account', async () => {
   const cardOnly = createClientHarness('authorized', {

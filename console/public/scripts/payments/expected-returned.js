@@ -1,8 +1,8 @@
 /*
  * The "Expected and returned" table on the payment runner: each planned value
  * beside the value Braintree returned, with a match, mismatch or pending state.
- * demo.js reads render and reset from window.MerchantDemo.expectedReturned. A
- * classic script loaded before demo.js by console/views/payments.hbs.
+ * state.js reads render and reset from window.MerchantDemo.expectedReturned. A
+ * classic script loaded before the other runner scripts by console/views/payments.hbs.
  */
 (() => {
   'use strict';

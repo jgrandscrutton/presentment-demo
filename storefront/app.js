@@ -9,19 +9,19 @@ const { randomUUID } = require('node:crypto');
 const { store, billing } = require('./config/payment-runtime');
 const gateway = require('./config/braintree');
 const { environment: braintreeEnvironment, buyerCountryFor } = require('./config/braintree-environment');
-const { createConsoleApp } = require('../console');
+const { createConsoleApp, CONSOLE_NAV } = require('../console');
 const { formatMoney, formatEuro } = require('./services/format');
 const { NAV_LINKS, drawerSideFor, navCurrentFor } = require('./nav');
 const { personaSummary } = require('./services/personas');
 const createStorefrontPaymentRouter = require('./routes/storefront-payment');
 const createBillingRouter = require('./routes/billing');
-const checkoutRouter = require('./routes/checkout');
+const createCheckoutRouter = require('./routes/checkout');
 const cartRouter = require('./routes/cart');
 const devicesRouter = require('./routes/devices');
 const plansRouter = require('./routes/plans');
 const homeRouter = require('./routes/index');
 const legacyRouter = require('./routes/legacy');
-const apiRouter = require('./routes/api');
+const createApiRouter = require('./routes/api');
 
 const app = express();
 
@@ -44,6 +44,8 @@ app.engine('hbs', exphbs.engine({
   },
 }));
 app.set('view engine', 'hbs');
+// The Merchant console menu in the layout reads the console's page registry.
+app.locals.consoleNav = CONSOLE_NAV;
 
 app.use(logger('dev'));
 // Merchant console (/demo, /api/demo, /health): parsed, guarded and answered
@@ -71,16 +73,16 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use('/api/storefront', createStorefrontPaymentRouter(gateway, { store, billing }));
+app.use('/api/storefront', createStorefrontPaymentRouter({ gateway, store, billing }));
 app.use('/api/billing', createBillingRouter({ store, billing }));
 app.get('/billing', (req, res) => res.render('billing', { title: 'Your billing', billingDashboard: true }));
-app.use('/checkout', checkoutRouter);
+app.use('/checkout', createCheckoutRouter({ store, billing }));
 app.use('/cart', cartRouter);
 app.use('/devices', devicesRouter);
 app.use('/plans', plansRouter);
 app.use('/', homeRouter);
 app.use('/', legacyRouter);
-app.use('/api', apiRouter);
+app.use('/api', createApiRouter({ gateway, store, billing }));
 // Unknown storefront pages get the storefront 404 inside the main layout (API paths keep their own JSON responses).
 app.use((req, res, next) => {
   if (req.path === '/api' || req.path.startsWith('/api/')) return next();

@@ -35,7 +35,9 @@ function localPaymentChoice(body, prepared) {
   return { paymentType: choice.paymentType };
 }
 
-module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
+// app.js passes the shared store and billing service. Without them, the router falls back to a private in-memory store (tests rely on this).
+function createStorefrontPaymentRouter(options = {}) {
+  const { gateway } = options;
   const store = options.store || createPaymentStore(':memory:');
   const billing = options.billing || createBillingService({ gateway, store });
   const router = express.Router();
@@ -143,4 +145,6 @@ module.exports = function createStorefrontPaymentRouter(gateway, options = {}) {
     }
   });
   return router;
-};
+}
+
+module.exports = createStorefrontPaymentRouter;

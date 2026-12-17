@@ -1,4 +1,4 @@
-{{!-- Disputes page (/demo/disputes): the check and sample-notification tools and the inbox. Rendered by console/routes/disputes.js; demo-disputes.js loads and acts on the cards. --}}
+{{!-- Disputes page (/demo/disputes): the check and sample-notification tools and the inbox. Rendered by console/routes/disputes.js; the scripts in public/scripts/disputes/ and demo-disputes.js load and act on the cards. --}}
 {{> console/head stylesheet="disputes" description="Disputes for sales made in the Braintree Sandbox demonstration, with checks that work without a public tunnel."}}
 <body class="routing-demo">
   {{> console/header current="disputes" skipHref="#main" skipLabel="Skip to disputes"}}
@@ -56,6 +56,15 @@
 
   {{> console/footer}}
 
+  <script src="/scripts/disputes/core.js" defer></script>
+  <script src="/scripts/disputes/format.js" defer></script>
+  <script src="/scripts/disputes/status.js" defer></script>
+  <script src="/scripts/disputes/card-state.js" defer></script>
+  <script src="/scripts/disputes/actions.js" defer></script>
+  <script src="/scripts/disputes/card.js" defer></script>
+  <script src="/scripts/disputes/cards-sync.js" defer></script>
+  <script src="/scripts/disputes/inbox.js" defer></script>
+  <script src="/scripts/disputes/tools.js" defer></script>
   <script src="/scripts/demo-disputes.js" defer></script>
 </body>
 </html>

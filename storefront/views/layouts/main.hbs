@@ -36,13 +36,14 @@
             <button type="button" class="btn btn-outline nav-tool-toggle" data-tool-toggle aria-expanded="false" aria-controls="console-menu">Merchant console <span class="nav-tool-caret" aria-hidden="true">▾</span></button>
             <div class="nav-tool-menu" id="console-menu" data-tool-menu hidden>
               <ul class="nav-tool-list">
-                <li><a class="nav-tool-link" href="/demo/payments" target="merchant-console">Run a payment<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/log" target="merchant-console">Activity<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/disputes" target="merchant-console">Disputes<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/reports" target="merchant-console">Reports<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li class="nav-tool-heading">Presenter</li>
-                <li><a class="nav-tool-link" href="/demo/preflight" target="merchant-console">Readiness check<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
-                <li><a class="nav-tool-link" href="/demo/routes" target="merchant-console">Routing rules<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+{{#each consoleNav.menuGroups}}
+{{#if heading}}
+                <li class="nav-tool-heading">{{heading}}</li>
+{{/if}}
+{{#each pages}}
+                <li><a class="nav-tool-link" href="{{path}}" target="merchant-console">{{label}}<span class="nav-tool-sr"> (opens in the console tab)</span><span class="nav-tool-arrow" aria-hidden="true">↗</span></a></li>
+{{/each}}
+{{/each}}
               </ul>
             </div>
           </div>

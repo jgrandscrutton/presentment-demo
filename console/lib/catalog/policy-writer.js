@@ -1,348 +1,24 @@
 'use strict';
 
-// Validates and saves the routing-policy file for the connected gateway, keeps a
-// presenter baseline to restore, and rolls back if the refreshed catalog does not
-// match the change. Writes are serialised. Used by routes/routing-rules.js.
+// Saves and restores the routing-policy file for the connected gateway. It keeps a
+// presenter baseline to restore, and rolls the file back if the refreshed catalog
+// does not match the change. Writes are serialised. The pure build step lives in
+// policy-build.js; file operations in policy-files.js; post-refresh checks in
+// policy-refresh-check.js. Used by routes/routing-rules.js.
 
-const crypto = require('node:crypto');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-
-const { buildMerchantAccountCatalog } = require('./build-catalog');
-const { IMPLEMENTED_PAYMENT_METHODS } = require('../payment-methods');
-const { PAYMENT_TYPES } = require('../payments/payment-types');
+const { DEFAULT_POLICIES_DIRECTORY } = require('./policy');
+const { buildRoutingPolicy } = require('./policy-build');
+const { PolicyUpdateError } = require('./policy-update-error');
 const {
-  DEFAULT_POLICIES_DIRECTORY,
-  safePolicyFilename,
-} = require('./policy');
-
-const PAYMENT_TYPE_SET = new Set(PAYMENT_TYPES);
-
-class PolicyUpdateError extends Error {
-  constructor(message, { code = 'POLICY_UPDATE_FAILED', cause } = {}) {
-    super(message, cause ? { cause } : undefined);
-    this.name = 'PolicyUpdateError';
-    this.code = code;
-  }
-}
-
-function requireAssignmentCurrency(value) {
-  if (typeof value !== 'string' || !/^[A-Za-z]{3}$/.test(value.trim())) {
-    throw new PolicyUpdateError('Every route assignment needs a valid currency.', {
-      code: 'POLICY_ASSIGNMENT_INVALID',
-    });
-  }
-  return value.trim().toUpperCase();
-}
-
-function discoveredAccountCopy(account) {
-  return {
-    merchantAccountId: account.merchantAccountId,
-    currency: account.currency,
-    status: account.status,
-    isDefault: account.isDefault === true,
-  };
-}
-
-function validateAccounts(accounts) {
-  if (!Array.isArray(accounts) || accounts.length === 0) {
-    throw new PolicyUpdateError('A current discovered account catalog is required.', {
-      code: 'CATALOG_UNAVAILABLE',
-    });
-  }
-
-  const ids = new Set();
-  for (const account of accounts) {
-    if (
-      !account ||
-      typeof account !== 'object' ||
-      typeof account.merchantAccountId !== 'string' ||
-      account.merchantAccountId.trim() === '' ||
-      typeof account.currency !== 'string' ||
-      !/^[A-Z]{3}$/.test(account.currency) ||
-      !['active', 'suspended'].includes(account.status)
-    ) {
-      throw new PolicyUpdateError('The current account catalog is not safe to edit.', {
-        code: 'CATALOG_INVALID',
-      });
-    }
-    if (!['required', 'optional'].includes(account.threeDSecurePolicy)) {
-      throw new PolicyUpdateError(
-        'The current account catalog has an invalid 3D Secure policy.',
-        { code: 'CATALOG_INVALID' }
-      );
-    }
-    if (!Array.isArray(account.paymentMethods)) {
-      throw new PolicyUpdateError(
-        'The current account catalog has invalid payment-method capabilities.',
-        { code: 'CATALOG_INVALID' }
-      );
-    }
-    const paymentMethods = new Set();
-    for (const paymentMethod of account.paymentMethods) {
-      if (
-        !IMPLEMENTED_PAYMENT_METHODS.has(paymentMethod) ||
-        paymentMethods.has(paymentMethod)
-      ) {
-        throw new PolicyUpdateError(
-          'The current account catalog has invalid payment-method capabilities.',
-          { code: 'CATALOG_INVALID' }
-        );
-      }
-      paymentMethods.add(paymentMethod);
-    }
-    if (
-      (account.status === 'active' && !paymentMethods.has('card')) ||
-      (account.status !== 'active' && paymentMethods.size > 0)
-    ) {
-      throw new PolicyUpdateError(
-        'The current account catalog has unsafe payment-method capabilities.',
-        { code: 'CATALOG_INVALID' }
-      );
-    }
-    if (ids.has(account.merchantAccountId)) {
-      throw new PolicyUpdateError('The current account catalog contains duplicate IDs.', {
-        code: 'CATALOG_INVALID',
-      });
-    }
-    ids.add(account.merchantAccountId);
-  }
-}
-
-function buildRoutingPolicy({ merchantId, accounts, assignments } = {}) {
-  safePolicyFilename(merchantId);
-  validateAccounts(accounts);
-  if (!Array.isArray(assignments)) {
-    throw new PolicyUpdateError('Route assignments must be submitted as a list.', {
-      code: 'POLICY_ASSIGNMENT_INVALID',
-    });
-  }
-
-  const activeAccounts = accounts.filter((account) => account.status === 'active');
-  const activeById = new Map(
-    activeAccounts.map((account) => [account.merchantAccountId, account])
-  );
-  const currencies = [...new Set(activeAccounts.map((account) => account.currency))].sort();
-  const expectedRoutes = new Set(
-    currencies.flatMap((currency) =>
-      PAYMENT_TYPES.map((paymentType) => `${currency}:${paymentType}`)
-    )
-  );
-  const selectedByRoute = new Map();
-
-  for (const assignment of assignments) {
-    if (!assignment || typeof assignment !== 'object' || Array.isArray(assignment)) {
-      throw new PolicyUpdateError('A route assignment is malformed.', {
-        code: 'POLICY_ASSIGNMENT_INVALID',
-      });
-    }
-    const currency = requireAssignmentCurrency(assignment.currency);
-    const paymentType = assignment.paymentType;
-    if (!PAYMENT_TYPE_SET.has(paymentType)) {
-      throw new PolicyUpdateError('A route assignment contains an unsupported payment type.', {
-        code: 'POLICY_ASSIGNMENT_INVALID',
-      });
-    }
-    const route = `${currency}:${paymentType}`;
-    if (!expectedRoutes.has(route) || selectedByRoute.has(route)) {
-      throw new PolicyUpdateError('Route assignments must cover each discovered route once.', {
-        code: 'POLICY_ASSIGNMENT_INVALID',
-      });
-    }
-
-    const rawAccountId = assignment.merchantAccountId;
-    const merchantAccountId = rawAccountId == null || rawAccountId === ''
-      ? null
-      : typeof rawAccountId === 'string'
-        ? rawAccountId.trim()
-        : null;
-    if (rawAccountId != null && rawAccountId !== '' && !merchantAccountId) {
-      throw new PolicyUpdateError('A route assignment contains an invalid account ID.', {
-        code: 'POLICY_ASSIGNMENT_INVALID',
-      });
-    }
-    if (merchantAccountId) {
-      const account = activeById.get(merchantAccountId);
-      if (!account || account.currency !== currency) {
-        throw new PolicyUpdateError(
-          'A route can only use an active account discovered for the same currency.',
-          { code: 'POLICY_ACCOUNT_INVALID' }
-        );
-      }
-    }
-    selectedByRoute.set(route, merchantAccountId);
-  }
-
-  if (selectedByRoute.size !== expectedRoutes.size) {
-    throw new PolicyUpdateError('Route assignments are incomplete.', {
-      code: 'POLICY_ASSIGNMENT_INVALID',
-    });
-  }
-
-  const policyAccounts = {};
-  for (const account of accounts) {
-    const paymentTypes = PAYMENT_TYPES.filter(
-      (paymentType) =>
-        selectedByRoute.get(`${account.currency}:${paymentType}`) ===
-        account.merchantAccountId
-    );
-    // An account without a label is saved without one, so the plain
-    // fallback name is used and no account ID is written as a label.
-    policyAccounts[account.merchantAccountId] = {
-      ...(typeof account.label === 'string' && account.label.trim() !== ''
-        ? { label: account.label.trim() }
-        : {}),
-      paymentTypes,
-      paymentMethods:
-        account.status === 'active' && Array.isArray(account.paymentMethods)
-          ? [...account.paymentMethods]
-          : [],
-      threeDSecurePolicy: account.threeDSecurePolicy,
-    };
-  }
-
-  const policy = {
-    merchantId: merchantId.trim(),
-    accounts: policyAccounts,
-  };
-  const validation = buildMerchantAccountCatalog({
-    merchantId: merchantId.trim(),
-    discoveredAccounts: accounts.map(discoveredAccountCopy),
-    policy,
-  });
-  if (validation.policyStatus !== 'applied') {
-    throw new PolicyUpdateError('The proposed routing policy was rejected.', {
-      code: 'POLICY_VALIDATION_FAILED',
-    });
-  }
-  return policy;
-}
-
-async function readOptional(filePath) {
-  try {
-    return { exists: true, contents: await fs.readFile(filePath, 'utf8') };
-  } catch (error) {
-    if (error?.code === 'ENOENT') return { exists: false, contents: null };
-    throw error;
-  }
-}
-
-async function writeAtomically(filePath, contents) {
-  const directory = path.dirname(filePath);
-  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-  const temporaryPath = path.join(
-    directory,
-    `.${path.basename(filePath)}.${process.pid}.${crypto.randomUUID()}.tmp`
-  );
-  try {
-    await fs.writeFile(temporaryPath, contents, {
-      encoding: 'utf8',
-      flag: 'wx',
-      mode: 0o600,
-    });
-    await fs.rename(temporaryPath, filePath);
-    await fs.chmod(filePath, 0o600);
-  } catch (error) {
-    try {
-      await fs.unlink(temporaryPath);
-    } catch (cleanupError) {
-      if (cleanupError?.code !== 'ENOENT') error.cleanupError = cleanupError;
-    }
-    throw error;
-  }
-}
-
-async function replaceOptional(filePath, snapshot) {
-  if (snapshot.exists) {
-    await writeAtomically(filePath, snapshot.contents);
-    return;
-  }
-  try {
-    await fs.unlink(filePath);
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-  }
-}
-
-function assertRefreshResult(state, { allowMissingPolicy = false } = {}) {
-  if (!state || state.status !== 'ok') {
-    throw new PolicyUpdateError('Catalog refresh failed after the policy change.', {
-      code: 'CATALOG_REFRESH_FAILED',
-    });
-  }
-  if (!allowMissingPolicy && state.policyStatus !== 'applied') {
-    throw new PolicyUpdateError('The refreshed catalog rejected the policy change.', {
-      code: 'POLICY_VALIDATION_FAILED',
-    });
-  }
-  return state;
-}
-
-function discoveryFingerprint(accounts) {
-  if (!Array.isArray(accounts)) return null;
-  return accounts
-    .map((account) => ({
-      merchantAccountId: account?.merchantAccountId,
-      currency: account?.currency,
-      status: account?.status,
-      isDefault: account?.isDefault === true,
-    }))
-    .sort((left, right) =>
-      String(left.merchantAccountId).localeCompare(String(right.merchantAccountId))
-    );
-}
-
-function catalogChangedProblem() {
-  return new PolicyUpdateError(
-    'Merchant accounts changed while the route policy was being saved. Reload the editor before trying again.',
-    { code: 'CATALOG_CHANGED_DURING_UPDATE' }
-  );
-}
-
-function assertRefreshedPolicy(state, { merchantId, accounts, policy }) {
-  if (
-    state.gatewayMerchantId !== merchantId ||
-    JSON.stringify(discoveryFingerprint(state.accounts)) !==
-      JSON.stringify(discoveryFingerprint(accounts))
-  ) {
-    throw catalogChangedProblem();
-  }
-
-  const refreshedAccounts = state.accounts;
-  const activeCurrencies = [...new Set(
-    accounts
-      .filter((account) => account.status === 'active')
-      .map((account) => account.currency)
-  )].sort();
-  for (const currency of activeCurrencies) {
-    for (const paymentType of PAYMENT_TYPES) {
-      const expected = Object.entries(policy.accounts).find(
-        ([merchantAccountId, entry]) =>
-          accounts.some(
-            (account) =>
-              account.merchantAccountId === merchantAccountId &&
-              account.currency === currency &&
-              account.status === 'active'
-          ) &&
-          entry.paymentTypes.includes(paymentType)
-      )?.[0] || null;
-      const actualMatches = refreshedAccounts.filter(
-        (account) =>
-          account.status === 'active' &&
-          account.currency === currency &&
-          Array.isArray(account.paymentTypes) &&
-          account.paymentTypes.includes(paymentType)
-      );
-      const actual = actualMatches.length === 1
-        ? actualMatches[0].merchantAccountId
-        : null;
-      if (actualMatches.length > 1 || actual !== expected) {
-        throw catalogChangedProblem();
-      }
-    }
-  }
-  return state;
-}
+  policyPathsFor,
+  readOptional,
+  replaceOptional,
+  writeAtomically,
+} = require('./policy-files');
+const {
+  assertRefreshResult,
+  assertRefreshedPolicy,
+} = require('./policy-refresh-check');
 
 function createPolicyWriter({
   policiesDirectory = DEFAULT_POLICIES_DIRECTORY,
@@ -359,21 +35,6 @@ function createPolicyWriter({
     throw new TypeError('The rollback file operation must be a function');
   }
   let pending = Promise.resolve();
-
-  function pathsFor(merchantId) {
-    const filename = safePolicyFilename(merchantId);
-    return {
-      policyPath: path.join(policiesDirectory, filename),
-      // Keep the presenter baseline beside the ignored local overlay and give it
-      // a .json suffix so it is covered by the repository's routing-policy
-      // ignore rule. It can contain the connected merchant ID and must never be
-      // treated as a source-controlled example policy.
-      baselinePath: path.join(
-        policiesDirectory,
-        `${filename.slice(0, -'.json'.length)}.presenter-baseline.json`
-      ),
-    };
-  }
 
   function exclusively(operation) {
     const result = pending.then(operation, operation);
@@ -420,34 +81,47 @@ function createPolicyWriter({
     }
   }
 
+  // Runs one file change and its refresh check. On any failure the previous file
+  // is put back. A PolicyUpdateError passes through; anything else is reported
+  // with the caller's message.
+  async function applyOrRollBack({ policyPath, previous, refresh, failureMessage, apply }) {
+    try {
+      return await apply();
+    } catch (error) {
+      await rollbackAfterFailure({
+        policyPath,
+        snapshot: previous,
+        refresh,
+        originalError: error,
+      });
+      if (error instanceof PolicyUpdateError) throw error;
+      throw new PolicyUpdateError(failureMessage, { cause: error });
+    }
+  }
+
   function save({ merchantId, accounts, assignments, refresh } = {}) {
     return exclusively(async () => {
       if (typeof refresh !== 'function') {
         throw new TypeError('A catalog refresh function is required');
       }
       const policy = buildRoutingPolicy({ merchantId, accounts, assignments });
-      const { policyPath, baselinePath } = pathsFor(merchantId);
+      const { policyPath, baselinePath } = policyPathsFor(policiesDirectory, merchantId);
       await ensureBaseline(merchantId.trim(), policyPath, baselinePath);
       const previous = await readOptional(policyPath);
-      try {
-        await writeAtomically(policyPath, `${JSON.stringify(policy, null, 2)}\n`);
-        const state = assertRefreshedPolicy(
-          assertRefreshResult(await refresh()),
-          { merchantId: merchantId.trim(), accounts, policy }
-        );
-        return { policy, state };
-      } catch (error) {
-        await rollbackAfterFailure({
-          policyPath,
-          snapshot: previous,
-          refresh,
-          originalError: error,
-        });
-        if (error instanceof PolicyUpdateError) throw error;
-        throw new PolicyUpdateError('The routing policy could not be saved safely.', {
-          cause: error,
-        });
-      }
+      return applyOrRollBack({
+        policyPath,
+        previous,
+        refresh,
+        failureMessage: 'The routing policy could not be saved safely.',
+        apply: async () => {
+          await writeAtomically(policyPath, `${JSON.stringify(policy, null, 2)}\n`);
+          const state = assertRefreshedPolicy(
+            assertRefreshResult(await refresh()),
+            { merchantId: merchantId.trim(), accounts, policy }
+          );
+          return { policy, state };
+        },
+      });
     });
   }
 
@@ -456,7 +130,7 @@ function createPolicyWriter({
       if (typeof refresh !== 'function') {
         throw new TypeError('A catalog refresh function is required');
       }
-      const { policyPath, baselinePath } = pathsFor(merchantId);
+      const { policyPath, baselinePath } = policyPathsFor(policiesDirectory, merchantId);
       const baselineFile = await readOptional(baselinePath);
       if (!baselineFile.exists) {
         throw new PolicyUpdateError('No presenter baseline has been captured yet.', {
@@ -483,32 +157,27 @@ function createPolicyWriter({
       }
 
       const previous = await readOptional(policyPath);
-      try {
-        await replaceOptional(policyPath, {
-          exists: baseline.existed,
-          contents: baseline.contents,
-        });
-        const state = assertRefreshResult(await refresh(), {
-          allowMissingPolicy: !baseline.existed,
-        });
-        return { state };
-      } catch (error) {
-        await rollbackAfterFailure({
-          policyPath,
-          snapshot: previous,
-          refresh,
-          originalError: error,
-        });
-        if (error instanceof PolicyUpdateError) throw error;
-        throw new PolicyUpdateError('The baseline policy could not be restored safely.', {
-          cause: error,
-        });
-      }
+      return applyOrRollBack({
+        policyPath,
+        previous,
+        refresh,
+        failureMessage: 'The baseline policy could not be restored safely.',
+        apply: async () => {
+          await replaceOptional(policyPath, {
+            exists: baseline.existed,
+            contents: baseline.contents,
+          });
+          const state = assertRefreshResult(await refresh(), {
+            allowMissingPolicy: !baseline.existed,
+          });
+          return { state };
+        },
+      });
     });
   }
 
   async function hasBaseline({ merchantId } = {}) {
-    const { baselinePath } = pathsFor(merchantId);
+    const { baselinePath } = policyPathsFor(policiesDirectory, merchantId);
     return (await readOptional(baselinePath)).exists;
   }
 

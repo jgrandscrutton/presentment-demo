@@ -1,4 +1,4 @@
-{{!-- One scenario preset button on Run a payment. Its data attributes are what demo.js reads when the preset is chosen. --}}
+{{!-- One scenario preset button on Run a payment. Its data attributes are what payments/presets.js reads when the preset is chosen. --}}
 <button class="scenario-preset{{#if isActive}} is-selected{{/if}}" type="button"
   {{#if isPreselected}}data-preselected="true" {{/if}}data-scenario-id="{{id}}" data-currency="{{currency}}"
   data-payment-type="{{paymentType}}" data-amount="{{amount}}"

@@ -182,7 +182,7 @@ test('the client token says a returning customer only when the customer exists, 
     const app = express();
     app.use(session({ secret: 'test-only', resave: false, saveUninitialized: false }));
     app.use((req, res, next) => { req.session.billingOwner = owner; next(); });
-    app.use(createStorefrontPaymentRouter(gateway, { store, billing }));
+    app.use(createStorefrontPaymentRouter({ gateway, store, billing }));
     setup();
     const server = await listen(app);
     try {

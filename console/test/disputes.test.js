@@ -13,8 +13,11 @@ const {
   safeDisputeSummary,
 } = require('../routes/disputes');
 const { hasRoute, routeHandler } = require('./support/routes');
+const { DISPUTES_PAGE_SCRIPTS, readPublicScript } = require('./support/browser-scripts');
 
 const ROOT = path.join(__dirname, '..');
+// The Disputes page's scripts, concatenated in load order.
+const disputesPageScript = () => DISPUTES_PAGE_SCRIPTS.map(readPublicScript).join('\n');
 
 function rootEvent(overrides = {}) {
   return {
@@ -558,7 +561,7 @@ test('helpers derive trusted context and expose only allowlisted dispute fields'
 });
 
 test('browser dispute UI polls without reload, preserves drafts, and uses textContent', () => {
-  const script = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'demo-disputes.js'), 'utf8');
+  const script = disputesPageScript();
   const view = fs.readFileSync(path.join(ROOT, 'views', 'disputes.hbs'), 'utf8');
   assert.match(script, /setInterval\(refreshActivity, 5000\)/);
   assert.match(script, /\/api\/demo\/webhooks\/activity/);
@@ -643,7 +646,7 @@ test('with no dispute test route, or no readable catalogue, the page has no run 
 });
 
 test('the dispute card reads Accept, then Add text evidence, then Finalise, and Activity is a tertiary link after the actions', () => {
-  const script = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'demo-disputes.js'), 'utf8');
+  const script = disputesPageScript();
   const accept = script.indexOf('buttons.append(accept);');
   const evidence = script.indexOf('buttons.append(evidence);');
   const finalize = script.indexOf('buttons.append(finalize);');

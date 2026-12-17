@@ -182,7 +182,8 @@ test('the consent text names no page the shopper cannot see, and uses the pence 
 });
 
 test('customer-facing error copy has no developer wording', () => {
-  for (const relative of ['routes/storefront-payment.js', 'services/billing-service.js']) {
+  const billingModules = fs.readdirSync(path.join(ROOT, 'services', 'billing')).map(name => path.join('services', 'billing', name));
+  for (const relative of ['routes/storefront-payment.js', 'services/billing-service.js', ...billingModules]) {
     const source = read(relative);
     assert.doesNotMatch(source, /Check Billing/, relative);
     assert.doesNotMatch(source, /sandbox credentials/, relative);

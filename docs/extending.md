@@ -37,8 +37,9 @@ Rules that keep changes small:
 
 ## Add a console page
 
-Example: a page at `/demo/notes`. The header and the storefront's console menu
-list the pages by hand, so both need an entry.
+Example: a page at `/demo/notes`. The page list is one array, `CONSOLE_PAGES` in
+`console/pages.js`. The console header's Menu and Presenter panel, and the storefront's
+Merchant console menu, both render from it, so a page needs one entry there.
 
 1. Create `console/routes/notes.js`. Export `createNotesRouter({ ... } = {})` that
    returns an Express router, as `console/routes/reports.js` does. Render with
@@ -46,19 +47,26 @@ list the pages by hand, so both need an entry.
 2. Create `console/views/notes.hbs`. Start with a comment that says what the page
    is. Use `{{> console/head title="..." stylesheet="notes" description="..."}}`
    and `{{> console/header current="notes" skipHref="#main" skipLabel="..."}}`.
-   The `current` value must match the header's `eq` test in step 4.
-3. Add `console/public/css/console/notes.css` if the page needs styles. The head
-   partial loads it when `stylesheet="notes"` is passed. Add a browser script in
-   `console/public/scripts/` only if the page needs one. Load it at the end of the view.
-4. Add the link in `console/views/partials/console/header.hbs`, in the `console-nav-list`
-   (or the Presenter panel for presenter-only pages). Use the same `aria-current` pattern.
-5. Mount it in `console/app.js`. Require the factory and add a line in the router
-   block with the other `app.use('/demo/...')` calls. Put it before `app.use('/demo', ...)`,
-   which catches the runner. Add a `notes` key to `routers` so tests can inject a replacement.
-6. Add the same link to the console menu in `storefront/views/layouts/main.hbs`
-   (the `nav-tool-list` block) if shoppers should reach it from the storefront.
-7. Add tests in `console/test/notes.test.js`. Check `mount-order.test.js` and the
-   source invariants test still pass.
+   The `current` value must equal the page's `key` in step 3.
+3. Add the entry to `CONSOLE_PAGES` in `console/pages.js`:
+   `{ key: 'notes', path: '/demo/notes', label: 'Notes', group: MAIN_GROUP }`.
+   Use `PRESENTER_GROUP` for a presenter-only page. The array order is the menu order.
+4. Mount it in `console/app.js`. Require the factory and add
+   `app.use('/demo/notes', routers.notes || createNotesRouter())` in the router block,
+   before `app.use('/demo', ...)`, which catches the runner. Add a `notes` key to
+   `routers` so tests can inject a replacement. The mounts stay written out here, not
+   read from the registry, because mount order matters (see the comment in that block).
+5. Add `console/public/css/console/notes.css` if the page needs styles. The head partial
+   loads it when `stylesheet="notes"` is passed. Add a browser script in
+   `console/public/scripts/` only if the page needs one, loaded at the end of the view.
+6. Add tests in `console/test/notes.test.js`. `console/test/page-registry.test.js` already
+   checks every registry page in the header, but its "registry keeps the agreed order" test
+   pins the current page labels, so add the new label there too. `mount-order.test.js` still passes.
+   If the page should appear in the storefront menu, add it to `CONSOLE_LINKS` in
+   `storefront/test/storefront-header.test.js`, which pins that menu's order.
+
+Nothing else lists the pages. The storefront layout and the header loop over `consoleNav`
+(set on both apps' locals from `console/pages.js`).
 
 ## Add a payment preset
 
@@ -73,7 +81,7 @@ A preset is one row in the "Run a payment" picker. Example: a new scenario.
    `LEAD_ROLE_ORDER` (and the fallback order if it replaces the bank decline).
    Otherwise add the role to `PRESENTATION_ROLE_ORDER` so it sorts under "More payment types".
 4. If the preset needs a new flow (a payment method or charge mode the runner does not
-   have), the runner in `console/public/scripts/demo.js` and the endpoint in step 4 of
+   have), the runner scripts in `console/public/scripts/payments/` and the endpoint in step 4 of
    "Add a console endpoint" are also needed. A preset that only changes amount, route
    or expected outcome needs no browser change, because `routes/payments.js` renders
    every preset from the model.
@@ -101,7 +109,10 @@ Braintree Sandbox dashboard. The demo then needs three things to know about it.
 Example: an `/about` page.
 
 1. Create `storefront/routes/about.js` with an Express router, as
-   `storefront/routes/plans.js` does. Read catalogue data from `data/`.
+   `storefront/routes/plans.js` does. Read catalogue data from `data/`. A router that
+   needs a dependency (a gateway, the payment store) exports a factory that takes one
+   options object instead, as `storefront/routes/storefront-payment.js` does, and
+   `storefront/app.js` calls it with those dependencies.
 2. Create `storefront/views/about.hbs`. It renders inside `storefront/views/layouts/main.hbs`
    by default.
 3. Mount the router in `storefront/app.js`. Require it with the other routers and add
@@ -119,11 +130,11 @@ Card and PayPal are the only methods the runner implements. Adding a method is m
    It is then known to the routing and catalogue code.
 2. Add its label to `PAYMENT_METHOD_LABELS` in `console/public/scripts/console/labels.js`.
    The server and the page both read it.
-3. To accept it in the runner, add it to `IMPLEMENTED_PAYMENT_METHODS` in the same file, and
-   add its nonce type to `PAYMENT_METHOD_NONCE_TYPES` and its instrument type to `PAYMENT_INSTRUMENT_TYPES`.
-   `console/lib/payments/payment-method-rules.js` and `nonce.js` read these.
+3. To accept it in the runner, add it to `IMPLEMENTED_PAYMENT_METHODS` in `console/lib/payment-methods.js`, and
+   add its nonce type to `PAYMENT_METHOD_NONCE_TYPES` and its instrument type to `PAYMENT_INSTRUMENT_TYPES`
+   in the same file. `console/lib/payments/payment-method-rules.js` and `nonce.js` read these.
 4. Add the Braintree request for the method in `console/lib/payments/one-time-payment.js`
-   (or the recurring module), and the browser flow in `console/public/scripts/demo.js`.
+   (or the recurring module), and the browser flow in `console/public/scripts/payments/` (the card path is in `demo.js`).
 5. Add tests in `console/test/payment-methods.test.js` and `payments.test.js`.
 
 Until step 3, the method is known but the runner refuses it (`paymentMethodProblem` in `console/lib/payments/payment-method-rules.js`).
@@ -135,6 +146,7 @@ Until step 3, the method is known but the runner refuses it (`paymentMethodProbl
   object by adding it to the `api` list at the bottom of the file.
 - Console wording used by one route or view: edit the view, or the presentation module
   in `console/presentation/` that builds it.
+- Console page names in the menus: edit the `label` in `console/pages.js`.
 - Storefront wording: edit the view in `storefront/views/`. There is no label module for the storefront.
 - Run `console/test/labels.test.js` and the affected presentation test.
 

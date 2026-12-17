@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { createConsoleApp } = require('..');
+const { CONSOLE_PAGES } = require('../pages');
 const { listen, closeServer, baseUrlOf } = require('./support/http');
 const { runPublicScripts } = require('./support/browser-scripts');
 const { sentinelRouter, emptyStore } = require('./support/fixtures');
@@ -256,20 +257,19 @@ test('the phone header keeps the brand and Presenter names for assistive tech wh
 });
 
 test('the navigation has the agreed sections and no in-console link to the old runner path', () => {
+  // The labels and paths live in the page registry; the rendered header is checked in page-registry.test.js.
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
+  const labels = CONSOLE_PAGES.map((page) => page.label);
   for (const label of ['Activity', 'Disputes', 'Reports', 'Run a payment', 'Readiness check', 'Routing rules']) {
-    assert.match(header, new RegExp(`>${label}<`), label);
+    assert.ok(labels.includes(label), label);
   }
-  const consoleList = header.slice(header.indexOf('class="console-nav-list"'), header.indexOf('</ul>', header.indexOf('class="console-nav-list"')));
-  const order = ['Run a payment', 'Activity', 'Disputes', 'Reports'].map((label) => consoleList.indexOf(`>${label}<`));
-  assert.ok(order.every((index) => index > 0), 'every section is in the console list');
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'Run a payment, Activity, Disputes, Reports');
-  assert.doesNotMatch(header, /Routing examples/);
-  assert.match(header, /href="\/demo\/payments"/);
-  assert.doesNotMatch(header, /href="\/demo#runner"/);
-  assert.doesNotMatch(header, /href="\/demo"[^>]*>Run a payment/);
-  assert.doesNotMatch(header, />Start here</, 'the Start here hub is retired');
+  const mainLabels = CONSOLE_PAGES.filter((page) => page.group === 'main').map((page) => page.label);
+  assert.deepEqual(mainLabels, ['Run a payment', 'Activity', 'Disputes', 'Reports'], 'Run a payment, Activity, Disputes, Reports');
+  assert.match(header, /\{\{#each consoleNav\.main\}\}/, 'the Menu lists the main pages from the registry');
+  assert.ok(CONSOLE_PAGES.some((page) => page.path === '/demo/payments'));
+  assert.doesNotMatch(JSON.stringify(CONSOLE_PAGES), /#runner|Routing examples|Start here/, 'the Start here hub and the runner hash are retired');
   assert.match(header, /<a class="brand" href="\/demo\/log">/, 'the logo opens Activity');
+  assert.doesNotMatch(header, /Routing examples|href="\/demo#runner"|Start here/, 'the header template links to no retired section');
 });
 
 test('the runner preview has no Technical-only request inspector', () => {
@@ -608,9 +608,10 @@ test('the Presenter menu opens the notes in place, the footer keeps only the dis
   const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
   assert.match(header, /<button type="button" aria-controls="presenter-notes" aria-expanded="false">Presenter notes<\/button>/);
   assert.doesNotMatch(header, /#presenter-notes/, 'the menu no longer links to a runner hash');
-  for (const label of ['Readiness check', 'Routing rules', 'Reset demo']) {
-    assert.match(header, new RegExp(`>${label}<`), label);
+  for (const label of ['Readiness check', 'Routing rules']) {
+    assert.ok(CONSOLE_PAGES.some((page) => page.group === 'presenter' && page.label === label), label);
   }
+  assert.match(header, />Reset demo</, 'Reset demo is the one Presenter item that is not a page');
 
   const footer = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'footer.hbs'), 'utf8');
   assert.match(footer, /No real money moves\./);

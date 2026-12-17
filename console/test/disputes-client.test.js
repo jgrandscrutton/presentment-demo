@@ -2,7 +2,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CONSOLE_SHARED_SCRIPTS, jsonResponse, runPublicScripts } = require('./support/browser-scripts');
+const {
+  CONSOLE_SHARED_SCRIPTS,
+  DISPUTES_PAGE_SCRIPTS,
+  jsonResponse,
+  runPublicScripts,
+} = require('./support/browser-scripts');
 
 class FakeElement {
   constructor(tagName, document) {
@@ -294,7 +299,7 @@ function createHarness({
     },
     console,
     encodeURIComponent,
-  }, [...CONSOLE_SHARED_SCRIPTS, 'scripts/demo-disputes.js']);
+  }, [...CONSOLE_SHARED_SCRIPTS, ...DISPUTES_PAGE_SCRIPTS]);
 
   return {
     calls,

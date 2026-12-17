@@ -14,6 +14,43 @@ const PUBLIC_DIRECTORY = path.join(__dirname, '..', '..', 'public');
 // Loaded by every console page before its own script.
 const CONSOLE_SHARED_SCRIPTS = ['scripts/console/common.js', 'scripts/console/labels.js'];
 
+// The Disputes page's scripts, in the order console/views/disputes.hbs loads them.
+const DISPUTES_PAGE_SCRIPTS = [
+  'scripts/disputes/core.js',
+  'scripts/disputes/format.js',
+  'scripts/disputes/status.js',
+  'scripts/disputes/card-state.js',
+  'scripts/disputes/actions.js',
+  'scripts/disputes/card.js',
+  'scripts/disputes/cards-sync.js',
+  'scripts/disputes/inbox.js',
+  'scripts/disputes/tools.js',
+  'scripts/demo-disputes.js',
+];
+
+// The payment runner's scripts, in the order console/views/payments.hbs loads them.
+const PAYMENTS_PAGE_SCRIPTS = [
+  ...CONSOLE_SHARED_SCRIPTS,
+  'scripts/payments/narration.js',
+  'scripts/payments/expected-returned.js',
+  'scripts/payments/card-copy.js',
+  'scripts/payments/state.js',
+  'scripts/payments/presets.js',
+  'scripts/payments/catalog.js',
+  'scripts/payments/form-controls.js',
+  'scripts/payments/payment-method.js',
+  'scripts/payments/bank-check.js',
+  'scripts/payments/route-preview.js',
+  'scripts/payments/payment-setup.js',
+  'scripts/payments/paypal.js',
+  'scripts/payments/result-proof.js',
+  'scripts/payments/payment-result.js',
+  'scripts/payments/payment-attempt.js',
+  'scripts/payments/recurring.js',
+  'scripts/demo.js',
+  'scripts/payments/start.js',
+];
+
 function readPublicScript(file) {
   return fs.readFileSync(path.join(PUBLIC_DIRECTORY, file), 'utf8');
 }
@@ -40,4 +77,4 @@ function jsonResponse(status, payload, { readable = true } = {}) {
   };
 }
 
-module.exports = { CONSOLE_SHARED_SCRIPTS, readPublicScript, runPublicScripts, jsonResponse };
+module.exports = { CONSOLE_SHARED_SCRIPTS, DISPUTES_PAGE_SCRIPTS, PAYMENTS_PAGE_SCRIPTS, readPublicScript, runPublicScripts, jsonResponse };

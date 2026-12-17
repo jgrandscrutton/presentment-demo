@@ -178,7 +178,7 @@ test('a failed Sandbox provisioning shows a plain error and leaves the session o
   const isolated = express();
   isolated.use(express.json());
   isolated.use(session({ secret: 'test-only', resave: false, saveUninitialized: false }));
-  isolated.use('/api/storefront', paymentRouter(isolatedGateway, { store: isolatedStore }));
+  isolated.use('/api/storefront', paymentRouter({ gateway: isolatedGateway, store: isolatedStore }));
   const server = await listen(isolated);
   try {
     const request = createBrowser(`http://127.0.0.1:${server.address().port}`);

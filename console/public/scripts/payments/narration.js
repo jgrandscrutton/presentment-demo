@@ -1,8 +1,8 @@
 /*
  * "How this payment ran": the numbered steps the server's narration payload
- * fills in beside the payment runner. Used by demo.js, which reads the two
- * functions from window.MerchantDemo.narration. It does nothing until called.
- * A classic script loaded before demo.js by console/views/payments.hbs.
+ * fills in beside the payment runner. state.js reads the two functions from
+ * window.MerchantDemo.narration. It does nothing until called. A classic script
+ * loaded before the other runner scripts by console/views/payments.hbs.
  */
 (() => {
   'use strict';

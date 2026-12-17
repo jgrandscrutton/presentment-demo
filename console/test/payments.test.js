@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
+const { CONSOLE_NAV } = require('../pages');
 
 const {
   buildPaymentsViewModel,
@@ -124,8 +125,9 @@ function serviceWith({
   };
 }
 
+// The header's menus read consoleNav, which app.js sets for every real render.
 function render(model) {
-  return template.render(path.join(__dirname, '..', 'views', 'payments.hbs'), model);
+  return template.render(path.join(__dirname, '..', 'views', 'payments.hbs'), { consoleNav: CONSOLE_NAV, ...model });
 }
 
 test('demo view model derives scenarios, currencies, precision, and assignments from the current catalog', () => {

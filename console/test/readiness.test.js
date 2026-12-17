@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
+const { CONSOLE_PAGES } = require('../pages');
 const { routeHandler } = require('./support/routes');
 
 const {
@@ -449,8 +450,8 @@ test('failed and rejected refreshes redirect with an explicit outcome', async (t
 });
 
 test('all demo views share the console header, which links to the readiness check', () => {
-  const header = fs.readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8');
-  assert.match(header, /href="\/demo\/preflight"/);
+  // The readiness link is a registry page; page-registry.test.js checks the rendered header.
+  assert.ok(CONSOLE_PAGES.some((page) => page.key === 'preflight' && page.path === '/demo/preflight'));
   for (const name of ['payments.hbs', 'activity.hbs', 'disputes.hbs', 'readiness.hbs', 'routing-rules.hbs']) {
     const source = fs.readFileSync(path.join(ROOT, 'views', name), 'utf8');
     assert.match(source, /\{\{> console\/header /, name);

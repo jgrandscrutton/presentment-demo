@@ -6,21 +6,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const { CONSOLE_PAGES } = require('../pages');
 const { disputeActivityRows } = require('../lib/webhooks/events');
 const { createReadinessRouter } = require('../routes/readiness');
+const { DISPUTES_PAGE_SCRIPTS, readPublicScript } = require('./support/browser-scripts');
 
 const ROOT = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
+// The Disputes page's scripts, concatenated in load order.
+const disputesPageScript = () => DISPUTES_PAGE_SCRIPTS.map(readPublicScript).join('\n');
 
 test('the console header offers Reports and a Reset demo place in the Presenter menu', () => {
+  // Reports is a registry page that the header lists; Reset demo is a link on the readiness page, not a page.
+  assert.ok(CONSOLE_PAGES.some((page) => page.group === 'main' && page.path === '/demo/reports' && page.label === 'Reports'));
   const header = read('views', 'partials', 'console', 'header.hbs');
-  assert.match(header, /href="\/demo\/reports"[^>]*>Reports</);
   assert.match(header, /href="\/demo\/preflight#reset-demo">Reset demo</);
 });
 
 test('the disputes page labels sources in plain English and keeps sample disputes read-only in markup', () => {
   const view = read('views', 'disputes.hbs');
-  const script = read('public', 'scripts', 'demo-disputes.js');
+  const script = disputesPageScript();
   for (const id of [
     'check-disputes-button',
     'check-disputes-status',
@@ -55,9 +60,9 @@ test('the Disputes check is the primary action, and the console sheets set no on
 });
 
 test('the disputes client script is a classic script that runs in a vm without modules', () => {
-  const script = read('public', 'scripts', 'demo-disputes.js');
+  const script = disputesPageScript();
   assert.doesNotMatch(script, /^\s*(import|export)\s/m);
-  assert.doesNotThrow(() => new vm.Script(script, { filename: 'demo-disputes.js' }));
+  assert.doesNotThrow(() => new vm.Script(script, { filename: 'disputes-page.js' }));
 });
 
 test('sample and Disputes API rows are never actionable and carry their source', () => {

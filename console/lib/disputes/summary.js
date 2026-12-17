@@ -2,7 +2,7 @@
 
 // Plain summaries of a Braintree dispute and the action state the Disputes page
 // shows. Only the fields the console needs leave this module. Used by the
-// disputes authority, discovery and service modules.
+// disputes authority, actions, check, discovery and service modules.
 
 const { normalizeStatus } = require('../http');
 

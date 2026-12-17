@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const { createViewEngine } = require('../view-engine');
+const { CONSOLE_PAGES } = require('../pages');
 const { listen, closeServer, baseUrlOf } = require('./support/http');
 
 // The router keeps its per-install cookie secret in the console data folder. Point
@@ -432,11 +433,9 @@ test('every demo navigation includes protected route mapping', () => {
       'utf8'
     );
     assert.match(contents, /\{\{> console\/header /, filename);
-    assert.match(
-      require('node:fs').readFileSync(path.join(ROOT, 'views', 'partials', 'console', 'header.hbs'), 'utf8'),
-      /href="\/demo\/routes"/
-    );
   }
+  // The routing rules link is a registry page that the shared header lists (page-registry.test.js renders it).
+  assert.ok(CONSOLE_PAGES.some((page) => page.key === 'routes' && page.path === '/demo/routes'));
 });
 
 test('a wrong passcode is refused in plain words, with the code kept to technical markup', async (t) => {

@@ -165,7 +165,7 @@ test('card payments require gateway-confirmed 3D Secure authentication', async (
 test('a USD merchant account is rejected before issuing a storefront token', async () => {
   const isolated = express();
   isolated.use(session({ secret: 'test-only', resave: false, saveUninitialized: false }));
-  isolated.use(paymentRouter({ ...gateway, merchantAccount: { all: callback => callback(null, [{ id: 'usd', default: true, currencyIsoCode: 'USD' }]) } }));
+  isolated.use(paymentRouter({ gateway: { ...gateway, merchantAccount: { all: callback => callback(null, [{ id: 'usd', default: true, currencyIsoCode: 'USD' }]) } } }));
   const server = await listen(isolated);
   try {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/client-token`);

@@ -1,7 +1,7 @@
 'use strict';
 
 // Disputes API results: the row built from one dispute the search returned, and
-// the once-per-dispute record that stores it. Used by disputes/service.js.
+// the once-per-dispute record that stores it. Used by disputes/check.js.
 
 const { normalizeStatus } = require('../http');
 const { currencyCodeOrNull, safeDisputeSummary } = require('./summary');

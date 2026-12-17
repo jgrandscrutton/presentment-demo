@@ -2,7 +2,8 @@
 
 // Reads the routing-policy file for the connected gateway (data/runtime/policies,
 // one JSON file per gateway merchant ID) and reports, rather than throws, when it
-// cannot be used. Used by ./service.js and ./policy-writer.js.
+// cannot be used. Used by ./service.js, ./policy-writer.js, ./policy-build.js,
+// ./policy-files.js and ./policy-overlay.js.
 
 const fs = require('node:fs/promises');
 const path = require('node:path');

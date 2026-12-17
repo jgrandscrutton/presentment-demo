@@ -4,6 +4,7 @@
  * Merchant console (multi-account routing demo) as a self-contained module.
  * This file is the entry point the host and its tests require; the code lives in:
  *   app.js        the Express sub-app, health check and error pages
+ *   pages.js      the page registry: the pages the header and the storefront menu list
  *   access.js     who may use the console, and the guards that enforce it
  *   responses.js  branded error pages and API error bodies
  *   host.js       where the console listens and the start-up banner
@@ -25,6 +26,7 @@
 
 const { publicConsole } = require('./config/console-access');
 const { buildHealthStatus, createConsoleApp } = require('./app');
+const { CONSOLE_NAV } = require('./pages');
 const { isLocalRequest, requireLocalConsole } = require('./access');
 const { convertGbpAmount, getDemoRate } = require('./lib/money/demo-fx');
 const { describeConsoleAccess, getServerHost, isLoopbackHost } = require('./host');
@@ -35,6 +37,7 @@ const {
 } = require('./startup');
 
 module.exports = {
+  CONSOLE_NAV,
   buildHealthStatus,
   configureRuntimeCatalog,
   convertGbpAmount,

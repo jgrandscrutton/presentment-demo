@@ -4,7 +4,7 @@
  * The merchant console as an Express sub-app: its own view engine, access guards,
  * static files, routers and error pages. storefront/app.js mounts it through
  * createConsoleApp(); the console's tests and smoke test do the same with
- * injected routers and catalogue.
+ * injected routers and catalogue. The page list the header renders is in pages.js.
  */
 
 const path = require('node:path');
@@ -23,6 +23,7 @@ const {
   renderConsoleError,
   wantsConsolePage,
 } = require('./responses');
+const { CONSOLE_NAV } = require('./pages');
 const { getRuntimeCatalogService } = require('./lib/catalog/runtime');
 const { createActivityRouter } = require('./routes/activity');
 const { createApiRouter } = require('./routes/api');
@@ -89,6 +90,9 @@ function createConsoleApp({
   app.set('views', VIEWS_DIRECTORY);
   app.engine('hbs', createViewEngine().engine);
   app.set('view engine', 'hbs');
+  // The page list the header and the storefront menu render (console/pages.js). An app
+  // local, so every console view reads it, error pages included.
+  app.locals.consoleNav = CONSOLE_NAV;
 
   // Every request, storefront included, learns whether the console is reachable
   // from where it came, so the storefront's Merchant console menu shows only where it
@@ -109,6 +113,8 @@ function createConsoleApp({
     res.json(buildHealthStatus(healthCatalog()));
   });
 
+  // The page routers stay listed here rather than read from console/pages.js: the runner
+  // mounts at /demo, not /demo/payments, and it must come after the specific pages.
   app.use('/demo/log', routers.activity || createActivityRouter());
   app.use('/demo/disputes', routers.disputes || createDisputesRouter());
   app.use('/demo/preflight', routers.readiness || createReadinessRouter());

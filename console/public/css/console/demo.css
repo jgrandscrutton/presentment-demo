@@ -1111,7 +1111,7 @@
     grid-template-columns: minmax(0, 1fr) 400px;
   }
 
-  /* Sticky only while the whole panel fits the viewport (see demo.js
+  /* Sticky only while the whole panel fits the viewport (see payments/start.js
      syncInspectorSticky). A taller panel stays in the flow, with no inner
      scroll box to hide its end. */
   .inspector-panel.is-sticky {

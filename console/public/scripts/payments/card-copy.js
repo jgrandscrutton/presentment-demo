@@ -1,7 +1,7 @@
 /*
  * Copy buttons for the Sandbox card numbers on the payment runner. Hosted Fields
  * iframes cannot be filled by a script, so the presenter copies the number and
- * pastes it into the card field. A classic script loaded before demo.js by
+ * pastes it into the card field. A classic script loaded before the other runner scripts by
  * console/views/payments.hbs; it has no other dependency.
  */
 (() => {

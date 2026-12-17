@@ -18,8 +18,11 @@ One Braintree gateway holds several merchant accounts, in GBP, EUR and USD. The 
 | `startConsole({ environment, logger, migration, catalog })` | Start-up work. Imports earlier local state once (see Local state), then runs read-only merchant-account and plan discovery. Never throws: discovery outages and configuration errors (such as a non-Sandbox environment) leave a safe "gateway unavailable" state while the host keeps serving. |
 | `getServerHost(environment)` | Returns `HOST` if set. Otherwise `0.0.0.0` on Render (`RENDER=true`), because Render only routes to a port bound on every interface, and `127.0.0.1` everywhere else. Throws if `HOST` is not a valid hostname or IP. |
 | `buildHealthStatus(catalogService)` | Builds the `/health` body from the last discovery result. It does not call Braintree. |
+| `CONSOLE_NAV` | The page registry (`pages.js`) in menu order. The storefront sets it as `consoleNav` on its app locals, so its Merchant console menu lists the same pages as the console header |
+| `convertGbpAmount(amount, currency)` | Converts a GBP amount at the fixed demo rate (`lib/money/demo-fx.js`). The storefront's local payment quote uses it |
+| `getDemoRate(currency)` | Returns the fixed demo rate details (`rate` and its metadata) for a currency. Throws for a currency with no configured rate. The storefront's local payment quote uses it |
 
-Other exports (`configureRuntimeCatalog`, `describeConsoleAccess`, `isLoopbackHost`, `isLocalRequest`, `publicConsole`, `requireLocalConsole`, `migrateLegacyState`) are used by `server.js` and tests. `convertGbpAmount` and `getDemoRate` are the demo FX functions the storefront quote and pay-by-bank test use.
+Other exports (`configureRuntimeCatalog`, `describeConsoleAccess`, `isLoopbackHost`, `isLocalRequest`, `publicConsole`, `requireLocalConsole`, `migrateLegacyState`) are used by `server.js` and tests.
 
 ### Host contract
 
@@ -363,6 +366,7 @@ Files are listed with `find console -name '*.js' -not -path '*/test/*'`. Tests l
 | File | Responsibility |
 | --- | --- |
 | `index.js` | Entry point: re-exports the console's public functions for the host, its tests and `server.js` |
+| `pages.js` | The page registry: each page's key, path, label and menu group. The header's menus and the storefront's Merchant console menu both render it. Mounting stays in `app.js` |
 | `app.js` | The Express sub-app: mounts the routers in order, health check, error handlers |
 | `access.js` | Who may use the console (local, network or public) and the guards for local-only and cross-site writes |
 | `responses.js` | Branded error pages for browsers; JSON or text bodies for API clients |
@@ -397,9 +401,9 @@ Most pages follow one name: `routes/payments.js` renders `views/payments.hbs`, a
 
 | Page (URL) | Route file | View | Browser script | Stylesheet | Tests |
 | --- | --- | --- | --- | --- | --- |
-| Payments (`/demo`, `/demo/payments`) | `routes/payments.js` | `views/payments.hbs` | `public/scripts/demo.js` (asset name kept) | `public/css/console/demo.css` (asset name kept) | `payments.test.js`, `payments-client.test.js` |
+| Payments (`/demo`, `/demo/payments`) | `routes/payments.js` | `views/payments.hbs` | `public/scripts/demo.js` (asset name kept) and `public/scripts/payments/*.js` | `public/css/console/demo.css` (asset name kept) | `payments.test.js`, `payments-client.test.js` |
 | Activity (`/demo/log`) | `routes/activity.js` | `views/activity.hbs` | `public/scripts/demo-log.js` (asset name kept) | `public/css/console/log.css` (asset name kept) | `activity.test.js`, `activity-client.test.js`, `activity-log-presentation.test.js` |
-| Disputes (`/demo/disputes`) | `routes/disputes.js` | `views/disputes.hbs` | `public/scripts/demo-disputes.js` (asset name kept) | `public/css/console/disputes.css` | `disputes.test.js`, `disputes-client.test.js`, `dispute-discovery.test.js` |
+| Disputes (`/demo/disputes`) | `routes/disputes.js` | `views/disputes.hbs` | `public/scripts/demo-disputes.js` (asset name kept) and `public/scripts/disputes/*.js` | `public/css/console/disputes.css` | `disputes.test.js`, `disputes-client.test.js`, `dispute-discovery.test.js` |
 | Readiness (`/demo/preflight`) | `routes/readiness.js` | `views/readiness.hbs` | `public/scripts/presenter-reset.js` | `public/css/console/preflight.css` (asset name kept) | `readiness.test.js`, `presenter-reset.test.js`, `presenter-tools.test.js` |
 | Routing rules (`/demo/routes`) | `routes/routing-rules.js` | `views/routing-rules.hbs` | none | `public/css/console/routes.css` (asset name kept) | `routing-rules.test.js` |
 | Reports (`/demo/reports`) | `routes/reports.js` | `views/reports.hbs` | none | `public/css/console/reports.css` | `reports.test.js` |
@@ -427,8 +431,8 @@ New code should use the page name for routes, views and tests. The asset names m
 | `braintree/dashboard-links.js` | Sandbox dashboard links for transactions and subscriptions |
 | `braintree/validation.js`, `errors.js`, `ownership.js`, `route-proof.js` | Input checks before a Braintree call; its error classes; rejection of responses that belong to another merchant account; proof that a response came through the selected account |
 | `catalog/copies.js`, `catalog/errors.js` | Frozen copies of catalog state; the catalog error classes |
-| `catalog/service.js`, `runtime.js`, `build-catalog.js` | The merchant-account catalog: discovery, the stored snapshot, and building it from Braintree's response. Refresh failure clears the catalog |
-| `catalog/policy.js`, `policy-writer.js`, `validate-catalog.js` | The routing overlay: reading, writing (with the presenter baseline) and validating it |
+| `catalog/service.js`, `runtime.js`, `build-catalog.js` | The merchant-account catalog: discovery, the stored snapshot, and building it from Braintree's response (`build-catalog.js` is the entry; `account-roles.js` gives each account its payment roles and reasons). Refresh failure clears the catalog |
+| `catalog/policy.js`, `policy-writer.js`, `validate-catalog.js` | The routing overlay: reading, writing (with the presenter baseline) and validating it. `policy-writer.js` is the entry for save and restore; `policy-build.js`, `policy-overlay.js`, `prepare-policy.js`, `policy-refresh-check.js`, `policy-files.js` and `policy-update-error.js` hold the parts it uses |
 | `routing/resolve-route.js` | Turns currency and payment type into one merchant account, with a plain-English reason and a decision trace. No default fallback |
 | `demo/scenarios.js` | Builds the runner's presets from the catalog, including the trigger-amount and dispute presets |
 | `payments/one-time-payment.js` | The one-time payment flow: route, sale, verify the returned account, currency and instrument |
@@ -436,10 +440,10 @@ New code should use the page name for routes, views and tests. The asset names m
 | `payments/one-time-observation.js` | Maps a sale result to the outcome label shown to the presenter |
 | `payment-methods.js` | Known payment methods. Only card and PayPal are implemented in the runner |
 | `three-d-secure.js`, `three-d-secure-evidence.js` | Bank check policy and labelled evidence scopes |
-| `recurring/start.js`, `billing.js`, `actions.js`, `authority.js` | Recurring billing: vault start, merchant-managed cycles, subscription reads and cancel, and the trusted-root checks |
-| `transactions/lifecycle.js`, `authority.js`, `money.js` | Post-payment actions: live lookup, trusted context, and action amounts |
+| `recurring/start.js`, `billing.js`, `actions.js`, `authority.js` | Recurring billing: `start.js` is the start entry (3D Secure gate and vault call); `start-input.js`, `start-vault.js`, `start-first-cycle.js` and `start-subscription.js` hold its steps. Also merchant-managed cycles, subscription reads and cancel, and the trusted-root checks |
+| `transactions/lifecycle.js`, `authority.js` | Post-payment actions: live lookup and trusted context. The action amounts are in `money/transaction-amounts.js` |
 | `disputes/presets.js` | The dispute-related parts of the demo presets, for the Disputes page |
-| `disputes/service.js`, `discovery.js`, `authority.js`, `summary.js` | Dispute actions, the Disputes API check (up to 10 recent sales), the stored dispute rows, and whether an action is allowed |
+| `disputes/service.js`, `discovery.js`, `authority.js`, `summary.js` | The dispute activity rows, the status read and the sample notification; `actions.js` (dispute actions) and `check.js` (the Disputes API check, up to 10 recent sales) are its parts; `discovery.js` holds the stored dispute rows; `authority.js` decides whether an action is allowed |
 | `webhooks/events.js` | Summarises signed notifications; marks samples and "actionable" disputes |
 | `events/store.js` | The local evidence log (`events.json`), written atomically with a cross-process lock |
 | `audit/route.js`, `audit/recurring.js`, `audit/record-audit.js` | Writes the route and vault evidence events; `record-audit.js` logs a failed local write without hiding the gateway result |
@@ -449,21 +453,30 @@ New code should use the page name for routes, views and tests. The asset names m
 
 ### Browser scripts (`public/scripts/`)
 
-Served at `/scripts/...`. The file names are part of those URLs, so `demo.js`, `demo-log.js` and `demo-disputes.js` keep the names they had before the page renames. See the page map above for which page loads which file.
+Served at `/scripts/...`. The file names are part of those URLs, so renaming a file changes its URL. See the page map above for which page loads which file.
 
 | File | Responsibility |
 | --- | --- |
-| `demo.js` | The runner: presets, Hosted Fields, the 3D Secure and PayPal flows, the proof panels, recurring actions |
+| `demo.js` | The runner's card path: Data Collector, Hosted Fields, 3D Secure set-up and verification, and the card payment |
+| `payments/state.js` | Creates `window.MerchantDemo.paymentRunner`: the elements, labels, constants, the one state object and the status writers the other runner scripts share |
+| `payments/presets.js`, `catalog.js`, `form-controls.js`, `payment-method.js` | The preset picker, the merchant-account catalog and its reload, the form controls (currency, amount, recurring model), and the card/PayPal chooser |
+| `payments/bank-check.js`, `route-preview.js`, `paypal.js`, `payment-setup.js` | The 3D Secure presentation, the route check, the PayPal set-up, and the queued set-up of card and PayPal components |
+| `payments/payment-attempt.js`, `payment-result.js`, `result-proof.js`, `recurring.js` | Payment validation and submission, the one-time result, the proof panel, and the recurring start and its follow-up actions |
+| `payments/start.js` | Start-up wiring: adds the page's event listeners, then makes the first calls. Loaded last |
 | `payments/narration.js` | The runner's narration steps (reset and render), exposed as `window.MerchantDemo.narration` |
 | `payments/expected-returned.js` | The expected-and-returned table (account labels, bank-check label, rows), exposed as `window.MerchantDemo.expectedReturned` |
 | `payments/card-copy.js` | The card-number copy buttons on the runner |
 | `demo-log.js` | The activity page: operation buttons and confirmations |
-| `demo-disputes.js` | The disputes page: polling, the dispute list, actions and sample notifications |
+| `demo-disputes.js` | The disputes page entry: the start-up order (element guard, wiring, first refresh, then polling) |
+| `disputes/core.js` | Creates `window.DisputesPage`, the one namespace the other disputes scripts share (elements, labels, request helper, shared state) |
+| `disputes/format.js`, `status.js`, `card.js` | Pure formatting helpers; the status badges and panel status; the dispute card markup |
+| `disputes/card-state.js`, `actions.js`, `cards-sync.js` | Per-card state and button rules; the dispute actions and their live status; reconciling the list and keeping focus and drafts |
+| `disputes/inbox.js`, `tools.js` | Polling the inbox; the Disputes API check and the sample-notification form |
 | `presenter-reset.js` | The Readiness check's "Clear activity history" control |
 | `console/common.js` | Shared code for the console: `requestJson` and `setStatusText` for every page, header disclosures, presenter notes panel, console tab name, and the way back to the storefront. The storefront does not load it |
 | `console/labels.js` | Shared wording for the console pages (`MerchantLabels`): status and outcome labels, `sentenceCase`, transaction source and regulation labels |
 
-The runner's scripts load in this order (see `views/payments.hbs`): `console/common.js`, `console/labels.js`, `payments/narration.js`, `payments/expected-returned.js`, `payments/card-copy.js`, then `demo.js`.
+The runner's scripts load in this order (see `views/payments.hbs`): `console/common.js`, `console/labels.js`, `payments/narration.js`, `payments/expected-returned.js`, `payments/card-copy.js`, the `payments/` files from `state.js` to `recurring.js`, `demo.js`, then `payments/start.js` last. The disputes scripts load in the order listed in `views/disputes.hbs`, with `demo-disputes.js` last.
 
 ### Node command-line tools (`scripts/`)
 

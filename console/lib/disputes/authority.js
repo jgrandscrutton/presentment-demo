@@ -3,7 +3,8 @@
 // Trusted context for dispute actions. A dispute can start an action only when
 // it came from a verified webhook or the Disputes API check, and when its
 // linked transaction, merchant account and currency all agree with the
-// current gateway. Every failure is an ApiProblem.
+// current gateway. It also says whether this app recorded text evidence for a
+// dispute, which finalising needs. Every failure is an ApiProblem.
 
 const { ApiProblem } = require('../http');
 const { activeAccount } = require('../catalog-access');
@@ -184,7 +185,20 @@ async function findLiveDispute(client, context) {
   return dispute;
 }
 
+// True when this app recorded a successful text evidence submission for the
+// dispute. Finalising is refused without one, so a reload keeps the same answer.
+function hasSubmittedEvidence(store, disputeId) {
+  if (typeof disputeId !== 'string' || disputeId === '') return false;
+  return store.list().some((event) =>
+    event?.type === 'dispute_action' &&
+    event.action === 'evidence' &&
+    event.outcome === 'succeeded' &&
+    event.disputeId === disputeId
+  );
+}
+
 module.exports = {
   findLiveDispute,
+  hasSubmittedEvidence,
   requireDisputeContext,
 };

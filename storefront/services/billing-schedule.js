@@ -1,5 +1,5 @@
 // Dates for recurring charges and the amounts typed into the demo quote form.
-// Used by billing-service.js (nextDate) and storefront-quote.js (parseAmountToPence).
+// Used by the billing modules in services/billing/ (nextDate) and storefront-quote.js (parseAmountToPence).
 const { httpError } = require('./http-error');
 
 // The next charge date, a week, a month or a year on. Monthly and yearly charges keep the anchor day, or the month's last day when it is shorter.
