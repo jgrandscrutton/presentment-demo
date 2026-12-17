@@ -405,13 +405,15 @@ Each page follows one name: `routes/payments.js` renders `views/payments.hbs`, a
 | Page (URL) | Route file | View | Browser script | Stylesheet | Tests |
 | --- | --- | --- | --- | --- | --- |
 | Payments (`/demo`, `/demo/payments`) | `routes/payments.js` | `views/payments.hbs` | `public/scripts/payments/*.js` (the card path is `payments/card.js`) | `public/css/console/payments.css` | `payments.test.js`, `payments-client-*.test.js` |
-| Activity (`/demo/log`) | `routes/activity.js` | `views/activity.hbs` | `public/scripts/activity.js` | `public/css/console/activity.css` | `activity.test.js`, `activity-client.test.js`, `activity-log-presentation.test.js` |
-| Disputes (`/demo/disputes`) | `routes/disputes.js` | `views/disputes.hbs` | `public/scripts/disputes/*.js` | `public/css/console/disputes.css` | `disputes.test.js`, `disputes-client.test.js`, `disputes-client-actions.test.js`, `disputes-client-tools.test.js`, `dispute-discovery.test.js` |
+| Activity (`/demo/log`) | `routes/activity.js` | `views/activity.hbs` | `public/scripts/activity.js` | `public/css/console/activity.css` | `activity.test.js`, `activity-client.test.js`, `activity-presentation-*.test.js` (filters, rows, follow-ups, bank check) |
+| Disputes (`/demo/disputes`) | `routes/disputes.js` | `views/disputes.hbs` | `public/scripts/disputes/*.js` | `public/css/console/disputes.css` | `disputes-page.test.js`, `disputes-actions.test.js`, `disputes-action-safety.test.js`, `disputes-client.test.js`, `disputes-client-actions.test.js`, `disputes-client-tools.test.js`, `dispute-discovery.test.js` |
 | Readiness (`/demo/preflight`) | `routes/readiness.js` | `views/readiness.hbs` | `public/scripts/readiness-reset.js` | `public/css/console/readiness.css` | `readiness.test.js`, `readiness-reset.test.js`, `presenter-tools.test.js` |
 | Routing rules (`/demo/routes`) | `routes/routing-rules.js` | `views/routing-rules.hbs` | none | `public/css/console/routing-rules.css` | `routing-rules.test.js`, `routing-rules-session.test.js`, `routing-rules-changes.test.js` |
 | Reports (`/demo/reports`) | `routes/reports.js` | `views/reports.hbs` | none | `public/css/console/reports.css` | `reports.test.js` |
 
 New code should use the page name for routes, views, scripts, stylesheets and tests.
+
+The console shell has its own tests: `console-header.test.js`, `console-presenter-notes.test.js`, `console-storefront-link.test.js`, `console-app-pages.test.js` (the `/demo` redirects and error pages), `console-head-and-styles.test.js` and `console-business-only.test.js`. Shared fixtures and harnesses live in `test/support/`. `node --test` counts each support file as one passing test, so the total rises when one is added.
 
 ### Presentation (`presentation/`)
 
