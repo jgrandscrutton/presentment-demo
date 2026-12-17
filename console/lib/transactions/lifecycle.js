@@ -27,6 +27,12 @@ const VOID_STATUSES = new Set([
 ]);
 const SETTLE_STATUSES = new Set(['submitted_for_settlement']);
 const REFUND_STATUSES = new Set(['settling', 'settled']);
+const ACTION_METHODS = Object.freeze({
+  capture: 'captureTransaction',
+  void: 'voidTransaction',
+  settle: 'settleTransaction',
+  refund: 'refundTransaction',
+});
 
 function transactionFrom(value) {
   if (value?.transaction && typeof value.transaction === 'object') {
@@ -212,188 +218,215 @@ async function getTransactionStatus({ gateway, catalog, store, merchantId, logge
 // Runs one capture, void, settle or refund from a trusted root. Returns the
 // success payload. Every failure is thrown: ApiProblem for mapped outcomes,
 // or the raw error for the route fallback.
-async function runTransactionAction({
-  gateway,
-  catalog,
-  store,
-  merchantId,
-  logger,
-  eventId,
-  rawAction,
-  body,
-}) {
-  let context;
-  let action;
-  let operationAmount;
-  let operationRequested = false;
+async function runTransactionAction(params) {
+  const attempt = { action: '', context: null, amount: undefined, requested: false };
   try {
-    action = typeof rawAction === 'string' ? rawAction.trim().toLowerCase() : '';
-    if (!ACTIONS.has(action)) {
-      throw new ApiProblem(404, 'ACTION_NOT_FOUND', 'Choose capture, void, settle, or refund.');
-    }
-    const unexpectedFields = Object.keys(body).filter((key) => key !== 'amount');
-    if (unexpectedFields.length > 0) {
-      throw new ApiProblem(
-        400,
-        'UNEXPECTED_ACTION_INPUT',
-        'The server accepts only an optional amount; transaction and account identifiers come from the audit event.'
-      );
-    }
-
-    context = requireRootContext(eventId, catalog(), store);
-    const client = gateway();
-    // This refresh is deliberately inside the POST handler and immediately
-    // precedes the state check for every operation.
-    const liveTransaction = await findLiveTransaction(client, context);
-    const actions = await buildActionState(client, context, liveTransaction);
-    const selectedState = actions[action];
-    if (!selectedState?.allowed) {
-      throw new ApiProblem(
-        409,
-        'ACTION_NOT_ALLOWED',
-        selectedState?.reason || 'That action is unavailable in the current transaction state.',
-        { transaction: summarizeTransaction(liveTransaction), actions }
-      );
-    }
-
-    const suppliedAmount = body.amount == null ? '' : String(body.amount).trim();
-    if (suppliedAmount) {
-      if (!['capture', 'refund'].includes(action)) {
-        throw new ApiProblem(
-          400,
-          'AMOUNT_NOT_ALLOWED',
-          'An amount is only accepted for capture or refund.'
-        );
-      }
-      const validation = validateActionAmount(
-        suppliedAmount,
-        selectedState.maximumAmount,
-        context.currency
-      );
-      if (!validation.valid) {
-        throw new ApiProblem(400, validation.code, validation.message, {
-          maximumAmount: selectedState.maximumAmount,
-          currency: context.currency,
-        });
-      }
-      operationAmount = validation.amount;
-    }
-    // Always send the currently calculated refundable remainder for a full
-    // refund. Omitting an amount after an earlier partial refund can be
-    // ambiguous across gateway/API behavior, while the explicit remainder
-    // is deterministic and remains bounded by the live refund history.
-    if (action === 'refund' && !operationAmount) {
-      operationAmount = selectedState.maximumAmount;
-    }
-
-    const request = {
-      merchantAccountId: context.merchantAccountId,
-      transactionId: context.transactionId,
-      ...(operationAmount ? { amount: operationAmount } : {}),
-    };
-    let rawResult;
-    operationRequested = true;
-    if (action === 'capture') rawResult = await client.captureTransaction(request);
-    if (action === 'void') rawResult = await client.voidTransaction(request);
-    if (action === 'settle') rawResult = await client.settleTransaction(request);
-    if (action === 'refund') rawResult = await client.refundTransaction(request);
-
-    const result = normalizeGatewayResult(rawResult);
-    const transaction = result.transaction;
-    const verification = actionVerification(transaction, context);
-    const outcome = result.success === true && verification.passed
-      ? 'succeeded'
-      : 'failed';
-    const { auditEventId, audit } = recordAuditEvent(
-      logger,
-      'Transaction action audit persistence error:',
-      () => appendActionEvent(store, context, action, operationAmount, result, verification, outcome),
-      'Braintree returned an action result, but the local audit event could not be saved. Do not retry; inspect the transaction in the Sandbox Control Panel first.'
-    );
-
-    const payload = {
-      success: result.success === true && verification.passed,
-      action,
-      relatedEventId: context.root.id,
-      braintreeResult: summarizeGatewayResult(result),
-      verification,
-      controlPanelUrl: buildSandboxTransactionUrl(
-        context.gatewayMerchantId || merchantId,
-        transaction?.id || context.transactionId
-      ),
-      auditEventId,
-      audit,
-      retrySafe: audit.persisted !== false,
-    };
-    if (transaction && !verification.passed) {
-      payload.retrySafe = false;
-      throw new ApiProblem(
-        502,
-        'ROUTE_VERIFICATION_FAILED',
-        'Braintree returned the action on a different merchant account or currency. Do not retry; inspect both transactions in the Sandbox Control Panel.',
-        payload
-      );
-    }
-    if (result.success !== true) {
-      throw new ApiProblem(
-        422,
-        'BRAINTREE_ACTION_FAILED',
-        result.message || 'Braintree did not complete the requested action.',
-        payload
-      );
-    }
-    return payload;
+    return await performAction(params, attempt);
   } catch (error) {
     if (!(error instanceof ApiProblem)) {
-      logger.error('Transaction action error:', error?.name ?? 'Error');
-
-      // A thrown SDK/network error can be ambiguous: the operation may have
-      // reached Braintree. Record that uncertainty when possible.
-      if (context && action) {
-        try {
-          store.append({
-            type: 'transaction_action',
-            stage: 2,
-            action,
-            endpoint: `transactions/actions/${action}`,
-            scenarioId: context.root.scenarioId,
-            intent: context.root.intent,
-            resolvedMerchantAccountId: context.merchantAccountId,
-            responseMerchantAccountId: null,
-            verified: false,
-            paymentMethodType: context.root.paymentMethodType,
-            amount: operationAmount ?? context.root.amount,
-            currency: context.currency,
-            outcome: 'gateway_error',
-            braintreeId: null,
-            relatedEventId: context.root.id,
-            originalBraintreeId: context.transactionId,
-            request: { action, ...(operationAmount ? { amount: operationAmount } : {}) },
-            error: { name: error?.name ?? 'Error', code: error?.code ?? null },
-          });
-        } catch (auditError) {
-          logger.error('Ambiguous transaction action audit error:', auditError?.name ?? 'Error');
-        }
-      }
+      params.logger.error('Transaction action error:', error?.name ?? 'Error');
+      recordAmbiguousAction(params.store, attempt, error, params.logger);
     }
-    if (!(error instanceof ApiProblem) && operationRequested && context) {
-      throw new ApiProblem(
-        502,
-        'BRAINTREE_ACTION_OUTCOME_UNKNOWN',
-        'Braintree did not return a usable action result. Do not retry; inspect the transaction in the Sandbox Control Panel first.',
-        {
-          retrySafe: false,
-          action,
-          relatedEventId: context.root.id,
-          controlPanelUrl: buildSandboxTransactionUrl(
-            context.gatewayMerchantId || merchantId,
-            context.transactionId
-          ),
-        }
-      );
+    if (!(error instanceof ApiProblem) && attempt.requested && attempt.context) {
+      throw outcomeUnknownProblem(params.merchantId, attempt);
     }
     throw error;
   }
+}
+
+// The steps of one action, in the order that decides which error the caller
+// sees: input, trusted root, live refresh, state, amount, then the one request.
+async function performAction({ gateway, catalog, store, merchantId, logger, eventId, rawAction, body }, attempt) {
+  attempt.action = parseActionName(rawAction);
+  assertOnlyAmountInput(body);
+
+  const context = requireRootContext(eventId, catalog(), store);
+  attempt.context = context;
+  const client = gateway();
+  // This refresh is deliberately inside the POST handler and immediately
+  // precedes the state check for every operation.
+  const liveTransaction = await findLiveTransaction(client, context);
+  const actions = await buildActionState(client, context, liveTransaction);
+  const selectedState = actions[attempt.action];
+  assertActionAllowed(selectedState, liveTransaction, actions);
+
+  attempt.amount = operationAmountFor(body, attempt.action, selectedState, context);
+  const request = {
+    merchantAccountId: context.merchantAccountId,
+    transactionId: context.transactionId,
+    ...(attempt.amount ? { amount: attempt.amount } : {}),
+  };
+  attempt.requested = true;
+  const rawResult = await client[ACTION_METHODS[attempt.action]](request);
+
+  return finishAction({ store, logger, merchantId, attempt, rawResult });
+}
+
+function parseActionName(rawAction) {
+  const action = typeof rawAction === 'string' ? rawAction.trim().toLowerCase() : '';
+  if (!ACTIONS.has(action)) {
+    throw new ApiProblem(404, 'ACTION_NOT_FOUND', 'Choose capture, void, settle, or refund.');
+  }
+  return action;
+}
+
+// The server takes one optional field, the amount. Identifiers always come from
+// the trusted audit event, so any other field is refused.
+function assertOnlyAmountInput(body) {
+  const unexpectedFields = Object.keys(body).filter((key) => key !== 'amount');
+  if (unexpectedFields.length > 0) {
+    throw new ApiProblem(
+      400,
+      'UNEXPECTED_ACTION_INPUT',
+      'The server accepts only an optional amount; transaction and account identifiers come from the audit event.'
+    );
+  }
+}
+
+function assertActionAllowed(selectedState, liveTransaction, actions) {
+  if (!selectedState?.allowed) {
+    throw new ApiProblem(
+      409,
+      'ACTION_NOT_ALLOWED',
+      selectedState?.reason || 'That action is unavailable in the current transaction state.',
+      { transaction: summarizeTransaction(liveTransaction), actions }
+    );
+  }
+}
+
+// The amount Braintree receives: the validated amount the caller supplied, or
+// for a full refund the calculated remainder. Undefined means "no amount".
+function operationAmountFor(body, action, selectedState, context) {
+  let operationAmount;
+  const suppliedAmount = body.amount == null ? '' : String(body.amount).trim();
+  if (suppliedAmount) {
+    if (!['capture', 'refund'].includes(action)) {
+      throw new ApiProblem(
+        400,
+        'AMOUNT_NOT_ALLOWED',
+        'An amount is only accepted for capture or refund.'
+      );
+    }
+    const validation = validateActionAmount(
+      suppliedAmount,
+      selectedState.maximumAmount,
+      context.currency
+    );
+    if (!validation.valid) {
+      throw new ApiProblem(400, validation.code, validation.message, {
+        maximumAmount: selectedState.maximumAmount,
+        currency: context.currency,
+      });
+    }
+    operationAmount = validation.amount;
+  }
+  // Always send the currently calculated refundable remainder for a full
+  // refund. Omitting an amount after an earlier partial refund can be
+  // ambiguous across gateway/API behavior, while the explicit remainder
+  // is deterministic and remains bounded by the live refund history.
+  if (action === 'refund' && !operationAmount) {
+    operationAmount = selectedState.maximumAmount;
+  }
+  return operationAmount;
+}
+
+// Records the Braintree answer, verifies it and answers. A transaction on the
+// wrong merchant account or currency is a refusal, and so is a failed result.
+function finishAction({ store, logger, merchantId, attempt, rawResult }) {
+  const { action, context, amount } = attempt;
+  const result = normalizeGatewayResult(rawResult);
+  const transaction = result.transaction;
+  const verification = actionVerification(transaction, context);
+  const outcome = result.success === true && verification.passed
+    ? 'succeeded'
+    : 'failed';
+  const { auditEventId, audit } = recordAuditEvent(
+    logger,
+    'Transaction action audit persistence error:',
+    () => appendActionEvent(store, context, action, amount, result, verification, outcome),
+    'Braintree returned an action result, but the local audit event could not be saved. Do not retry; inspect the transaction in the Sandbox Control Panel first.'
+  );
+
+  const payload = {
+    success: result.success === true && verification.passed,
+    action,
+    relatedEventId: context.root.id,
+    braintreeResult: summarizeGatewayResult(result),
+    verification,
+    controlPanelUrl: sandboxUrlFor(context, merchantId, transaction?.id || context.transactionId),
+    auditEventId,
+    audit,
+    retrySafe: audit.persisted !== false,
+  };
+  if (transaction && !verification.passed) {
+    payload.retrySafe = false;
+    throw new ApiProblem(
+      502,
+      'ROUTE_VERIFICATION_FAILED',
+      'Braintree returned the action on a different merchant account or currency. Do not retry; inspect both transactions in the Sandbox Control Panel.',
+      payload
+    );
+  }
+  if (result.success !== true) {
+    throw new ApiProblem(
+      422,
+      'BRAINTREE_ACTION_FAILED',
+      result.message || 'Braintree did not complete the requested action.',
+      payload
+    );
+  }
+  return payload;
+}
+
+// A thrown SDK or network error can be ambiguous: the operation may have
+// reached Braintree. Record that uncertainty when possible.
+function recordAmbiguousAction(store, attempt, error, logger) {
+  const { action, context, amount } = attempt;
+  if (!context || !action) return;
+
+  try {
+    store.append({
+      type: 'transaction_action',
+      stage: 2,
+      action,
+      endpoint: `transactions/actions/${action}`,
+      scenarioId: context.root.scenarioId,
+      intent: context.root.intent,
+      resolvedMerchantAccountId: context.merchantAccountId,
+      responseMerchantAccountId: null,
+      verified: false,
+      paymentMethodType: context.root.paymentMethodType,
+      amount: amount ?? context.root.amount,
+      currency: context.currency,
+      outcome: 'gateway_error',
+      braintreeId: null,
+      relatedEventId: context.root.id,
+      originalBraintreeId: context.transactionId,
+      request: { action, ...(amount ? { amount } : {}) },
+      error: { name: error?.name ?? 'Error', code: error?.code ?? null },
+    });
+  } catch (auditError) {
+    logger.error('Ambiguous transaction action audit error:', auditError?.name ?? 'Error');
+  }
+}
+
+function outcomeUnknownProblem(merchantId, attempt) {
+  const { action, context } = attempt;
+  return new ApiProblem(
+    502,
+    'BRAINTREE_ACTION_OUTCOME_UNKNOWN',
+    'Braintree did not return a usable action result. Do not retry; inspect the transaction in the Sandbox Control Panel first.',
+    {
+      retrySafe: false,
+      action,
+      relatedEventId: context.root.id,
+      controlPanelUrl: sandboxUrlFor(context, merchantId, context.transactionId),
+    }
+  );
+}
+
+function sandboxUrlFor(context, merchantId, transactionId) {
+  return buildSandboxTransactionUrl(context.gatewayMerchantId || merchantId, transactionId);
 }
 
 module.exports = {

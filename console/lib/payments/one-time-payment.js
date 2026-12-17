@@ -42,19 +42,66 @@ async function runOneTimePayment({
 }, body) {
   const decision = resolveBodyRoute(body, accounts);
   const expectedOutcome = normalizeExpectedOutcome(body?.expectedOutcome);
-  let amount;
-  let amountValidation;
-  if (/^[A-Z]{3}$/.test(decision.intent.currency || '') && expectedOutcome) {
-    amountValidation = validateDemoPaymentAmount(
-      body?.amount,
-      decision.intent.currency,
-      expectedOutcome
-    );
-    amount = amountValidation.valid ? amountValidation.amount : null;
-  }
+  const { amount, amountValidation } = validateRequestedAmount(body, decision, expectedOutcome);
   const safeRequest = buildSafeRequest(body, decision, amount, scenarioIdsFor(accounts));
   const route = publicDecision(decision);
 
+  recordRouteAttempt({ store, logger }, { safeRequest, decision, route });
+  assertPayableRequest({ body, decision, safeRequest, route, amount, amountValidation });
+
+  const deviceData = normalizeDeviceData(body?.deviceData);
+  const nonceDetails = await inspectAuthorizedMethod({
+    gateway,
+    nonce: body.paymentMethodNonce,
+    safeRequest,
+    route,
+  });
+  const nonceThreeDSecureVerification = enforceThreeDSecure({
+    store,
+    logger,
+    decision,
+    safeRequest,
+    route,
+    nonceDetails,
+  });
+
+  const result = await requestSale(
+    { gateway, store, logger, now, generateId, accounts },
+    { body, decision, safeRequest, route, amount, deviceData, nonceThreeDSecureVerification }
+  );
+
+  return recordOneTimeObservation({
+    store,
+    logger,
+    merchantId,
+    result,
+    decision,
+    safeRequest,
+    amount,
+  });
+}
+
+// Validates the amount only when the currency and outcome are known, so that
+// earlier refusals (bad currency, bad outcome) keep their own error codes.
+function validateRequestedAmount(body, decision, expectedOutcome) {
+  if (!/^[A-Z]{3}$/.test(decision.intent.currency || '') || !expectedOutcome) {
+    return { amount: undefined, amountValidation: undefined };
+  }
+
+  const amountValidation = validateDemoPaymentAmount(
+    body?.amount,
+    decision.intent.currency,
+    expectedOutcome
+  );
+  return {
+    amount: amountValidation.valid ? amountValidation.amount : null,
+    amountValidation,
+  };
+}
+
+// Writes the route event before any refusal, so a failed attempt is still
+// visible in the log. If the write fails, nothing is sent to Braintree.
+function recordRouteAttempt({ store, logger }, { safeRequest, decision, route }) {
   try {
     appendRouteEvent(store, { endpoint: 'payments/one-time', safeRequest, decision });
   } catch (error) {
@@ -66,7 +113,17 @@ async function runOneTimePayment({
       { request: safeRequest, route, audit: { persisted: false }, retrySafe: true }
     );
   }
+}
 
+// Every check here runs before Braintree is contacted. The order sets which
+// error the caller sees first when several things are wrong.
+function assertPayableRequest({ body, decision, safeRequest, route, amount, amountValidation }) {
+  assertSupportedRequest(decision, safeRequest, route);
+  assertRouteAllowsPayment(decision, safeRequest, route);
+  assertAmountAndNonce({ body, safeRequest, route, amount, amountValidation });
+}
+
+function assertSupportedRequest(decision, safeRequest, route) {
   if (!ALLOWED_PAYMENT_TYPES.has(decision.intent.paymentType)) {
     throw new ApiProblem(400, 'INVALID_PAYMENT_TYPE', 'Choose one-time or recurring.');
   }
@@ -92,6 +149,9 @@ async function runOneTimePayment({
       route,
     });
   }
+}
+
+function assertRouteAllowsPayment(decision, safeRequest, route) {
   if (!decision.matched) {
     throw new ApiProblem(422, 'NO_ROUTE', decision.reason, { request: safeRequest, route });
   }
@@ -99,6 +159,9 @@ async function runOneTimePayment({
     details: { request: safeRequest, route },
   });
   if (methodProblem) throw methodProblem;
+}
+
+function assertAmountAndNonce({ body, safeRequest, route, amount, amountValidation }) {
   if (!amount) {
     throw new ApiProblem(
       400,
@@ -118,57 +181,77 @@ async function runOneTimePayment({
       { request: safeRequest, route }
     );
   }
+}
 
-  const deviceData = normalizeDeviceData(body?.deviceData);
-  const nonce = body.paymentMethodNonce;
-  const nonceDetails = await inspectNonceMethod({
+// Asks Braintree what the authorized nonce really is, and refuses unless it is
+// the payment method the shopper selected.
+function inspectAuthorizedMethod({ gateway, nonce, safeRequest, route }) {
+  return inspectNonceMethod({
     inspect: () => gateway().inspectPaymentMethodNonce({ paymentMethodNonce: nonce }),
     expectedPaymentMethod: safeRequest.paymentMethod,
-    onInspectionError: (error) => {
-      const nonceNotFound = error?.name === 'notFoundError';
-      return new ApiProblem(
-        nonceNotFound ? 400 : 502,
-        nonceNotFound
-          ? 'PAYMENT_METHOD_INVALID'
-          : 'PAYMENT_METHOD_INSPECTION_FAILED',
-        nonceNotFound
-          ? 'The authorized Sandbox payment method is invalid or expired. Authorize it again before retrying.'
-          : 'Braintree could not verify the authorized payment method. No transaction was requested; try again when Sandbox is available.',
-        { request: safeRequest, route, retrySafe: true }
-      );
-    },
-    onUnverified: () => new ApiProblem(
-      422,
-      'PAYMENT_METHOD_MISMATCH',
-      'Braintree could not prove the authorized payment method type. Authorize the selected method again.',
-      {
-        request: safeRequest,
-        route,
-        paymentMethodVerification: {
-          passed: false,
-          expectedPaymentMethod: safeRequest.paymentMethod,
-          actualPaymentMethod: null,
-        },
-        retrySafe: true,
-      }
-    ),
-    onMismatch: (actualPaymentMethod) => new ApiProblem(
-      422,
-      'PAYMENT_METHOD_MISMATCH',
-      'The authorized payment method does not match the selected method. Authorize the selected method again.',
-      {
-        request: safeRequest,
-        route,
-        paymentMethodVerification: {
-          passed: false,
-          expectedPaymentMethod: safeRequest.paymentMethod,
-          actualPaymentMethod,
-        },
-        retrySafe: true,
-      }
+    onInspectionError: (error) => inspectionFailureProblem(error, safeRequest, route),
+    onUnverified: () => unverifiedMethodProblem(safeRequest, route),
+    onMismatch: (actualPaymentMethod) => mismatchedMethodProblem(
+      safeRequest,
+      route,
+      actualPaymentMethod
     ),
   });
+}
 
+function inspectionFailureProblem(error, safeRequest, route) {
+  const nonceNotFound = error?.name === 'notFoundError';
+  return new ApiProblem(
+    nonceNotFound ? 400 : 502,
+    nonceNotFound
+      ? 'PAYMENT_METHOD_INVALID'
+      : 'PAYMENT_METHOD_INSPECTION_FAILED',
+    nonceNotFound
+      ? 'The authorized Sandbox payment method is invalid or expired. Authorize it again before retrying.'
+      : 'Braintree could not verify the authorized payment method. No transaction was requested; try again when Sandbox is available.',
+    { request: safeRequest, route, retrySafe: true }
+  );
+}
+
+function unverifiedMethodProblem(safeRequest, route) {
+  return new ApiProblem(
+    422,
+    'PAYMENT_METHOD_MISMATCH',
+    'Braintree could not prove the authorized payment method type. Authorize the selected method again.',
+    {
+      request: safeRequest,
+      route,
+      paymentMethodVerification: {
+        passed: false,
+        expectedPaymentMethod: safeRequest.paymentMethod,
+        actualPaymentMethod: null,
+      },
+      retrySafe: true,
+    }
+  );
+}
+
+function mismatchedMethodProblem(safeRequest, route, actualPaymentMethod) {
+  return new ApiProblem(
+    422,
+    'PAYMENT_METHOD_MISMATCH',
+    'The authorized payment method does not match the selected method. Authorize the selected method again.',
+    {
+      request: safeRequest,
+      route,
+      paymentMethodVerification: {
+        passed: false,
+        expectedPaymentMethod: safeRequest.paymentMethod,
+        actualPaymentMethod,
+      },
+      retrySafe: true,
+    }
+  );
+}
+
+// The 3D Secure gate. It runs before the sale mutation and uses the
+// server-resolved account policy. A failed check is audited and refused here.
+function enforceThreeDSecure({ store, logger, decision, safeRequest, route, nonceDetails }) {
   const nonceThreeDSecureVerification = verifyThreeDSecure({
     source: nonceDetails,
     policy: decision.account.threeDSecurePolicy,
@@ -208,76 +291,90 @@ async function runOneTimePayment({
       }
     );
   }
+  return nonceThreeDSecureVerification;
+}
 
+// Sends the one sale. A locally blocked account stops before Braintree. Any
+// other thrown error is recorded and answered as a failed request.
+async function requestSale(deps, sale) {
+  const { gateway, now, generateId, accounts } = deps;
   const orderId = buildOrderId(
     'routing-demo',
-    normalizeScenarioId(safeRequest.scenarioId, scenarioIdsFor(accounts)),
+    normalizeScenarioId(sale.safeRequest.scenarioId, scenarioIdsFor(accounts)),
     now,
     generateId
   );
-  let result;
   try {
-    result = await gateway().createSale({
-      merchantAccountId: decision.account.merchantAccountId,
-      amount,
-      paymentMethodNonce: body.paymentMethodNonce,
-      orderId,
-      submitForSettlement: safeRequest.transactionMode === 'submit_for_settlement',
-      // Device data is forwarded to Braintree only. It is not in safeRequest,
-      // the audit event, or any response body.
-      ...(deviceData ? { deviceData } : {}),
-      // Preserve Braintree's default enforcement for 3DS-enriched nonces on
-      // optional routes. Sending false would override an authentication failure.
-      ...(nonceThreeDSecureVerification.required
-        ? { threeDSecureRequired: true }
-        : {}),
-    });
+    return await gateway().createSale(buildSaleRequest({ ...sale, orderId }));
   } catch (error) {
-    if (isLocallyBlockedGatewayError(error)) {
-      throw new ApiProblem(
-        503,
-        'CATALOG_UNAVAILABLE',
-        'The selected merchant account is no longer active in the current discovery result. No Braintree transaction was requested.',
-        { request: safeRequest, route, retrySafe: true }
-      );
-    }
+    throw saleFailureProblem(deps, sale, error);
+  }
+}
 
-    const { auditEventId, audit } = recordAuditEvent(
-      logger,
-      'Gateway-error audit persistence error:',
-      () => appendOneTimeGatewayError(store, {
-        safeRequest,
-        decision,
-        amount,
-        threeDSecureVerification: nonceThreeDSecureVerification,
-        error,
-      }),
-      'Braintree did not return a usable result and the failed attempt could not be saved locally. Check the Sandbox Control Panel before retrying.'
-    );
-    throw new ApiProblem(
-      502,
-      'BRAINTREE_REQUEST_FAILED',
-      'Braintree did not return a usable result. Check the Sandbox Control Panel before retrying.',
-      {
-        request: safeRequest,
-        route,
-        threeDSecureVerification: nonceThreeDSecureVerification,
-        auditEventId,
-        audit,
-        retrySafe: false,
-      }
+function buildSaleRequest({
+  decision,
+  body,
+  safeRequest,
+  amount,
+  deviceData,
+  nonceThreeDSecureVerification,
+  orderId,
+}) {
+  return {
+    merchantAccountId: decision.account.merchantAccountId,
+    amount,
+    paymentMethodNonce: body.paymentMethodNonce,
+    orderId,
+    submitForSettlement: safeRequest.transactionMode === 'submit_for_settlement',
+    // Device data is forwarded to Braintree only. It is not in safeRequest,
+    // the audit event, or any response body.
+    ...(deviceData ? { deviceData } : {}),
+    // Preserve Braintree's default enforcement for 3DS-enriched nonces on
+    // optional routes. Sending false would override an authentication failure.
+    ...(nonceThreeDSecureVerification.required
+      ? { threeDSecureRequired: true }
+      : {}),
+  };
+}
+
+// A locally blocked account is refused without an audit write. Any other error
+// may have reached Braintree, so the attempt is recorded before the answer.
+function saleFailureProblem({ store, logger }, sale, error) {
+  const { safeRequest, decision, route, amount, nonceThreeDSecureVerification } = sale;
+  if (isLocallyBlockedGatewayError(error)) {
+    return new ApiProblem(
+      503,
+      'CATALOG_UNAVAILABLE',
+      'The selected merchant account is no longer active in the current discovery result. No Braintree transaction was requested.',
+      { request: safeRequest, route, retrySafe: true }
     );
   }
 
-  return recordOneTimeObservation({
-    store,
+  const { auditEventId, audit } = recordAuditEvent(
     logger,
-    merchantId,
-    result,
-    decision,
-    safeRequest,
-    amount,
-  });
+    'Gateway-error audit persistence error:',
+    () => appendOneTimeGatewayError(store, {
+      safeRequest,
+      decision,
+      amount,
+      threeDSecureVerification: nonceThreeDSecureVerification,
+      error,
+    }),
+    'Braintree did not return a usable result and the failed attempt could not be saved locally. Check the Sandbox Control Panel before retrying.'
+  );
+  return new ApiProblem(
+    502,
+    'BRAINTREE_REQUEST_FAILED',
+    'Braintree did not return a usable result. Check the Sandbox Control Panel before retrying.',
+    {
+      request: safeRequest,
+      route,
+      threeDSecureVerification: nonceThreeDSecureVerification,
+      auditEventId,
+      audit,
+      retrySafe: false,
+    }
+  );
 }
 
 module.exports = {

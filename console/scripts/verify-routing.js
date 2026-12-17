@@ -15,21 +15,15 @@ const crypto = require('node:crypto');
 
 const braintree = require('braintree');
 
-const {
-  getConfiguredMerchantId,
-  getGateway,
-  getGatewayClient,
-} = require('../lib/braintree/gateway');
+const { getGatewayClient } = require('../lib/braintree/gateway');
 const {
   summarizeGatewayResult,
   summarizeVaultResult,
   verifyMerchantAccount,
   verifyVaultResult,
 } = require('../lib/braintree/result');
-const { createCatalogService } = require('../lib/catalog/service');
 const { getVerificationAmount } = require('../lib/money/demo-fx');
 const { append: appendStoredEvent } = require('../lib/events/store');
-const { redact } = require('../lib/inspector/redact');
 const {
   IMPLEMENTED_PAYMENT_METHODS,
   paymentMethodFromInstrumentType,
@@ -37,6 +31,12 @@ const {
 } = require('../lib/payment-methods');
 const { PAYMENT_TYPES } = require('../lib/payments/payment-types');
 const { resolveRoute } = require('../lib/routing/resolve-route');
+const {
+  configuredCredentialValues,
+  createSecretRegistry,
+  discoverRuntimeCatalog,
+  printTable,
+} = require('./sandbox-verifier-common');
 
 const SOURCE = 'demo:verify';
 const DEFAULT_TEST_NONCES = Object.freeze({
@@ -50,11 +50,8 @@ const DEFAULT_TEST_NONCES = Object.freeze({
   }),
 });
 
-function buildVerificationCases(accounts) {
-  if (!Array.isArray(accounts)) {
-    throw new TypeError('A discovered merchant-account catalog is required.');
-  }
-
+// Every (currency, payment type) pair that the catalogue advertises, in a stable order.
+function collectIntents(accounts) {
   const intents = new Map();
   for (const account of accounts) {
     if (account?.status !== 'active' || !Array.isArray(account.paymentTypes)) continue;
@@ -68,43 +65,53 @@ function buildVerificationCases(accounts) {
     }
   }
 
-  const cases = [];
-  for (const intent of [...intents.values()].sort((left, right) =>
+  return [...intents.values()].sort((left, right) =>
     left.currency.localeCompare(right.currency) ||
     PAYMENT_TYPES.indexOf(left.paymentType) - PAYMENT_TYPES.indexOf(right.paymentType)
-  )) {
-    const baseDecision = resolveRoute(intent, accounts);
-    if (!baseDecision.matched) {
-      throw new Error(`The catalog advertises ${intent.currency} ${intent.paymentType}, but it does not resolve.`);
-    }
+  );
+}
 
-    const methods = Array.isArray(baseDecision.account.paymentMethods)
-      ? baseDecision.account.paymentMethods
-      : [];
-    if (methods.length === 0) {
-      throw new Error(
-        `The routed account for ${intent.currency} ${intent.paymentType} has no enabled payment method.`
-      );
-    }
-
-    for (const paymentMethod of methods) {
-      if (!IMPLEMENTED_PAYMENT_METHODS.has(paymentMethod)) {
-        throw new Error(`Enabled payment method ${String(paymentMethod)} is not implemented by the verifier.`);
-      }
-      const decision = resolveRoute({ ...intent, paymentMethod }, accounts);
-      if (
-        !decision.matched ||
-        decision.account.merchantAccountId !== baseDecision.account.merchantAccountId
-      ) {
-        throw new Error(
-          `Payment method ${paymentMethod} changed the ${intent.currency} ${intent.paymentType} route.`
-        );
-      }
-      cases.push({ intent, paymentMethod, decision });
-    }
+// One case per enabled payment method on the route for an intent. Every method must
+// resolve to the same merchant account as the route itself: the payment method is not
+// a routing input.
+function casesForIntent(intent, accounts) {
+  const baseDecision = resolveRoute(intent, accounts);
+  if (!baseDecision.matched) {
+    throw new Error(`The catalog advertises ${intent.currency} ${intent.paymentType}, but it does not resolve.`);
   }
 
-  return cases;
+  const methods = Array.isArray(baseDecision.account.paymentMethods)
+    ? baseDecision.account.paymentMethods
+    : [];
+  if (methods.length === 0) {
+    throw new Error(
+      `The routed account for ${intent.currency} ${intent.paymentType} has no enabled payment method.`
+    );
+  }
+
+  return methods.map((paymentMethod) => {
+    if (!IMPLEMENTED_PAYMENT_METHODS.has(paymentMethod)) {
+      throw new Error(`Enabled payment method ${String(paymentMethod)} is not implemented by the verifier.`);
+    }
+    const decision = resolveRoute({ ...intent, paymentMethod }, accounts);
+    if (
+      !decision.matched ||
+      decision.account.merchantAccountId !== baseDecision.account.merchantAccountId
+    ) {
+      throw new Error(
+        `Payment method ${paymentMethod} changed the ${intent.currency} ${intent.paymentType} route.`
+      );
+    }
+    return { intent, paymentMethod, decision };
+  });
+}
+
+function buildVerificationCases(accounts) {
+  if (!Array.isArray(accounts)) {
+    throw new TypeError('A discovered merchant-account catalog is required.');
+  }
+
+  return collectIntents(accounts).flatMap((intent) => casesForIntent(intent, accounts));
 }
 
 function requireNonce(testCase, nonces = DEFAULT_TEST_NONCES) {
@@ -397,16 +404,9 @@ async function verifyOneTimeCase({
   return { event, result, verification };
 }
 
-async function verifyRecurringCase({
-  gateway,
-  appendEvent,
-  testCase,
-  nonce,
-  amount,
-  runTag,
-  index,
-}) {
-  const customerId = identifier('demo-s5', runTag, index, testCase, 36);
+// Vaults the payment method for a recurring route and audits the vault result. The
+// vault must prove the payment method, even when the route proof is deferred to billing.
+async function vaultRecurringPaymentMethod({ gateway, appendEvent, testCase, nonce, customerId }) {
   const rawVaultResult = await requestMutation(
     `${testCase.paymentMethod} vault creation`,
     `customer ${customerId}`,
@@ -463,7 +463,19 @@ async function verifyRecurringCase({
       'Do not repeat the vault operation.'
     );
   }
+  return { vaultEvent, vaultVerification };
+}
 
+async function createFirstRecurringSale({
+  gateway,
+  appendEvent,
+  testCase,
+  amount,
+  runTag,
+  index,
+  customerId,
+  vaultEvent,
+}) {
   const orderId = identifier('routing-recurring-first', runTag, index, testCase, 255);
   const result = await requestMutation(
     `${testCase.paymentMethod} first recurring sale`,
@@ -496,7 +508,37 @@ async function verifyRecurringCase({
     `${testCase.paymentMethod} first recurring sale`
   );
   requireSuccessfulProof(result, verification, `${testCase.paymentMethod} first recurring sale`);
-  return { event, result, verification, vaultEvent, vaultVerification };
+  return { event, result, verification };
+}
+
+async function verifyRecurringCase({
+  gateway,
+  appendEvent,
+  testCase,
+  nonce,
+  amount,
+  runTag,
+  index,
+}) {
+  const customerId = identifier('demo-s5', runTag, index, testCase, 36);
+  const { vaultEvent, vaultVerification } = await vaultRecurringPaymentMethod({
+    gateway,
+    appendEvent,
+    testCase,
+    nonce,
+    customerId,
+  });
+  const sale = await createFirstRecurringSale({
+    gateway,
+    appendEvent,
+    testCase,
+    amount,
+    runTag,
+    index,
+    customerId,
+    vaultEvent,
+  });
+  return { ...sale, vaultEvent, vaultVerification };
 }
 
 async function verifyCase({
@@ -538,16 +580,9 @@ async function verifyCase({
   return { ...result, nonceVerification };
 }
 
-async function verifyStage5Routes({
-  accounts,
-  gateway,
-  appendEvent = appendStoredEvent,
-  nonces = DEFAULT_TEST_NONCES,
-  amountFor = getVerificationAmount,
-  now = () => Date.now(),
-  randomId = () => crypto.randomBytes(4).toString('hex'),
-  scenarioIds = null,
-} = {}) {
+// Throws unless the gateway client has the operations the routing verifier calls, and
+// the persistence and amount functions are supplied.
+function assertVerifierDependencies({ gateway, appendEvent, amountFor }) {
   if (
     !gateway ||
     typeof gateway.inspectPaymentMethodNonce !== 'function' ||
@@ -559,6 +594,31 @@ async function verifyStage5Routes({
   if (typeof appendEvent !== 'function' || typeof amountFor !== 'function') {
     throw new TypeError('Event persistence and amount selection functions are required.');
   }
+}
+
+function routeRow(testCase, verified) {
+  return {
+    route: `${testCase.intent.currency} ${testCase.intent.paymentType}`,
+    method: testCase.paymentMethod,
+    selectedAccount: testCase.decision.account.merchantAccountId,
+    returnedAccount: verified.result.transaction.merchantAccountId,
+    transactionId: verified.result.transaction.id,
+    status: verified.result.transaction.status,
+    verified: 'yes',
+  };
+}
+
+async function verifyStage5Routes({
+  accounts,
+  gateway,
+  appendEvent = appendStoredEvent,
+  nonces = DEFAULT_TEST_NONCES,
+  amountFor = getVerificationAmount,
+  now = () => Date.now(),
+  randomId = () => crypto.randomBytes(4).toString('hex'),
+  scenarioIds = null,
+} = {}) {
+  assertVerifierDependencies({ gateway, appendEvent, amountFor });
 
   const cases = selectVerificationCases(buildVerificationCases(accounts), scenarioIds);
   if (cases.length === 0) {
@@ -578,62 +638,32 @@ async function verifyStage5Routes({
       runTag,
       index,
     });
-    rows.push({
-      route: `${testCase.intent.currency} ${testCase.intent.paymentType}`,
-      method: testCase.paymentMethod,
-      selectedAccount: testCase.decision.account.merchantAccountId,
-      returnedAccount: verified.result.transaction.merchantAccountId,
-      transactionId: verified.result.transaction.id,
-      status: verified.result.transaction.status,
-      verified: 'yes',
-    });
+    rows.push(routeRow(testCase, verified));
   }
 
   return { cases, rows, runTag };
 }
 
-function sensitiveValues() {
-  return new Set([
+// Redacts the Sandbox test nonces and the configured credentials from error text.
+// Built when an error is reported, so that it reads the environment only when run.
+function routingSecrets() {
+  return createSecretRegistry([
     ...Object.values(DEFAULT_TEST_NONCES.one_time),
     ...Object.values(DEFAULT_TEST_NONCES.recurring),
-    ...['MERCHANT_ID', 'PUBLIC_KEY', 'PRIVATE_KEY', 'BRAINTREE_MERCHANT_ID', 'BRAINTREE_PUBLIC_KEY', 'BRAINTREE_PRIVATE_KEY']
-      .map((name) => process.env[name])
-      .filter((value) => typeof value === 'string' && value.trim() !== ''),
+    ...configuredCredentialValues(),
   ]);
 }
 
 function safeErrorText(value) {
-  let text = String(value ?? 'Unknown error');
-  for (const sensitive of sensitiveValues()) {
-    text = text.split(sensitive).join('[REDACTED]');
-  }
-  return redact(text);
+  return routingSecrets().redact(value ?? 'Unknown error');
 }
 
 async function verifyStage5Sandbox({
   scenarioIds = null,
   allowMockedPayPal = false,
 } = {}) {
-  const dotenv = require('dotenv');
-  dotenv.config({ path: require('node:path').join(__dirname, '..', '..', '.env'), quiet: true });
-
-  const { setRuntimeCatalogService } = require('../lib/catalog/runtime');
-  const merchantId = getConfiguredMerchantId();
-  const rawGateway = getGateway();
-  const catalogService = createCatalogService({
-    gateway: rawGateway,
-    merchantId,
-    environment: 'sandbox',
-  });
-  setRuntimeCatalogService(catalogService);
-
-  const state = await catalogService.refresh();
-  if (state.status !== 'ok') {
-    throw new Error(
-      `Merchant account discovery failed: ${state.error?.message || 'no usable catalog was returned'}`
-    );
-  }
-
+  require('dotenv').config({ path: require('node:path').join(__dirname, '..', '..', '.env'), quiet: true });
+  const { catalogService } = await discoverRuntimeCatalog();
   const accounts = catalogService.getMerchantAccounts();
   const selectedCases = selectVerificationCases(
     buildVerificationCases(accounts),
@@ -647,8 +677,7 @@ async function verifyStage5Sandbox({
     scenarioIds,
   });
 
-  console.log('Routed payment-method verification:');
-  console.table(verification.rows);
+  printTable('Routed payment-method verification:', verification.rows);
   console.log(
     `Sandbox verification passed for ${verification.rows.length} routed account/method ` +
     `${verification.rows.length === 1 ? 'combination' : 'combinations'}. ` +

@@ -71,6 +71,28 @@ function threeDSecureAuditFields(verification, fallbackPolicy = null) {
   };
 }
 
+// The sentence the console shows for a 3D Secure result. Each branch names the
+// policy, whether the check ran, and whether liability moved to the bank.
+function explanationFor({ required, passed, performed, threeDSecureInfo }) {
+  const liabilityShifted = threeDSecureInfo?.liabilityShifted === true;
+  if (required && passed) {
+    return 'Braintree confirmed the required bank check and a liability shift for fraud chargebacks.';
+  }
+  if (required && !performed) {
+    return 'The selected route requires 3D Secure, but the card nonce has no authentication evidence.';
+  }
+  if (required) {
+    return 'The selected route requires a successful bank check that moves liability for fraud chargebacks, but the check did not complete.';
+  }
+  if (performed && liabilityShifted) {
+    return 'The optional bank check was completed, and liability for fraud chargebacks moved to the bank.';
+  }
+  if (performed) {
+    return 'The optional bank check was attempted, and liability for fraud chargebacks did not move to the bank.';
+  }
+  return 'The bank check is optional on this route and was not run.';
+}
+
 function verifyThreeDSecure({ source, policy, paymentMethod } = {}) {
   const normalizedPolicy = normalizeThreeDSecurePolicy(policy);
   if (!normalizedPolicy) {
@@ -98,20 +120,7 @@ function verifyThreeDSecure({ source, policy, paymentMethod } = {}) {
     performed && threeDSecureInfo.liabilityShifted === true
   );
 
-  let explanation;
-  if (required && passed) {
-    explanation = 'Braintree confirmed the required bank check and a liability shift for fraud chargebacks.';
-  } else if (required && !performed) {
-    explanation = 'The selected route requires 3D Secure, but the card nonce has no authentication evidence.';
-  } else if (required) {
-    explanation = 'The selected route requires a successful bank check that moves liability for fraud chargebacks, but the check did not complete.';
-  } else if (performed && threeDSecureInfo.liabilityShifted === true) {
-    explanation = 'The optional bank check was completed, and liability for fraud chargebacks moved to the bank.';
-  } else if (performed) {
-    explanation = 'The optional bank check was attempted, and liability for fraud chargebacks did not move to the bank.';
-  } else {
-    explanation = 'The bank check is optional on this route and was not run.';
-  }
+  const explanation = explanationFor({ required, passed, performed, threeDSecureInfo });
 
   return Object.freeze({
     passed,

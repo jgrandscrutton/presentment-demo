@@ -7,14 +7,16 @@ const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
 
 const {
-  ALL_FILTER,
-  LEGACY_FILTER,
   RESET_CONFIRMATION_HEADER,
   RESET_CONFIRMATION_VALUE,
   RESET_SCOPE,
-  buildActivityViewModel,
   createActivityRouter,
 } = require('../routes/activity');
+const {
+  ALL_FILTER,
+  LEGACY_FILTER,
+  buildActivityViewModel,
+} = require('../presentation/activity');
 
 const template = createViewEngine();
 
@@ -550,12 +552,11 @@ test('local reset clears only the injected event store and has no gateway SDK de
     braintreeObjectsChanged: false,
   });
   assert.deepEqual([...new Set(accessed)], ['clear']);
-  const routeSource = fs.readFileSync(
-    path.join(__dirname, '..', 'routes', 'activity.js'),
-    'utf8'
-  );
+  const activitySource = ['routes/activity.js', 'presentation/activity.js']
+    .map((file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
+    .join('\n');
   assert.doesNotMatch(
-    routeSource,
+    activitySource,
     /require\(['"]\.\.\/lib\/braintree\/gateway['"]\)|gateway\.(?:transaction|customer|subscription|paymentMethod)/
   );
 });

@@ -3,7 +3,7 @@
  * Each route check queues one set-up after the previous teardown, so a stale
  * Hosted Fields, 3D Secure, Data Collector or PayPal instance is always closed
  * before a fresh one is created. A classic script loaded after state.js by
- * console/views/payments.hbs; the card and PayPal builders live in demo.js and
+ * console/views/payments.hbs; the card and PayPal builders live in card.js and
  * payments/paypal.js.
  */
 (() => {

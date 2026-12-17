@@ -2,7 +2,7 @@
 
 // Reads the catalog service defensively for the routes and the disputes service:
 // a throwing service becomes "no catalog" or a failed state, never an uncaught
-// error. Used by routes/api.js, routes/activity.js, routes/readiness.js,
+// error. Used by routes/api.js, presentation/activity.js, presentation/readiness.js,
 // routes/routing-rules.js and lib/disputes/service.js.
 
 const { ApiProblem } = require('./http');

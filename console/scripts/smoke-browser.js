@@ -228,43 +228,63 @@ async function checkPresenterNotes({ client, sessionId, baseUrl }) {
   process.stdout.write('✓ Presenter notes opens in place on Disputes; Escape closes it and returns focus to the Presenter menu\n');
 }
 
-async function checkRunnerLayoutAndPresets({ client, sessionId, baseUrl, screenshotDirectory }) {
-  await navigate(client, sessionId, `${baseUrl}/demo/payments`);
-
+// Opens the runner and waits until its JPY currency option is listed.
+async function openJpyRunner(client, sessionId, baseUrl, waitLabel) {
   await navigate(client, sessionId, `${baseUrl}/demo/payments`);
   await waitFor(
     client,
     sessionId,
     'Boolean(document.querySelector("#currency option[value=\\"JPY\\"]"))',
-    'the JPY currency option'
+    waitLabel
   );
-  await auditConsoleLayout(client, sessionId, screenshotDirectory);
-  await auditRunnerFirstScreen(client, sessionId);
-  await evaluate(
+}
+
+// Switches the runner to a one-time JPY payment, so the route preview follows JPY.
+function selectJpyOneTime(client, sessionId) {
+  return evaluate(
     client,
     sessionId,
     '(() => { const type = document.querySelector("#payment-type-one-time"); type.checked = true; type.dispatchEvent(new Event("change", { bubbles: true })); const currency = document.querySelector("#currency"); currency.value = "JPY"; currency.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'
   );
-  await waitFor(
-    client,
-    sessionId,
-    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Purchases")',
-    'the initial JPY one-time route'
-  );
-  await evaluate(
+}
+
+function selectJpySubscriptionPreset(client, sessionId) {
+  return evaluate(
     client,
     sessionId,
     'document.querySelector("[data-scenario-id=\\"jpy-subscription\\"]").click()'
   );
-  await waitFor(
+}
+
+function waitForRoutePreview(client, sessionId, accountName, waitLabel) {
+  return waitFor(
     client,
     sessionId,
-    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Billing")',
-    'the initial JPY recurring route'
+    `document.querySelector("#account-summary")?.textContent.includes(${JSON.stringify(accountName)})`,
+    waitLabel
   );
+}
+
+// The JPY routes as the local catalogue holds them, as [merchantAccountId, paymentTypes].
+function jpyRouteAssignments(catalog) {
+  return catalog.getState().accounts
+    .filter((entry) => entry.currency === 'JPY')
+    .map((entry) => [entry.merchantAccountId, entry.paymentTypes]);
+}
+
+async function checkRunnerLayoutAndPresets({ client, sessionId, baseUrl, screenshotDirectory }) {
+  await openJpyRunner(client, sessionId, baseUrl, 'the JPY currency option');
+  await auditConsoleLayout(client, sessionId, screenshotDirectory);
+  await auditRunnerFirstScreen(client, sessionId);
+  await selectJpyOneTime(client, sessionId);
+  await waitForRoutePreview(client, sessionId, 'Japan Store – Purchases', 'the initial JPY one-time route');
+  await selectJpySubscriptionPreset(client, sessionId);
+  await waitForRoutePreview(client, sessionId, 'Japan Store – Billing', 'the initial JPY recurring route');
   process.stdout.write('✓ One-time and recurring presets resolve to their server-selected accounts\n');
 }
 
+// Signs in to the route editor, moves JPY's two routes to other accounts, and checks
+// that the runner's next JPY preview follows the edit.
 async function checkRoutePolicyEdit({ client, sessionId, baseUrl, catalog }) {
   await navigate(client, sessionId, `${baseUrl}/demo/routes`);
   await waitFor(
@@ -295,37 +315,18 @@ async function checkRoutePolicyEdit({ client, sessionId, baseUrl, catalog }) {
     'document.body.textContent.includes("Routing saved")',
     'the route-save confirmation'
   );
-  assert.deepEqual(
-    catalog.getState().accounts
-      .filter((entry) => entry.currency === 'JPY')
-      .map((entry) => [entry.merchantAccountId, entry.paymentTypes]),
-    [
-      ['jpy-sales', ['recurring']],
-      ['jpy-billing', ['one_time']],
-    ]
-  );
+  assert.deepEqual(jpyRouteAssignments(catalog), [
+    ['jpy-sales', ['recurring']],
+    ['jpy-billing', ['one_time']],
+  ]);
 
-  await navigate(client, sessionId, `${baseUrl}/demo/payments`);
-  await waitFor(
-    client,
-    sessionId,
-    'Boolean(document.querySelector("#currency option[value=\\"JPY\\"]"))',
-    'the remapped JPY currency option'
-  );
-  await evaluate(
-    client,
-    sessionId,
-    '(() => { const type = document.querySelector("#payment-type-one-time"); type.checked = true; type.dispatchEvent(new Event("change", { bubbles: true })); const currency = document.querySelector("#currency"); currency.value = "JPY"; currency.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'
-  );
-  await waitFor(
-    client,
-    sessionId,
-    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Billing")',
-    'the remapped next route preview'
-  );
+  await openJpyRunner(client, sessionId, baseUrl, 'the remapped JPY currency option');
+  await selectJpyOneTime(client, sessionId);
+  await waitForRoutePreview(client, sessionId, 'Japan Store – Billing', 'the remapped next route preview');
   process.stdout.write('✓ A presenter edit changes the next route preview\n');
 }
 
+// Restores the captured routing baseline, then checks that the JPY previews follow it.
 async function checkRoutePolicyRestore({ client, sessionId, baseUrl, catalog, store }) {
   await navigate(client, sessionId, `${baseUrl}/demo/routes`);
   await waitFor(
@@ -345,46 +346,17 @@ async function checkRoutePolicyRestore({ client, sessionId, baseUrl, catalog, st
     'document.body.textContent.includes("Starting routing restored")',
     'the baseline restore confirmation'
   );
-  assert.deepEqual(
-    catalog.getState().accounts
-      .filter((entry) => entry.currency === 'JPY')
-      .map((entry) => [entry.merchantAccountId, entry.paymentTypes]),
-    [
-      ['jpy-sales', ['one_time']],
-      ['jpy-billing', ['recurring']],
-    ]
-  );
+  assert.deepEqual(jpyRouteAssignments(catalog), [
+    ['jpy-sales', ['one_time']],
+    ['jpy-billing', ['recurring']],
+  ]);
   process.stdout.write('✓ Restore returns the local policy to its captured baseline\n');
 
-  await navigate(client, sessionId, `${baseUrl}/demo/payments`);
-  await waitFor(
-    client,
-    sessionId,
-    'Boolean(document.querySelector("#currency option[value=\\"JPY\\"]"))',
-    'the restored JPY currency option'
-  );
-  await evaluate(
-    client,
-    sessionId,
-    '(() => { const type = document.querySelector("#payment-type-one-time"); type.checked = true; type.dispatchEvent(new Event("change", { bubbles: true })); const currency = document.querySelector("#currency"); currency.value = "JPY"; currency.dispatchEvent(new Event("change", { bubbles: true })); return true; })()'
-  );
-  await waitFor(
-    client,
-    sessionId,
-    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Purchases")',
-    'the restored one-time route preview'
-  );
-  await evaluate(
-    client,
-    sessionId,
-    'document.querySelector("[data-scenario-id=\\"jpy-subscription\\"]").click()'
-  );
-  await waitFor(
-    client,
-    sessionId,
-    'document.querySelector("#account-summary")?.textContent.includes("Japan Store – Billing")',
-    'the restored recurring route preview'
-  );
+  await openJpyRunner(client, sessionId, baseUrl, 'the restored JPY currency option');
+  await selectJpyOneTime(client, sessionId);
+  await waitForRoutePreview(client, sessionId, 'Japan Store – Purchases', 'the restored one-time route preview');
+  await selectJpySubscriptionPreset(client, sessionId);
+  await waitForRoutePreview(client, sessionId, 'Japan Store – Billing', 'the restored recurring route preview');
 
   assert.ok(store.list().length > 0, 'route previews should have produced local evidence');
 }
@@ -417,29 +389,8 @@ async function checkReports({ client, sessionId, baseUrl, screenshotDirectory })
   await captureScreenshot(client, sessionId, screenshotDirectory, 'reports-1440.png');
 }
 
-async function checkResetDemoAndLog({ client, sessionId, baseUrl, store, screenshotDirectory }) {
-  await navigate(client, sessionId, `${baseUrl}/demo/preflight#reset-demo`);
-  await waitFor(
-    client,
-    sessionId,
-    'Boolean(document.querySelector("#presenter-reset-button"))',
-    'the Reset demo section on the readiness check'
-  );
-  assert.equal(
-    await evaluate(client, sessionId, 'document.querySelector("#presenter-reset-button").disabled'),
-    true,
-    'the reset stays disabled until the presenter confirms'
-  );
-  await evaluate(client, sessionId, 'document.querySelector("#presenter-reset-confirm").click(); true');
-  await evaluate(client, sessionId, 'document.querySelector("#presenter-reset-button").click(); true');
-  await waitFor(
-    client,
-    sessionId,
-    'document.querySelector("#presenter-reset-status")?.textContent.includes("Activity history cleared")',
-    'the reset confirmation'
-  );
-  assert.equal(store.list().length, 0);
-  process.stdout.write('✓ Readiness reset clears only the fixture’s local visible evidence\n');
+// The reset confirmation text must keep WCAG AA contrast against its background.
+async function assertResetStatusContrast(client, sessionId) {
   const resetStatusContrast = await evaluate(
     client,
     sessionId,
@@ -469,6 +420,32 @@ async function checkResetDemoAndLog({ client, sessionId, baseUrl, store, screens
     resetStatusContrast.ratio >= 4.5,
     `the reset confirmation text must meet WCAG AA contrast: ${JSON.stringify(resetStatusContrast)}`
   );
+}
+
+async function checkResetDemoAndLog({ client, sessionId, baseUrl, store, screenshotDirectory }) {
+  await navigate(client, sessionId, `${baseUrl}/demo/preflight#reset-demo`);
+  await waitFor(
+    client,
+    sessionId,
+    'Boolean(document.querySelector("#presenter-reset-button"))',
+    'the Reset demo section on the readiness check'
+  );
+  assert.equal(
+    await evaluate(client, sessionId, 'document.querySelector("#presenter-reset-button").disabled'),
+    true,
+    'the reset stays disabled until the presenter confirms'
+  );
+  await evaluate(client, sessionId, 'document.querySelector("#presenter-reset-confirm").click(); true');
+  await evaluate(client, sessionId, 'document.querySelector("#presenter-reset-button").click(); true');
+  await waitFor(
+    client,
+    sessionId,
+    'document.querySelector("#presenter-reset-status")?.textContent.includes("Activity history cleared")',
+    'the reset confirmation'
+  );
+  assert.equal(store.list().length, 0);
+  process.stdout.write('✓ Readiness reset clears only the fixture’s local visible evidence\n');
+  await assertResetStatusContrast(client, sessionId);
   process.stdout.write('✓ Reset demo asks for confirmation, then clears the local activity history\n');
   await captureScreenshot(client, sessionId, screenshotDirectory, 'reset-demo-1440.png');
 
@@ -485,6 +462,42 @@ async function checkResetDemoAndLog({ client, sessionId, baseUrl, store, screens
     'the activity log has no reset control'
   );
   process.stdout.write('✓ Activity log is clear after the readiness reset and offers no reset control\n');
+}
+
+// Records a labelled sample notification on the Disputes page and waits for its card.
+async function recordSampleDisputeNotification(client, sessionId) {
+  await evaluate(client, sessionId, 'document.querySelector(".dispute-sample").open = true; document.querySelector("#sample-webhook-kind").value = "dispute_opened"; document.querySelector("#sample-webhook-form").requestSubmit(); true');
+  await waitFor(
+    client,
+    sessionId,
+    'document.querySelector("#sample-webhook-status")?.textContent.includes("Recorded: Dispute opened")',
+    'the recorded sample notification'
+  );
+  await waitFor(
+    client,
+    sessionId,
+    'Boolean(document.querySelector(\'.dispute-card[data-source="sample"]\'))',
+    'the sample dispute card'
+  );
+}
+
+async function assertSampleDisputeIsReadOnly(client, sessionId) {
+  const sampleCard = await evaluate(
+    client,
+    sessionId,
+    'document.querySelector(\'.dispute-card[data-source="sample"]\').textContent'
+  );
+  assert.match(sampleCard, /Sample/, 'the sample is labelled as a sample');
+  assert.doesNotMatch(sampleCard, /Braintree SDK|signed locally/, 'the SDK detail is not shown on the page');
+  assert.equal(
+    await evaluate(
+      client,
+      sessionId,
+      'document.querySelector(\'.dispute-card[data-source="sample"] [data-dispute-action]\') === null'
+    ),
+    true,
+    'a sample dispute offers no action control'
+  );
 }
 
 async function checkDisputes({ client, sessionId, baseUrl, screenshotDirectory }) {
@@ -504,39 +517,8 @@ async function checkDisputes({ client, sessionId, baseUrl, screenshotDirectory }
     true,
     'the sample notification offers no subscription kinds'
   );
-  await evaluate(
-    client,
-    sessionId,
-    'document.querySelector(".dispute-sample").open = true; document.querySelector("#sample-webhook-kind").value = "dispute_opened"; document.querySelector("#sample-webhook-form").requestSubmit(); true'
-  );
-  await waitFor(
-    client,
-    sessionId,
-    'document.querySelector("#sample-webhook-status")?.textContent.includes("Recorded: Dispute opened")',
-    'the recorded sample notification'
-  );
-  await waitFor(
-    client,
-    sessionId,
-    'Boolean(document.querySelector(\'.dispute-card[data-source="sample"]\'))',
-    'the sample dispute card'
-  );
-  const sampleCard = await evaluate(
-    client,
-    sessionId,
-    'document.querySelector(\'.dispute-card[data-source="sample"]\').textContent'
-  );
-  assert.match(sampleCard, /Sample/, 'the sample is labelled as a sample');
-  assert.doesNotMatch(sampleCard, /Braintree SDK|signed locally/, 'the SDK detail is not shown on the page');
-  assert.equal(
-    await evaluate(
-      client,
-      sessionId,
-      'document.querySelector(\'.dispute-card[data-source="sample"] [data-dispute-action]\') === null'
-    ),
-    true,
-    'a sample dispute offers no action control'
-  );
+  await recordSampleDisputeNotification(client, sessionId);
+  await assertSampleDisputeIsReadOnly(client, sessionId);
   assert.equal(
     await evaluate(client, sessionId, 'document.querySelector("#check-disputes-button").classList.contains("primary-button")'),
     true,

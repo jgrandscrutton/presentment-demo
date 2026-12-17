@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
-const { buildPaymentsViewModel } = require('../routes/payments');
+const { buildPaymentsViewModel } = require('../presentation/payments');
 const { buildDemoScenarios, FALLBACK_LEAD_ROLE_ORDER, LEAD_ROLE_ORDER } = require('../lib/demo/scenarios');
 const { resolveRoute } = require('../lib/routing/resolve-route');
 

@@ -53,7 +53,7 @@ test('the disputes page labels sources in plain English and keeps sample dispute
 test('the Disputes check is the primary action, and the console sheets set no one-off heading sizes', () => {
   const view = read('views', 'disputes.hbs');
   assert.match(view, /<button id="check-disputes-button" class="primary-button" type="button"/);
-  for (const sheet of ['log', 'disputes', 'reports', 'preflight', 'routes']) {
+  for (const sheet of ['activity', 'disputes', 'reports', 'readiness', 'routing-rules']) {
     const css = read('public', 'css', 'console', `${sheet}.css`);
     assert.doesNotMatch(css, /\bh[1-4]\s*\{[^}]*font-size/, `${sheet}.css`);
   }

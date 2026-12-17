@@ -30,6 +30,51 @@ function discoveredAccountCopy(account) {
   };
 }
 
+function catalogInvalid(message) {
+  return new PolicyUpdateError(message, { code: 'CATALOG_INVALID' });
+}
+
+function assertAccountShape(account) {
+  if (
+    !account ||
+    typeof account !== 'object' ||
+    typeof account.merchantAccountId !== 'string' ||
+    account.merchantAccountId.trim() === '' ||
+    typeof account.currency !== 'string' ||
+    !/^[A-Z]{3}$/.test(account.currency) ||
+    !['active', 'suspended'].includes(account.status)
+  ) {
+    throw catalogInvalid('The current account catalog is not safe to edit.');
+  }
+  if (!['required', 'optional'].includes(account.threeDSecurePolicy)) {
+    throw catalogInvalid('The current account catalog has an invalid 3D Secure policy.');
+  }
+}
+
+// Each method must be implemented and listed once. An active account must be
+// able to take cards; a suspended one must have no methods at all.
+function assertAccountPaymentMethods(account) {
+  if (!Array.isArray(account.paymentMethods)) {
+    throw catalogInvalid('The current account catalog has invalid payment-method capabilities.');
+  }
+  const paymentMethods = new Set();
+  for (const paymentMethod of account.paymentMethods) {
+    if (
+      !IMPLEMENTED_PAYMENT_METHODS.has(paymentMethod) ||
+      paymentMethods.has(paymentMethod)
+    ) {
+      throw catalogInvalid('The current account catalog has invalid payment-method capabilities.');
+    }
+    paymentMethods.add(paymentMethod);
+  }
+  if (
+    (account.status === 'active' && !paymentMethods.has('card')) ||
+    (account.status !== 'active' && paymentMethods.size > 0)
+  ) {
+    throw catalogInvalid('The current account catalog has unsafe payment-method capabilities.');
+  }
+}
+
 function validateAccounts(accounts) {
   if (!Array.isArray(accounts) || accounts.length === 0) {
     throw new PolicyUpdateError('A current discovered account catalog is required.', {
@@ -39,57 +84,10 @@ function validateAccounts(accounts) {
 
   const ids = new Set();
   for (const account of accounts) {
-    if (
-      !account ||
-      typeof account !== 'object' ||
-      typeof account.merchantAccountId !== 'string' ||
-      account.merchantAccountId.trim() === '' ||
-      typeof account.currency !== 'string' ||
-      !/^[A-Z]{3}$/.test(account.currency) ||
-      !['active', 'suspended'].includes(account.status)
-    ) {
-      throw new PolicyUpdateError('The current account catalog is not safe to edit.', {
-        code: 'CATALOG_INVALID',
-      });
-    }
-    if (!['required', 'optional'].includes(account.threeDSecurePolicy)) {
-      throw new PolicyUpdateError(
-        'The current account catalog has an invalid 3D Secure policy.',
-        { code: 'CATALOG_INVALID' }
-      );
-    }
-    if (!Array.isArray(account.paymentMethods)) {
-      throw new PolicyUpdateError(
-        'The current account catalog has invalid payment-method capabilities.',
-        { code: 'CATALOG_INVALID' }
-      );
-    }
-    const paymentMethods = new Set();
-    for (const paymentMethod of account.paymentMethods) {
-      if (
-        !IMPLEMENTED_PAYMENT_METHODS.has(paymentMethod) ||
-        paymentMethods.has(paymentMethod)
-      ) {
-        throw new PolicyUpdateError(
-          'The current account catalog has invalid payment-method capabilities.',
-          { code: 'CATALOG_INVALID' }
-        );
-      }
-      paymentMethods.add(paymentMethod);
-    }
-    if (
-      (account.status === 'active' && !paymentMethods.has('card')) ||
-      (account.status !== 'active' && paymentMethods.size > 0)
-    ) {
-      throw new PolicyUpdateError(
-        'The current account catalog has unsafe payment-method capabilities.',
-        { code: 'CATALOG_INVALID' }
-      );
-    }
+    assertAccountShape(account);
+    assertAccountPaymentMethods(account);
     if (ids.has(account.merchantAccountId)) {
-      throw new PolicyUpdateError('The current account catalog contains duplicate IDs.', {
-        code: 'CATALOG_INVALID',
-      });
+      throw catalogInvalid('The current account catalog contains duplicate IDs.');
     }
     ids.add(account.merchantAccountId);
   }
@@ -121,25 +119,27 @@ function assignmentAccountId(assignment, currency, activeById) {
   return merchantAccountId;
 }
 
-function buildRoutingPolicy({ merchantId, accounts, assignments } = {}) {
-  safePolicyFilename(merchantId);
-  validateAccounts(accounts);
+function assertAssignmentList(assignments) {
   if (!Array.isArray(assignments)) {
     throw new PolicyUpdateError('Route assignments must be submitted as a list.', {
       code: 'POLICY_ASSIGNMENT_INVALID',
     });
   }
+}
 
-  const activeAccounts = accounts.filter((account) => account.status === 'active');
-  const activeById = new Map(
-    activeAccounts.map((account) => [account.merchantAccountId, account])
-  );
+// The routes that must be assigned: every payment type in every currency that
+// an active account uses.
+function expectedRoutesFor(activeAccounts) {
   const currencies = [...new Set(activeAccounts.map((account) => account.currency))].sort();
-  const expectedRoutes = new Set(
+  return new Set(
     currencies.flatMap((currency) =>
       PAYMENT_TYPES.map((paymentType) => `${currency}:${paymentType}`)
     )
   );
+}
+
+// Returns the chosen account ID for each route, keyed by "CUR:paymentType".
+function selectRoutes(assignments, activeById, expectedRoutes) {
   const selectedByRoute = new Map();
 
   for (const assignment of assignments) {
@@ -169,35 +169,46 @@ function buildRoutingPolicy({ merchantId, accounts, assignments } = {}) {
       code: 'POLICY_ASSIGNMENT_INVALID',
     });
   }
+  return selectedByRoute;
+}
 
-  const policyAccounts = {};
-  for (const account of accounts) {
-    const paymentTypes = PAYMENT_TYPES.filter(
-      (paymentType) =>
-        selectedByRoute.get(`${account.currency}:${paymentType}`) ===
-        account.merchantAccountId
-    );
+function policyAccountFor(account, selectedByRoute) {
+  const paymentTypes = PAYMENT_TYPES.filter(
+    (paymentType) =>
+      selectedByRoute.get(`${account.currency}:${paymentType}`) ===
+      account.merchantAccountId
+  );
+  return {
     // An account without a label is saved without one, so the plain
     // fallback name is used and no account ID is written as a label.
-    policyAccounts[account.merchantAccountId] = {
-      ...(typeof account.label === 'string' && account.label.trim() !== ''
-        ? { label: account.label.trim() }
-        : {}),
-      paymentTypes,
-      paymentMethods:
-        account.status === 'active' && Array.isArray(account.paymentMethods)
-          ? [...account.paymentMethods]
-          : [],
-      threeDSecurePolicy: account.threeDSecurePolicy,
-    };
-  }
+    ...(typeof account.label === 'string' && account.label.trim() !== ''
+      ? { label: account.label.trim() }
+      : {}),
+    paymentTypes,
+    paymentMethods:
+      account.status === 'active' && Array.isArray(account.paymentMethods)
+        ? [...account.paymentMethods]
+        : [],
+    threeDSecurePolicy: account.threeDSecurePolicy,
+  };
+}
 
-  const policy = {
+function buildPolicyDocument(merchantId, accounts, selectedByRoute) {
+  const policyAccounts = {};
+  for (const account of accounts) {
+    policyAccounts[account.merchantAccountId] = policyAccountFor(account, selectedByRoute);
+  }
+  return {
     merchantId: merchantId.trim(),
     accounts: policyAccounts,
   };
+}
+
+// Runs the same catalog build that the routing service runs before it applies
+// a policy, so a document is only saved if it would be applied.
+function assertPolicyWouldApply(policy, accounts) {
   const validation = buildMerchantAccountCatalog({
-    merchantId: merchantId.trim(),
+    merchantId: policy.merchantId,
     discoveredAccounts: accounts.map(discoveredAccountCopy),
     policy,
   });
@@ -206,6 +217,25 @@ function buildRoutingPolicy({ merchantId, accounts, assignments } = {}) {
       code: 'POLICY_VALIDATION_FAILED',
     });
   }
+}
+
+function buildRoutingPolicy({ merchantId, accounts, assignments } = {}) {
+  safePolicyFilename(merchantId);
+  validateAccounts(accounts);
+  assertAssignmentList(assignments);
+
+  const activeAccounts = accounts.filter((account) => account.status === 'active');
+  const activeById = new Map(
+    activeAccounts.map((account) => [account.merchantAccountId, account])
+  );
+  const selectedByRoute = selectRoutes(
+    assignments,
+    activeById,
+    expectedRoutesFor(activeAccounts)
+  );
+
+  const policy = buildPolicyDocument(merchantId, accounts, selectedByRoute);
+  assertPolicyWouldApply(policy, accounts);
   return policy;
 }
 

@@ -43,6 +43,13 @@ function appendVaultEvent(store, context, result, verification, customerId) {
   });
 }
 
+// The endpoint name a vaulted sale is recorded under: next cycle or one-time.
+function vaultedSaleEndpoint(paymentType) {
+  return paymentType === 'recurring'
+    ? 'recurring/events/next-cycle'
+    : 'recurring/events/one-time';
+}
+
 // Transaction event (W10): first cycle, follow-up cycle or vaulted one-time.
 function appendTransactionEvent({
   store,
@@ -82,21 +89,48 @@ function appendTransactionEvent({
     vaultEventId: context.vaultEventId,
     braintreeId: transaction?.id ?? null,
     relatedEventId,
-    request: {
-      scenarioId: context.scenarioId,
-      currency: context.decision.intent.currency,
-      paymentType: context.decision.intent.paymentType,
-      paymentMethod: context.paymentMethod,
-      amount: context.amount,
-      recurringModel: context.recurringModel,
-      ...(transactionSource ? { transactionSource } : {}),
-    },
+    request: transactionAuditRequest(context, transactionSource),
     response: summarizeGatewayResult(result),
     verification,
     threeDSecureVerification: threeDSecure ?? null,
     vaultThreeDSecureVerification: vaultThreeDSecure ?? null,
     route: publicDecision(context.decision),
   });
+}
+
+// The request summary stored on a transaction event. It never carries the nonce,
+// device data or vault token.
+function transactionAuditRequest(context, transactionSource) {
+  return {
+    scenarioId: context.scenarioId,
+    currency: context.decision.intent.currency,
+    paymentType: context.decision.intent.paymentType,
+    paymentMethod: context.paymentMethod,
+    amount: context.amount,
+    recurringModel: context.recurringModel,
+    ...(transactionSource ? { transactionSource } : {}),
+  };
+}
+
+// A cancel is confirmed only when Braintree reports a cancelled status. Creation
+// has no status requirement.
+function isCancelConfirmed(action, summary) {
+  const normalizedStatus = String(summary?.status || '').trim().toLowerCase();
+  return action !== 'cancel' ||
+    ['canceled', 'cancelled'].includes(normalizedStatus);
+}
+
+// The request summary stored on a subscription event.
+function subscriptionAuditRequest(context, action) {
+  return {
+    scenarioId: context.scenarioId,
+    currency: context.currency,
+    paymentType: 'recurring',
+    paymentMethod: context.paymentMethod,
+    recurringModel: 'braintree_subscription',
+    planId: context.planId,
+    ...(action ? { action } : {}),
+  };
 }
 
 // Subscription event (W11): creation or cancellation. A cancel is confirmed
@@ -113,9 +147,7 @@ function appendSubscriptionEvent({
   const summary = summarizeSubscription(result);
   const threeDSecure = context.threeDSecureVerification;
   const vaultThreeDSecure = context.vaultThreeDSecureVerification;
-  const normalizedStatus = String(summary?.status || '').trim().toLowerCase();
-  const actionConfirmed = action !== 'cancel' ||
-    ['canceled', 'cancelled'].includes(normalizedStatus);
+  const actionConfirmed = isCancelConfirmed(action, summary);
   return store.append({
     type: action ? 'subscription_action' : 'subscription',
     stage: 3,
@@ -143,15 +175,7 @@ function appendSubscriptionEvent({
     subscriptionStatus: summary?.status ?? null,
     nextBillingDate: summary?.nextBillingDate ?? null,
     relatedEventId,
-    request: {
-      scenarioId: context.scenarioId,
-      currency: context.currency,
-      paymentType: 'recurring',
-      paymentMethod: context.paymentMethod,
-      recurringModel: 'braintree_subscription',
-      planId: context.planId,
-      ...(action ? { action } : {}),
-    },
+    request: subscriptionAuditRequest(context, action),
     response: summary,
     verification,
     threeDSecureVerification: threeDSecure ?? null,
@@ -214,9 +238,7 @@ function appendVaultedSaleFailure(store, {
   return store.append({
     type: 'transaction',
     stage: 3,
-    endpoint: paymentType === 'recurring'
-      ? 'recurring/events/next-cycle'
-      : 'recurring/events/one-time',
+    endpoint: vaultedSaleEndpoint(paymentType),
     action: billingCycle,
     scenarioId: context.scenarioId,
     intent: { currency: context.currency, paymentType },
@@ -278,4 +300,5 @@ module.exports = {
   appendTransactionEvent,
   appendVaultEvent,
   appendVaultedSaleFailure,
+  vaultedSaleEndpoint,
 };

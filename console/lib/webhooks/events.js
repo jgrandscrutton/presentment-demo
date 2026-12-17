@@ -3,7 +3,7 @@
 // Signed webhook notifications and the dispute activity rows: summarising a
 // notification, recording it once, finding the sale it belongs to, and the
 // rows the Activity and Disputes pages show. Used by routes/webhooks-api.js,
-// routes/activity.js and disputes/service.js.
+// presentation/activity.js and disputes/service.js.
 
 const { normalizeStatus } = require('../http');
 const { nonEmptyString, safeDate, safeString } = require('../values');
@@ -50,41 +50,38 @@ function latestSubscriptionTransaction(subscription) {
     : null;
 }
 
-function summarizeWebhookNotification(notification) {
-  const kind = safeString(notification?.kind, 120);
-  const webhookTimestamp = safeDate(notification?.timestamp);
-
-  if (kind?.startsWith('dispute_')) {
-    const dispute = notification?.dispute || {};
-    const transactionId = safeString(
-      dispute?.transaction?.id || dispute?.transactionDetails?.id,
-      300
-    );
-    return {
-      kind,
-      webhookTimestamp,
-      entityType: 'dispute',
-      entityId: safeString(dispute.id, 300),
+function summarizeDisputeNotification(notification, kind, webhookTimestamp) {
+  const dispute = notification?.dispute || {};
+  const transactionId = safeString(
+    dispute?.transaction?.id || dispute?.transactionDetails?.id,
+    300
+  );
+  return {
+    kind,
+    webhookTimestamp,
+    entityType: 'dispute',
+    entityId: safeString(dispute.id, 300),
+    transactionId,
+    dispute: {
+      id: safeString(dispute.id, 300),
+      status: safeString(dispute.status, 120),
+      reason: safeString(dispute.reason, 120),
+      kind: safeString(dispute.kind, 120),
+      amount: safeString(dispute.amount, 80),
+      currency: safeString(dispute.currencyIsoCode, 12)?.toUpperCase() || null,
+      merchantAccountId: safeString(
+        dispute.merchantAccountId || dispute?.transaction?.merchantAccountId,
+        300
+      ),
       transactionId,
-      dispute: {
-        id: safeString(dispute.id, 300),
-        status: safeString(dispute.status, 120),
-        reason: safeString(dispute.reason, 120),
-        kind: safeString(dispute.kind, 120),
-        amount: safeString(dispute.amount, 80),
-        currency: safeString(dispute.currencyIsoCode, 12)?.toUpperCase() || null,
-        merchantAccountId: safeString(
-          dispute.merchantAccountId || dispute?.transaction?.merchantAccountId,
-          300
-        ),
-        transactionId,
-        receivedDate: safeDate(dispute.receivedDate),
-        replyByDate: safeDate(dispute.replyByDate),
-      },
-      subscription: null,
-    };
-  }
+      receivedDate: safeDate(dispute.receivedDate),
+      replyByDate: safeDate(dispute.replyByDate),
+    },
+    subscription: null,
+  };
+}
 
+function summarizeSubscriptionNotification(notification, kind, webhookTimestamp) {
   const subscription = notification?.subscription || {};
   const transaction = latestSubscriptionTransaction(subscription);
   return {
@@ -113,6 +110,18 @@ function summarizeWebhookNotification(notification) {
         : null,
     },
   };
+}
+
+// Dispute kinds are the ones that start with "dispute_"; every other kind is a
+// subscription notification.
+function summarizeWebhookNotification(notification) {
+  const kind = safeString(notification?.kind, 120);
+  const webhookTimestamp = safeDate(notification?.timestamp);
+
+  if (kind?.startsWith('dispute_')) {
+    return summarizeDisputeNotification(notification, kind, webhookTimestamp);
+  }
+  return summarizeSubscriptionNotification(notification, kind, webhookTimestamp);
 }
 
 function isTrustedRootEvent(event, gatewayMerchantId) {
@@ -266,6 +275,50 @@ function findSaleEvent(events, saleEventId, currentGateway) {
   ) || null;
 }
 
+// A dispute record names a dispute and an event ID, and belongs to this gateway.
+function isDisputeRecord(event, currentGateway) {
+  return DISPUTE_RECORD_TYPES.has(event?.type) &&
+    event.gatewayMerchantId === currentGateway &&
+    Boolean(nonEmptyString(event.disputeId)) &&
+    Boolean(nonEmptyString(event.id));
+}
+
+// The Activity row for one dispute record, with the linked sale when there is one.
+function disputeActivityRow(event, events, currentGateway) {
+  const disputeStatus = normalizeStatus(event.disputeStatus) || 'unknown';
+  const linked = event.verified === true && nonEmptyString(event.relatedEventId) !== null;
+  const sample = event.sample === true;
+  // Only a linked real sale names itself and links to Activity. Samples and
+  // unlinked disputes carry null, so the client never offers a sale link for them.
+  const saleEvent = linked && !sample
+    ? findSaleEvent(events, nonEmptyString(event.relatedEventId), currentGateway)
+    : null;
+  const saleScenarioId = safeString(saleEvent?.scenarioId, 120);
+  return {
+    eventId: nonEmptyString(event.id),
+    source: disputeSource(event),
+    sample,
+    receivedAt: safeString(event.webhookTimestamp || event.timestamp, 80),
+    webhookKind: safeString(event.webhookKind, 120) || 'dispute',
+    disputeId: nonEmptyString(event.disputeId),
+    disputeStatus,
+    disputeReason: safeString(event.disputeReason, 300),
+    transactionId: safeString(event.braintreeId, 300),
+    merchantAccountId: safeString(
+      event.responseMerchantAccountId || event.resolvedMerchantAccountId,
+      300
+    ),
+    amount: safeString(event.amount, 80),
+    currency: safeString(event.currency, 12)?.toUpperCase() || null,
+    linked,
+    saleEventId: saleEvent ? safeString(saleEvent.id, 120) : null,
+    saleScenarioId: saleScenarioId && SCENARIO_ID_PATTERN.test(saleScenarioId) ? saleScenarioId : null,
+    // Sample disputes never exist in Braintree, so they are never actionable.
+    actionable: linked && !sample && disputeStatus === 'open',
+  };
+}
+
+// The newest row for each dispute, up to MAX_ACTIVITY_EVENTS, newest first.
 function disputeActivityRows(events, gatewayMerchantId) {
   const currentGateway = nonEmptyString(gatewayMerchantId);
   if (!currentGateway || !Array.isArray(events)) return [];
@@ -275,50 +328,12 @@ function disputeActivityRows(events, gatewayMerchantId) {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     if (rows.length >= MAX_ACTIVITY_EVENTS) break;
     const event = events[index];
-    const disputeId = nonEmptyString(event?.disputeId);
-    const eventId = nonEmptyString(event?.id);
-    if (
-      !DISPUTE_RECORD_TYPES.has(event?.type) ||
-      event?.gatewayMerchantId !== currentGateway ||
-      !disputeId ||
-      !eventId ||
-      seenDisputes.has(disputeId)
-    ) {
-      continue;
-    }
+    if (!isDisputeRecord(event, currentGateway)) continue;
 
+    const disputeId = nonEmptyString(event.disputeId);
+    if (seenDisputes.has(disputeId)) continue;
     seenDisputes.add(disputeId);
-    const disputeStatus = normalizeStatus(event.disputeStatus) || 'unknown';
-    const linked = event.verified === true && nonEmptyString(event.relatedEventId) !== null;
-    const sample = event.sample === true;
-    // Only a linked real sale names itself and links to Activity. Samples and
-    // unlinked disputes carry null, so the client never offers a sale link for them.
-    const saleEvent = linked && !sample
-      ? findSaleEvent(events, nonEmptyString(event.relatedEventId), currentGateway)
-      : null;
-    const saleScenarioId = safeString(saleEvent?.scenarioId, 120);
-    rows.push({
-      eventId,
-      source: disputeSource(event),
-      sample,
-      receivedAt: safeString(event.webhookTimestamp || event.timestamp, 80),
-      webhookKind: safeString(event.webhookKind, 120) || 'dispute',
-      disputeId,
-      disputeStatus,
-      disputeReason: safeString(event.disputeReason, 300),
-      transactionId: safeString(event.braintreeId, 300),
-      merchantAccountId: safeString(
-        event.responseMerchantAccountId || event.resolvedMerchantAccountId,
-        300
-      ),
-      amount: safeString(event.amount, 80),
-      currency: safeString(event.currency, 12)?.toUpperCase() || null,
-      linked,
-      saleEventId: saleEvent ? safeString(saleEvent.id, 120) : null,
-      saleScenarioId: saleScenarioId && SCENARIO_ID_PATTERN.test(saleScenarioId) ? saleScenarioId : null,
-      // Sample disputes never exist in Braintree, so they are never actionable.
-      actionable: linked && !sample && disputeStatus === 'open',
-    });
+    rows.push(disputeActivityRow(event, events, currentGateway));
   }
   return rows;
 }

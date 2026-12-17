@@ -281,7 +281,14 @@
     syncPreviewButton();
   }
 
+  // The warning shown when Braintree acted but the demo could not save its record.
+  function auditWarningFor(payload) {
+    if (payload.audit?.persisted !== false) return null;
+    return payload.audit.warning || 'This payment reached Braintree, but this demo could not save its record.';
+  }
+
   Object.assign(runner, {
+    auditWarningFor,
     selectedPaymentMethod,
     isPayPalSelected,
     outcomeLabelFor,

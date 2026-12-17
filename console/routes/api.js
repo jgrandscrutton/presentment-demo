@@ -4,6 +4,7 @@
  * Console JSON API under /api/demo: catalogue refresh, route preview, client token
  * and the one-time payment. The Run a payment page's scripts call these routes.
  * Gateway work goes through lib/payments; this file parses input and answers.
+ * createApiRouter lists the routes; each handler is a named function below.
  */
 
 const crypto = require('node:crypto');
@@ -39,21 +40,10 @@ function problemWithNarration(error, nonceSent) {
   });
 }
 
-function createApiRouter({
-  gatewayClient,
-  catalogService,
-  getCatalogService = getRuntimeCatalogService,
-  store = eventStore,
-  merchantId = readMerchantId(),
-  now = () => Date.now(),
-  generateId = () => crypto.randomUUID(),
-  logger = console,
-} = {}) {
-  const router = express.Router();
-  const gateway = () => gatewayClient || getGatewayClient();
-  const catalog = () => catalogService || getCatalogService();
-
-  router.post('/catalog/refresh', async (req, res) => {
+// Refreshes the catalogue and reports its summary. A failed refresh, or one that
+// leaves the catalogue unavailable, is answered with the unavailable problem.
+function refreshCatalog({ catalog }) {
+  return async (req, res) => {
     const service = catalog();
     let state;
     try {
@@ -73,9 +63,11 @@ function createApiRouter({
         warnings: state.warnings,
       },
     });
-  });
+  };
+}
 
-  router.post('/route-preview', (req, res, next) => {
+function previewRouteRequest({ catalog, store }) {
+  return (req, res, next) => {
     const service = catalog();
     const accounts = availableCatalog(service);
     if (!accounts) return sendProblem(res, catalogUnavailableProblem(service));
@@ -86,9 +78,11 @@ function createApiRouter({
       if (error instanceof ApiProblem) return sendProblem(res, error);
       return next(error);
     }
-  });
+  };
+}
 
-  router.post('/client-token', async (req, res, next) => {
+function requestClientTokenRoute({ catalog, gateway, store, logger }) {
+  return async (req, res, next) => {
     const service = catalog();
     const accounts = availableCatalog(service);
     if (!accounts) return sendProblem(res, catalogUnavailableProblem(service));
@@ -105,9 +99,13 @@ function createApiRouter({
       if (error instanceof ApiProblem) return sendProblem(res, error);
       return next(error);
     }
-  });
+  };
+}
 
-  router.post('/payments/one-time', async (req, res, next) => {
+// The one-time payment. Its refusals carry the narration too, so the page can
+// explain a refused payment in the same steps as a successful one.
+function oneTimePaymentRoute({ catalog, gateway, store, logger, merchantId, now, generateId }) {
+  return async (req, res, next) => {
     const service = catalog();
     const accounts = availableCatalog(service);
     if (!accounts) return sendProblem(res, catalogUnavailableProblem(service));
@@ -129,9 +127,13 @@ function createApiRouter({
       }
       return next(error);
     }
-  });
+  };
+}
 
-  router.use((error, req, res, next) => {
+// Any other failure under /api/demo answers with one safe message. Only the
+// error name is written to the server log.
+function apiErrorHandler({ logger }) {
+  return (error, req, res, next) => {
     if (res.headersSent) return next(error);
     logger.error('Payments API error:', error?.name ?? 'Error');
     return sendProblem(
@@ -142,7 +144,29 @@ function createApiRouter({
         'The sandbox request could not be completed. Check the server configuration and try again.'
       )
     );
-  });
+  };
+}
+
+function createApiRouter({
+  gatewayClient,
+  catalogService,
+  getCatalogService = getRuntimeCatalogService,
+  store = eventStore,
+  merchantId = readMerchantId(),
+  now = () => Date.now(),
+  generateId = () => crypto.randomUUID(),
+  logger = console,
+} = {}) {
+  const router = express.Router();
+  const gateway = () => gatewayClient || getGatewayClient();
+  const catalog = () => catalogService || getCatalogService();
+  const services = { gateway, catalog, store, logger, merchantId, now, generateId };
+
+  router.post('/catalog/refresh', refreshCatalog(services));
+  router.post('/route-preview', previewRouteRequest(services));
+  router.post('/client-token', requestClientTokenRoute(services));
+  router.post('/payments/one-time', oneTimePaymentRoute(services));
+  router.use(apiErrorHandler(services));
 
   return router;
 }

@@ -14,51 +14,54 @@ const {
   normalizeIdentifier,
 } = require('./response-shapes');
 
-function verifyVaultResult(result, expectedAccount, paymentMethod = PAYMENT_METHOD_CARD) {
-  if (paymentMethod === PAYMENT_METHOD_PAYPAL) {
-    const methodInfo = getVaultPaymentMethodInfo(result);
-    const operationSucceeded = result?.success === true;
-    const methodMatched = methodInfo.type === PAYMENT_METHOD_PAYPAL;
-    const tokenPresent = Boolean(normalizeIdentifier(methodInfo.paymentMethod?.token));
-    const expectedMerchantAccountId = normalizeIdentifier(
-      expectedAccount?.merchantAccountId
-    );
-    const expectedCurrency = optionalCurrencyText(
+// The route the routing engine selected, normalized for comparison.
+function readExpectedRoute(expectedAccount) {
+  return {
+    expectedMerchantAccountId: normalizeIdentifier(expectedAccount?.merchantAccountId),
+    expectedCurrency: optionalCurrencyText(
       expectedAccount?.currency ?? expectedAccount?.currencyIsoCode
-    );
-    const passed = operationSucceeded && methodMatched && tokenPresent;
+    ),
+  };
+}
 
-    return {
-      passed,
-      paymentMethod: PAYMENT_METHOD_PAYPAL,
-      methodVerified: passed,
-      routeVerified: false,
-      operationSucceeded,
-      methodMatched,
-      tokenPresent,
-      merchantAccountMatched: null,
-      currencyMatched: null,
-      expectedMerchantAccountId,
-      actualMerchantAccountId: null,
-      expectedCurrency,
-      actualCurrency: null,
-      routeEvidence: 'deferred_to_billing',
-      explanation: passed
-        ? 'Braintree vaulted the PayPal account; merchant-account and currency proof is deferred to the first billing result.'
-        : 'Braintree did not return proof of a successfully vaulted PayPal payment method.',
-    };
-  }
+// A vaulted PayPal account proves the vault step only. Merchant-account and
+// currency proof is deferred to the first billing result.
+function verifyPayPalVault(result, expectedAccount) {
+  const methodInfo = getVaultPaymentMethodInfo(result);
+  const operationSucceeded = result?.success === true;
+  const methodMatched = methodInfo.type === PAYMENT_METHOD_PAYPAL;
+  const tokenPresent = Boolean(normalizeIdentifier(methodInfo.paymentMethod?.token));
+  const { expectedMerchantAccountId, expectedCurrency } = readExpectedRoute(expectedAccount);
+  const passed = operationSucceeded && methodMatched && tokenPresent;
 
+  return {
+    passed,
+    paymentMethod: PAYMENT_METHOD_PAYPAL,
+    methodVerified: passed,
+    routeVerified: false,
+    operationSucceeded,
+    methodMatched,
+    tokenPresent,
+    merchantAccountMatched: null,
+    currencyMatched: null,
+    expectedMerchantAccountId,
+    actualMerchantAccountId: null,
+    expectedCurrency,
+    actualCurrency: null,
+    routeEvidence: 'deferred_to_billing',
+    explanation: passed
+      ? 'Braintree vaulted the PayPal account; merchant-account and currency proof is deferred to the first billing result.'
+      : 'Braintree did not return proof of a successfully vaulted PayPal payment method.',
+  };
+}
+
+// A vaulted card must be verified on the selected merchant account and currency.
+function verifyCardVault(result, expectedAccount) {
   const verification = getCardVerification(result);
   const actualStatus = normalizeIdentifier(verification?.status)?.toLowerCase() || null;
   const actualMerchantAccountId = normalizeIdentifier(verification?.merchantAccountId);
   const actualCurrency = optionalCurrencyText(verification?.currencyIsoCode);
-  const expectedMerchantAccountId = normalizeIdentifier(
-    expectedAccount?.merchantAccountId
-  );
-  const expectedCurrency = optionalCurrencyText(
-    expectedAccount?.currency ?? expectedAccount?.currencyIsoCode
-  );
+  const { expectedMerchantAccountId, expectedCurrency } = readExpectedRoute(expectedAccount);
   const operationSucceeded = result?.success === true;
   const statusVerified = actualStatus === 'verified';
   const merchantAccountMatched = Boolean(
@@ -89,14 +92,18 @@ function verifyVaultResult(result, expectedAccount, paymentMethod = PAYMENT_METH
   };
 }
 
+function verifyVaultResult(result, expectedAccount, paymentMethod = PAYMENT_METHOD_CARD) {
+  if (paymentMethod === PAYMENT_METHOD_PAYPAL) {
+    return verifyPayPalVault(result, expectedAccount);
+  }
+  return verifyCardVault(result, expectedAccount);
+}
+
+// Every returned subscription transaction must sit on the selected account and
+// currency. Transaction currencies are only proven when a transaction exists.
 function verifySubscriptionRoute(subscriptionOrResult, expectedAccount) {
   const subscription = getSubscription(subscriptionOrResult);
-  const expectedMerchantAccountId = normalizeIdentifier(
-    expectedAccount?.merchantAccountId
-  );
-  const expectedCurrency = optionalCurrencyText(
-    expectedAccount?.currency ?? expectedAccount?.currencyIsoCode
-  );
+  const { expectedMerchantAccountId, expectedCurrency } = readExpectedRoute(expectedAccount);
   const actualMerchantAccountId = normalizeIdentifier(subscription?.merchantAccountId);
   const transactions = Array.isArray(subscription?.transactions)
     ? subscription.transactions

@@ -134,7 +134,7 @@ Card and PayPal are the only methods the runner implements. Adding a method is m
    add its nonce type to `PAYMENT_METHOD_NONCE_TYPES` and its instrument type to `PAYMENT_INSTRUMENT_TYPES`
    in the same file. `console/lib/payments/payment-method-rules.js` and `nonce.js` read these.
 4. Add the Braintree request for the method in `console/lib/payments/one-time-payment.js`
-   (or the recurring module), and the browser flow in `console/public/scripts/payments/` (the card path is in `demo.js`).
+   (or the recurring module), and the browser flow in `console/public/scripts/payments/` (the card path is in `payments/card.js`).
 5. Add tests in `console/test/payment-methods.test.js` and `payments.test.js`.
 
 Until step 3, the method is known but the runner refuses it (`paymentMethodProblem` in `console/lib/payments/payment-method-rules.js`).
@@ -166,4 +166,4 @@ Example: `GET /api/demo/notes`.
    (defined in `console/public/scripts/console/common.js`).
 5. You get JSON body parsing and the same-origin and local-only guards for free, because
    they apply to every path under `/api/demo`. Do not add them again in the route.
-6. Add tests in `console/test/api.test.js` (or the matching domain test).
+6. Add tests in the matching `console/test/api-*.test.js` file (or the matching domain test).

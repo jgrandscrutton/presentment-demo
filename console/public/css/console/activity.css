@@ -1,14 +1,27 @@
 /*
- * Activity page. Shared header, status, surfaces, buttons and the empty-state
- * and notice patterns come from base.css; this sheet lays out the filter row,
- * the event list and the expanded detail.
+ * Activity page (/demo/log). Shared header, status, surfaces, buttons and the
+ * empty-state and notice patterns come from base.css; this sheet lays out the
+ * filter row, the event list and the expanded detail.
+ *
+ * Contents (search for the "----" headings):
+ *   Page and filters         the page wrapper and the filter row
+ *   Count line               the one quiet line above the list
+ *   Event list               the column template, header row and collapsed rows
+ *   Cells and bank check     cell text, amounts and the 3D Secure tone colours
+ *   Expanded detail          the detail column, facts, operation panel and links
+ *   Narrow screens           stacked rows below 1100px, filters below 720px
+ *   Explanations and samples the webhook explanation and the sample tag
  */
+
+/* ---- Page and filters ---- */
 
 .log-page {
   margin: 0 auto;
   max-width: var(--page-max);
   padding: 0 var(--page-gutter) var(--space-6);
 }
+
+/* ---- Count line ---- */
 
 /* The count line keeps its own space below; the header row sits on the list. */
 .log-shell {
@@ -75,6 +88,8 @@
   padding: 12px 0;
 }
 
+/* ---- Event list: column template, header row and collapsed rows ---- */
+
 /* The header row and each summary share one column template. */
 .log-columns,
 .transaction-log-entry > summary {
@@ -127,6 +142,8 @@
 .transaction-log-entry[open] {
   background: var(--color-page);
 }
+
+/* ---- Cells and bank check: cell text, amounts and the 3D Secure tone colours ---- */
 
 .log-cell {
   min-width: 0;
@@ -221,7 +238,8 @@ details[open] .log-chevron {
   transform: rotate(180deg);
 }
 
-/* Expanded detail: one flat column, no boxes. */
+/* ---- Expanded detail: one flat column, no boxes ---- */
+
 .log-details {
   border-top: 1px solid var(--color-border);
   display: grid;
@@ -249,6 +267,8 @@ details[open] .log-chevron {
   font-size: var(--text-sm);
   margin: 0;
 }
+
+/* ---- Operation panel: live status, actions and links ---- */
 
 .operation-panel {
   display: grid;
@@ -392,6 +412,8 @@ details[open] .log-chevron {
     transition: none;
   }
 }
+
+/* ---- Explanations and samples ---- */
 
 /* Plain explanation of a webhook kind, shown first in its details. */
 .log-explain {

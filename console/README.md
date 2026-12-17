@@ -93,19 +93,19 @@ Each rule below is a design requirement. The test names are the ones that enforc
 
 | Rule | Enforced by |
 | --- | --- |
-| The browser never chooses or sends a merchant account ID. It sends intent (currency, payment type, scenario, method, amount). | `console/test/resolve-route.test.js` ("ignores a client-supplied merchant account ID"); `console/test/api.test.js` |
-| Every Braintree call that accepts `merchantAccountId` passes it explicitly, never relying on the gateway default. Refund passes it even for a full refund. | `console/test/braintree-gateway.test.js` ("client-token generation rejects a missing merchant account before calling Braintree", "sale rejects a missing merchant account before calling Braintree", and the exact-ID tests) |
-| The route is resolved before the client token is generated, and the token is generated for the resolved account. | `console/test/api.test.js` ("client token generation uses the routed account for one-time and recurring checkout") |
-| An unmatched route is an explicit error. There is no fallback to the default account. | `console/test/resolve-route.test.js` ("returns an explicit no-route decision for unsupported JPY without a default fallback"); `console/test/api.test.js` ("unsupported or missing routing intent fails before any gateway call") |
-| Every merchant account ID is checked against the current discovered catalog immediately before each SDK call. Unknown, inactive or stale IDs never reach the SDK. | `console/test/braintree-gateway.test.js` ("unknown and inactive IDs are blocked before client-token or sale gateway calls", "an ID removed by refresh is stale and blocked before every gateway call") |
-| After every transaction, the returned `merchantAccountId`, currency and payment instrument must match what was selected. A mismatch is a failure, not a success. | `console/test/api.test.js` ("a successful gateway response with the wrong merchant account fails route verification"); `console/test/braintree-gateway.test.js` (merchant-account verification) |
+| The browser never chooses or sends a merchant account ID. It sends intent (currency, payment type, scenario, method, amount). | `console/test/resolve-route.test.js` ("ignores a client-supplied merchant account ID"); `console/test/api-routing.test.js` |
+| Every Braintree call that accepts `merchantAccountId` passes it explicitly, never relying on the gateway default. Refund passes it even for a full refund. | `console/test/braintree-vault.test.js` and `console/test/braintree-transactions.test.js` ("client-token generation rejects a missing merchant account before calling Braintree", "sale rejects a missing merchant account before calling Braintree", and the exact-ID tests) |
+| The route is resolved before the client token is generated, and the token is generated for the resolved account. | `console/test/api-routing.test.js` ("client token generation uses the routed account for one-time and recurring checkout") |
+| An unmatched route is an explicit error. There is no fallback to the default account. | `console/test/resolve-route.test.js` ("returns an explicit no-route decision for unsupported JPY without a default fallback"); `console/test/api-one-time-refusals.test.js` ("unsupported or missing routing intent fails before any gateway call") |
+| Every merchant account ID is checked against the current discovered catalog immediately before each SDK call. Unknown, inactive or stale IDs never reach the SDK. | `console/test/braintree-client.test.js` ("unknown and inactive IDs are blocked before client-token or sale gateway calls", "an ID removed by refresh is stale and blocked before every gateway call") |
+| After every transaction, the returned `merchantAccountId`, currency and payment instrument must match what was selected. A mismatch is a failure, not a success. | `console/test/api-one-time-refusals.test.js` ("a successful gateway response with the wrong merchant account fails route verification"); `console/test/braintree-result-summaries.test.js` (merchant-account verification) |
 | Every payment method goes through Braintree. No direct PayPal REST, Orders, OAuth or server SDK paths. Every PayPal button is mediated by Braintree PayPal Checkout. | `console/test/source-invariants.test.js` ("runtime payment source contains no direct PPCP, PayPal REST, or OAuth integration", "every PayPal button is mediated by Braintree PayPal Checkout") |
 | Payment method does not affect routing. The same intent resolves to the same account for Card and PayPal. | `console/test/payment-methods.test.js`; `console/test/resolve-route.test.js` |
 | The USD one-time and recurring split (for example, two USD merchant accounts) is merchant policy, not a Braintree restriction. Either variant can carry either payment type. | `console/test/resolve-route.test.js` ("routes USD one-time payments to processor variant vmUSD by merchant policy"); `console/test/dynamic-catalog.test.js` |
 | The policy can label and assign discovered accounts. It cannot create accounts or change currency, status or default flag. | `console/test/dynamic-catalog.test.js` ("merchant ID mismatch ignores the whole policy with a warning", "missing policy accounts warn and are ignored while valid entries still apply") |
 | Discovery must find exactly one active default account. Otherwise discovery fails closed. | `console/test/dynamic-catalog.test.js` ("catalog validation rejects discovery with no default or multiple defaults", "an inactive default makes catalog refresh fail closed") |
 | Refresh failure clears the previous catalog. There is no cached fallback. | `console/test/dynamic-catalog.test.js` ("refresh failure clears the previous catalog and never serves a cached fallback") |
-| Card 3D Secure is enforced on the server from the selected account's policy, before any sale or vault mutation. | `console/test/source-invariants.test.js` ("server enforces account-owned 3D Secure policy before card mutations"); `console/test/api.test.js` (required 3D Secure tests) |
+| Card 3D Secure is enforced on the server from the selected account's policy, before any sale or vault mutation. | `console/test/source-invariants.test.js` ("server enforces account-owned 3D Secure policy before card mutations"); `console/test/api-three-d-secure.test.js` (required 3D Secure tests) |
 | Sandbox only. Non-Sandbox configuration is rejected. | `console/test/dynamic-catalog.test.js` ("non-sandbox catalog configuration is rejected before discovery"); `console/test/console-storefront-coexistence.test.js` |
 | Console routes are mounted before the general `/demo` and `/api/demo` routers. The webhook receiver is never mounted on the main app. | `console/test/mount-order.test.js` |
 | Gateway-specific currencies appear only in dedicated configuration. Known account IDs do not appear in runtime code. | `console/test/source-invariants.test.js` (a source scan that fails on known account IDs in runtime code; "gateway-specific currencies live only in dedicated configuration") |
@@ -216,7 +216,7 @@ PayPal:
 - **`demo:verify` refuses PayPal scenarios** unless `--allow-mocked-paypal` is passed, and then only with Braintree mocked PayPal testing.
 - **PayPal JS.** The console uses the `paypal-checkout` component from Braintree JavaScript v3, not the v6 PayPal client.
 - **Buttons.** The runner renders one PayPal button per funding source: PayPal always, and Pay Later on one-time checkout when `isEligible()` is true. It never renders the default stack, so no SEPA or card buttons. Every callback is shared by both buttons, and teardown removes both.
-- **SDK options.** One-time checkout loads `components: 'buttons,messages'` with `enable-funding: paylater`. Saved PayPal (Vault) loads neither. `buyer-country: GB` is sent in either flow only when `sandboxBuyerCountry()` in `routes/payments.js` passes the Sandbox check. That is a configuration check, not a live Braintree check, and PayPal says not to send the parameter in production.
+- **SDK options.** One-time checkout loads `components: 'buttons,messages'` with `enable-funding: paylater`. Saved PayPal (Vault) loads neither. `buyer-country: GB` is sent in either flow only when `sandboxBuyerCountry()` in `presentation/payments.js` passes the Sandbox check. That is a configuration check, not a live Braintree check, and PayPal says not to send the parameter in production.
 - **Messages.** The Pay Later message sits under the buttons on one-time checkout, with the entered amount. It is redrawn when the amount changes, and stays hidden when PayPal renders nothing.
 - **Outcomes.** One-time PayPal offers Approved, Declined by PayPal and Rejected by Braintree, with the same trigger amounts as cards. Saved PayPal is approved only. Braintree's Sandbox behaviour for PayPal declines and rejections is not confirmed (see `.claude/handoff/braintree-research.md`).
 
@@ -372,8 +372,7 @@ Files are listed with `find console -name '*.js' -not -path '*/test/*'`. Tests l
 | `responses.js` | Branded error pages for browsers; JSON or text bodies for API clients |
 | `host.js` | Where the console listens (`getServerHost`) and the start-up banner (`describeConsoleAccess`) |
 | `startup.js` | Legacy-state import, merchant-account discovery and `startConsole` |
-| `presentation/format.js`, `presentation/activity-rows.js`, `presentation/route-mapping.js` | Shared wording for Activity, Routing rules and Readiness |
-| `routes/presenter-session.js` | Routing rules sign-in: passcode, sealed cookie, CSRF token, lockout |
+| `presentation/*.js` | One view model per page (`activity.js`, `reports.js`, `payments.js`, `readiness.js`, `route-mapping.js`) and the wording they share (`format.js`, `activity-rows.js`, `narration.js`, `story.js`) |
 | `webhook-server.js` | The separate signed-webhook receiver (`npm run demo:webhooks`), loopback only, `POST /api/webhooks/braintree` |
 | `env.js` | Reads the merchant ID (`BRAINTREE_MERCHANT_ID` before `MERCHANT_ID`) |
 | `paths.js` | Data folder (`ROUTING_DEMO_DATA_DIR`), events file, routing-policy folders |
@@ -393,22 +392,26 @@ Files are listed with `find console -name '*.js' -not -path '*/test/*'`. Tests l
 | `disputes.js` | `/demo/disputes`: Disputes API check, sample notifications, status and dispute actions |
 | `reports.js` | `/demo/reports`: read-only totals and settlement batches for a time window |
 | `readiness.js` | `/demo/preflight`: read-only readiness page and its refresh |
-| `routing-rules.js` | `/demo/routes`: passcode sign-in, CSRF, route editing, restore |
+| `routing-rules.js` | `/demo/routes`: the router, with its route list and the guards it applies |
+| `routing-rules-session.js` | Presenter cookie, passcode sign-in with its failed-attempt lock, and sign-out for `/demo/routes` |
+| `presenter-session.js` | Routing rules sign-in: passcode, sealed cookie, CSRF token, lockout |
+| `routing-rules-pages.js` | Signed-out map and sign-in, signed-in editor, and the sign-in and CSRF guards for `/demo/routes` |
+| `routing-rules-changes.js` | Reads the submitted routes, and the save and restore actions for `/demo/routes` |
 
 ### Pages (route, view, browser script, stylesheet, tests)
 
-Most pages follow one name: `routes/payments.js` renders `views/payments.hbs`, and its tests are `test/payments*.test.js`. Three pages have browser assets whose names predate the page renames. Those assets are served at fixed URLs, so the names stay (see Browser scripts). The table shows where each page's files are.
+Each page follows one name: `routes/payments.js` renders `views/payments.hbs`, and its tests are `test/payments*.test.js`. The table shows where each page's files are.
 
 | Page (URL) | Route file | View | Browser script | Stylesheet | Tests |
 | --- | --- | --- | --- | --- | --- |
-| Payments (`/demo`, `/demo/payments`) | `routes/payments.js` | `views/payments.hbs` | `public/scripts/demo.js` (asset name kept) and `public/scripts/payments/*.js` | `public/css/console/demo.css` (asset name kept) | `payments.test.js`, `payments-client.test.js` |
-| Activity (`/demo/log`) | `routes/activity.js` | `views/activity.hbs` | `public/scripts/demo-log.js` (asset name kept) | `public/css/console/log.css` (asset name kept) | `activity.test.js`, `activity-client.test.js`, `activity-log-presentation.test.js` |
-| Disputes (`/demo/disputes`) | `routes/disputes.js` | `views/disputes.hbs` | `public/scripts/demo-disputes.js` (asset name kept) and `public/scripts/disputes/*.js` | `public/css/console/disputes.css` | `disputes.test.js`, `disputes-client.test.js`, `dispute-discovery.test.js` |
-| Readiness (`/demo/preflight`) | `routes/readiness.js` | `views/readiness.hbs` | `public/scripts/presenter-reset.js` | `public/css/console/preflight.css` (asset name kept) | `readiness.test.js`, `presenter-reset.test.js`, `presenter-tools.test.js` |
-| Routing rules (`/demo/routes`) | `routes/routing-rules.js` | `views/routing-rules.hbs` | none | `public/css/console/routes.css` (asset name kept) | `routing-rules.test.js` |
+| Payments (`/demo`, `/demo/payments`) | `routes/payments.js` | `views/payments.hbs` | `public/scripts/payments/*.js` (the card path is `payments/card.js`) | `public/css/console/payments.css` | `payments.test.js`, `payments-client-*.test.js` |
+| Activity (`/demo/log`) | `routes/activity.js` | `views/activity.hbs` | `public/scripts/activity.js` | `public/css/console/activity.css` | `activity.test.js`, `activity-client.test.js`, `activity-log-presentation.test.js` |
+| Disputes (`/demo/disputes`) | `routes/disputes.js` | `views/disputes.hbs` | `public/scripts/disputes/*.js` | `public/css/console/disputes.css` | `disputes.test.js`, `disputes-client.test.js`, `disputes-client-actions.test.js`, `disputes-client-tools.test.js`, `dispute-discovery.test.js` |
+| Readiness (`/demo/preflight`) | `routes/readiness.js` | `views/readiness.hbs` | `public/scripts/readiness-reset.js` | `public/css/console/readiness.css` | `readiness.test.js`, `readiness-reset.test.js`, `presenter-tools.test.js` |
+| Routing rules (`/demo/routes`) | `routes/routing-rules.js` | `views/routing-rules.hbs` | none | `public/css/console/routing-rules.css` | `routing-rules.test.js`, `routing-rules-session.test.js`, `routing-rules-changes.test.js` |
 | Reports (`/demo/reports`) | `routes/reports.js` | `views/reports.hbs` | none | `public/css/console/reports.css` | `reports.test.js` |
 
-New code should use the page name for routes, views and tests. The asset names marked "asset name kept" are not renamed, because renaming them would change the URL the browser loads.
+New code should use the page name for routes, views, scripts, stylesheets and tests.
 
 ### Presentation (`presentation/`)
 
@@ -426,12 +429,12 @@ New code should use the page name for routes, views and tests. The asset names m
 | `braintree/discover-merchant-accounts.js`, `discover-plans.js` | Read-only discovery of merchant accounts and subscription plans |
 | `braintree/summaries.js`, `reporting.js`, `response-shapes.js` | Keep only the fields the console needs from Braintree responses |
 | `braintree/webhooks.js` | Builds sample notifications locally with the SDK (no network call) |
-| `braintree/transactions.js`, `vault.js`, `subscriptions.js`, `disputes.js` | Wrappers for each Braintree operation |
+| `braintree/transactions.js`, `transaction-lifecycle.js`, `vault.js`, `subscriptions.js`, `disputes.js` | Wrappers for each Braintree operation (`transactions.js` is the sale; `transaction-lifecycle.js` is lookup, capture, void, settlement and refund) |
 | `braintree/result.js` | The facade the rest of the app imports Braintree summaries and verifications from |
 | `braintree/dashboard-links.js` | Sandbox dashboard links for transactions and subscriptions |
 | `braintree/validation.js`, `errors.js`, `ownership.js`, `route-proof.js` | Input checks before a Braintree call; its error classes; rejection of responses that belong to another merchant account; proof that a response came through the selected account |
 | `catalog/copies.js`, `catalog/errors.js` | Frozen copies of catalog state; the catalog error classes |
-| `catalog/service.js`, `runtime.js`, `build-catalog.js` | The merchant-account catalog: discovery, the stored snapshot, and building it from Braintree's response (`build-catalog.js` is the entry; `account-roles.js` gives each account its payment roles and reasons). Refresh failure clears the catalog |
+| `catalog/service.js`, `catalog-queries.js`, `runtime.js`, `build-catalog.js` | The merchant-account catalog: discovery and refresh (`service.js`), the read-only lookups over the stored snapshot (`catalog-queries.js`), the stored snapshot (`runtime.js`), and building it from Braintree's response (`build-catalog.js` is the entry; `account-roles.js` gives each account its payment roles and reasons). Refresh failure clears the catalog |
 | `catalog/policy.js`, `policy-writer.js`, `validate-catalog.js` | The routing overlay: reading, writing (with the presenter baseline) and validating it. `policy-writer.js` is the entry for save and restore; `policy-build.js`, `policy-overlay.js`, `prepare-policy.js`, `policy-refresh-check.js`, `policy-files.js` and `policy-update-error.js` hold the parts it uses |
 | `routing/resolve-route.js` | Turns currency and payment type into one merchant account, with a plain-English reason and a decision trace. No default fallback |
 | `demo/scenarios.js` | Builds the runner's presets from the catalog, including the trigger-amount and dispute presets |
@@ -457,7 +460,7 @@ Served at `/scripts/...`. The file names are part of those URLs, so renaming a f
 
 | File | Responsibility |
 | --- | --- |
-| `demo.js` | The runner's card path: Data Collector, Hosted Fields, 3D Secure set-up and verification, and the card payment |
+| `payments/card.js` | The runner's card path: Data Collector, Hosted Fields, 3D Secure set-up and verification, and the card payment |
 | `payments/state.js` | Creates `window.MerchantDemo.paymentRunner`: the elements, labels, constants, the one state object and the status writers the other runner scripts share |
 | `payments/presets.js`, `catalog.js`, `form-controls.js`, `payment-method.js` | The preset picker, the merchant-account catalog and its reload, the form controls (currency, amount, recurring model), and the card/PayPal chooser |
 | `payments/bank-check.js`, `route-preview.js`, `paypal.js`, `payment-setup.js` | The 3D Secure presentation, the route check, the PayPal set-up, and the queued set-up of card and PayPal components |
@@ -466,17 +469,17 @@ Served at `/scripts/...`. The file names are part of those URLs, so renaming a f
 | `payments/narration.js` | The runner's narration steps (reset and render), exposed as `window.MerchantDemo.narration` |
 | `payments/expected-returned.js` | The expected-and-returned table (account labels, bank-check label, rows), exposed as `window.MerchantDemo.expectedReturned` |
 | `payments/card-copy.js` | The card-number copy buttons on the runner |
-| `demo-log.js` | The activity page: operation buttons and confirmations |
-| `demo-disputes.js` | The disputes page entry: the start-up order (element guard, wiring, first refresh, then polling) |
+| `activity.js` | The activity page: operation buttons and confirmations |
+| `disputes/start.js` | The disputes page start-up: the element guard, wiring, first refresh, then polling. Loaded last |
 | `disputes/core.js` | Creates `window.DisputesPage`, the one namespace the other disputes scripts share (elements, labels, request helper, shared state) |
 | `disputes/format.js`, `status.js`, `card.js` | Pure formatting helpers; the status badges and panel status; the dispute card markup |
 | `disputes/card-state.js`, `actions.js`, `cards-sync.js` | Per-card state and button rules; the dispute actions and their live status; reconciling the list and keeping focus and drafts |
 | `disputes/inbox.js`, `tools.js` | Polling the inbox; the Disputes API check and the sample-notification form |
-| `presenter-reset.js` | The Readiness check's "Clear activity history" control |
+| `readiness-reset.js` | The Readiness check's "Clear activity history" control |
 | `console/common.js` | Shared code for the console: `requestJson` and `setStatusText` for every page, header disclosures, presenter notes panel, console tab name, and the way back to the storefront. The storefront does not load it |
 | `console/labels.js` | Shared wording for the console pages (`MerchantLabels`): status and outcome labels, `sentenceCase`, transaction source and regulation labels |
 
-The runner's scripts load in this order (see `views/payments.hbs`): `console/common.js`, `console/labels.js`, `payments/narration.js`, `payments/expected-returned.js`, `payments/card-copy.js`, the `payments/` files from `state.js` to `recurring.js`, `demo.js`, then `payments/start.js` last. The disputes scripts load in the order listed in `views/disputes.hbs`, with `demo-disputes.js` last.
+The runner's scripts load in this order (see `views/payments.hbs`): `console/common.js`, `console/labels.js`, `payments/narration.js`, `payments/expected-returned.js`, `payments/card-copy.js`, the `payments/` files from `state.js` to `recurring.js`, `payments/card.js`, then `payments/start.js` last. The disputes scripts load in the order listed in `views/disputes.hbs`, with `disputes/start.js` last.
 
 ### Node command-line tools (`scripts/`)
 
@@ -488,5 +491,6 @@ The runner's scripts load in this order (see `views/payments.hbs`): `console/com
 | `verify-routing.js` | `npm run demo:verify`. Routed sales per route, with checks. Creates Sandbox objects |
 | `verify-lifecycle.js` | `npm run demo:verify:lifecycle`. Authorise, capture, settle, refund, void, decline and rejection. Creates Sandbox objects |
 | `verify-recurring.js` | `npm run demo:verify:recurring`. Customers, vaults, recurring sales and a subscription. Creates Sandbox objects |
+| `sandbox-verifier-common.js` | Shared set-up for the three verifiers: runtime catalogue discovery, redaction of secrets from output, and table printing. Not run directly |
 | `smoke-browser.js` | `npm run demo:smoke`. Headless Chrome against fixture data, with fake keys and a blocked Braintree CDN |
 | `smoke/` | Helper modules for `smoke-browser.js`: fixture app (`fixtures.js`), headless Chrome launch and teardown (`chrome.js`), DevTools driver (`devtools.js`), layout audits and screenshots (`audits.js`). Not run directly |

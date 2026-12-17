@@ -126,7 +126,7 @@ function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, 
     throw new Error(`Unexpected action outcome ${actionOutcome}`);
   }
 
-  const source = readPublicScript('scripts/demo-log.js');
+  const source = readPublicScript('scripts/activity.js');
   runLogClient(source, {
     document: {
       getElementById(id) {
@@ -189,7 +189,7 @@ function createLogClientHarness(actionOutcome, { hash = '', linkedEntry = null, 
 // The shared console scripts load into the same context first, as console/head does in the browser.
 function runLogClient(source, globals) {
   const context = runPublicScripts(globals, CONSOLE_SHARED_SCRIPTS);
-  return vm.runInContext(source, context, { filename: 'demo-log.js' });
+  return vm.runInContext(source, context, { filename: 'activity.js' });
 }
 
 test('log loads live Braintree state lazily when an operable row is expanded', async () => {
@@ -282,7 +282,7 @@ test('without a hash no payment row opens, so the list starts closed', () => {
 });
 
 test('a malformed event fragment does not throw', () => {
-  const source = readPublicScript('scripts/demo-log.js');
+  const source = readPublicScript('scripts/activity.js');
   assert.doesNotThrow(() => runLogClient(source, {
     document: {
       getElementById: () => {

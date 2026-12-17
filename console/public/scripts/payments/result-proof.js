@@ -143,9 +143,8 @@
     return 'Braintree returned a different result from the one this test expects. Do not retry. Check it in Activity first.';
   }
 
-  function renderVerification(payload) {
-    if (!payload?.verification) return;
-
+  // Whether the answer matched the plan on every check, and how the card should read.
+  function verificationOutcome(payload) {
     const checks = [
       payload.verification,
       payload.currencyVerification,
@@ -158,13 +157,16 @@
     const passed = !resultMismatch && checks.every((check) => check.passed === true);
     // Only an approval earns "Approved" or "Confirmed". A matched decline or rejection is
     // neutral: it matched the plan, but nothing was approved, so it never gets a green tick.
-    const notApproved = payload.paymentApproved === false;
     const threeDSecure = payload.threeDSecureVerification;
-    const vaultSetupEvidence = threeDSecure?.evidenceScope === 'vault_setup';
     const vaultSetupVerified = Boolean(
-      passed && vaultSetupEvidence && threeDSecure?.performed === true
+      passed && threeDSecure?.evidenceScope === 'vault_setup' && threeDSecure?.performed === true
     );
-    const matchedNotApproved = Boolean(passed && notApproved && !vaultSetupVerified);
+    const matchedNotApproved = Boolean(passed && payload.paymentApproved === false && !vaultSetupVerified);
+    return { resultMismatch, passed, vaultSetupVerified, matchedNotApproved };
+  }
+
+  // The card's colour and icon: a pass, a matched decline (neutral) or a mismatch.
+  function showVerificationCard({ passed, matchedNotApproved }) {
     elements.verificationCard.hidden = false;
     elements.verificationCard.classList.toggle('is-failed', !passed);
     elements.verificationCard.classList.toggle('is-neutral', matchedNotApproved);
@@ -172,29 +174,44 @@
     elements.verificationCard.classList.toggle('status--failed', !passed);
     if (elements.proofPlaceholder) elements.proofPlaceholder.hidden = true;
     elements.verificationIcon.textContent = !passed ? '✕' : matchedNotApproved ? '•' : '✓';
+  }
+
+  function verificationTitle(payload, outcome) {
     const declinedVerb = payload.demoOutcome?.actual === 'gateway_rejected' ? 'rejected' : 'declined';
-    elements.verificationTitle.textContent = resultMismatch
-      ? 'Different from the plan'
-      : !passed
-        ? "Mismatch: Braintree's answer differs from the plan"
-        : vaultSetupVerified
-            ? 'Confirmed: the card was saved as planned'
-            : matchedNotApproved
-              ? `Matched the plan: Braintree ${declinedVerb} this as planned.`
-              : 'Confirmed: Braintree processed this as planned';
+    if (outcome.resultMismatch) return 'Different from the plan';
+    if (!outcome.passed) return "Mismatch: Braintree's answer differs from the plan";
+    if (outcome.vaultSetupVerified) return 'Confirmed: the card was saved as planned';
+    if (outcome.matchedNotApproved) return `Matched the plan: Braintree ${declinedVerb} this as planned.`;
+    return 'Confirmed: Braintree processed this as planned';
+  }
+
+  function verificationCopy(payload, outcome) {
+    if (outcome.resultMismatch) return mismatchCopy(payload);
+    if (!outcome.passed) {
+      return 'Do not retry. The table below shows which values differ. Check the payment in Activity, then check the Braintree Sandbox Control Panel before you try again.';
+    }
+
     const verifiedMethod = payload.paymentMethodVerification?.actualPaymentMethod || payload.request?.paymentMethod;
     const verifiedMethodLabel = labels.paymentMethod[verifiedMethod] || 'payment';
+    if (outcome.vaultSetupVerified) {
+      return `Braintree returned the planned account, ${verifiedMethodLabel} and currency. The bank check covers saving the card as a recurring mandate, not this transaction.`;
+    }
+    const threeDSecure = payload.threeDSecureVerification;
     const transactionAuthenticationDisclaimed =
-      vaultSetupEvidence || threeDSecure?.transactionAuthenticated === false;
-    elements.verificationCopy.textContent = resultMismatch
-      ? mismatchCopy(payload)
-      : passed
-          ? vaultSetupVerified
-            ? `Braintree returned the planned account, ${verifiedMethodLabel} and currency. The bank check covers saving the card as a recurring mandate, not this transaction.`
-            : transactionAuthenticationDisclaimed
-              ? 'Braintree returned the planned account, payment method and currency. No transaction-level 3D Secure authentication was recorded.'
-              : `Braintree returned the ${verifiedMethodLabel} payment on the planned merchant account and currency. The table below shows each check.`
-          : 'Do not retry. The table below shows which values differ. Check the payment in Activity, then check the Braintree Sandbox Control Panel before you try again.';
+      threeDSecure?.evidenceScope === 'vault_setup' || threeDSecure?.transactionAuthenticated === false;
+    if (transactionAuthenticationDisclaimed) {
+      return 'Braintree returned the planned account, payment method and currency. No transaction-level 3D Secure authentication was recorded.';
+    }
+    return `Braintree returned the ${verifiedMethodLabel} payment on the planned merchant account and currency. The table below shows each check.`;
+  }
+
+  function renderVerification(payload) {
+    if (!payload?.verification) return;
+
+    const outcome = verificationOutcome(payload);
+    showVerificationCard(outcome);
+    elements.verificationTitle.textContent = verificationTitle(payload, outcome);
+    elements.verificationCopy.textContent = verificationCopy(payload, outcome);
   }
 
   function renderControlPanelLink(payload) {

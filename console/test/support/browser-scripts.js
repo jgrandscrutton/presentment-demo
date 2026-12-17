@@ -25,7 +25,7 @@ const DISPUTES_PAGE_SCRIPTS = [
   'scripts/disputes/cards-sync.js',
   'scripts/disputes/inbox.js',
   'scripts/disputes/tools.js',
-  'scripts/demo-disputes.js',
+  'scripts/disputes/start.js',
 ];
 
 // The payment runner's scripts, in the order console/views/payments.hbs loads them.
@@ -47,7 +47,7 @@ const PAYMENTS_PAGE_SCRIPTS = [
   'scripts/payments/payment-result.js',
   'scripts/payments/payment-attempt.js',
   'scripts/payments/recurring.js',
-  'scripts/demo.js',
+  'scripts/payments/card.js',
   'scripts/payments/start.js',
 ];
 

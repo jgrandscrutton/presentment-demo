@@ -58,9 +58,8 @@ function requirePaymentMethod(value) {
   return paymentMethod;
 }
 
-// Checks the request before any route resolution or Braintree call.
-function parseStartInput(rawBody) {
-  const body = bodyObject(rawBody);
+// Refuses any field outside the start contract.
+function requireKnownStartFields(body) {
   const unexpected = Object.keys(body).filter((field) => !START_FIELDS.has(field));
   if (unexpected.length > 0) {
     throw new ApiProblem(
@@ -70,6 +69,10 @@ function parseStartInput(rawBody) {
       { retrySafe: true }
     );
   }
+}
+
+// The intent is fixed: recurring, settled, and on the approved Sandbox path.
+function requireRecurringIntent(body) {
   if (String(body.paymentType || '').trim().toLowerCase().replace(/[-\s]+/g, '_') !== 'recurring') {
     throw new ApiProblem(400, 'RECURRING_ONLY', 'This endpoint only starts recurring payments.', {
       retrySafe: true,
@@ -94,6 +97,9 @@ function parseStartInput(rawBody) {
       { retrySafe: true }
     );
   }
+}
+
+function requireRecurringModel(body) {
   const recurringModel = typeof body.recurringModel === 'string'
     ? body.recurringModel.trim()
     : '';
@@ -105,10 +111,10 @@ function parseStartInput(rawBody) {
       { retrySafe: true }
     );
   }
-  const paymentMethod = requirePaymentMethod(body.paymentMethod);
-  // Device data goes to Braintree only. It stays out of safeStartRequest,
-  // routeContext and every audit event.
-  const deviceData = normalizeDeviceData(body.deviceData);
+  return recurringModel;
+}
+
+function requireNonce(body) {
   if (typeof body.nonce !== 'string' || body.nonce.trim() === '') {
     throw new ApiProblem(
       400,
@@ -117,12 +123,25 @@ function parseStartInput(rawBody) {
       { retrySafe: true }
     );
   }
+  return body.nonce.trim();
+}
+
+// Checks the request before any route resolution or Braintree call.
+function parseStartInput(rawBody) {
+  const body = bodyObject(rawBody);
+  requireKnownStartFields(body);
+  requireRecurringIntent(body);
+  const recurringModel = requireRecurringModel(body);
+  const paymentMethod = requirePaymentMethod(body.paymentMethod);
+  // Device data goes to Braintree only. It stays out of safeStartRequest,
+  // routeContext and every audit event.
+  const deviceData = normalizeDeviceData(body.deviceData);
   return {
     body,
     recurringModel,
     paymentMethod,
     deviceData,
-    nonce: body.nonce.trim(),
+    nonce: requireNonce(body),
   };
 }
 

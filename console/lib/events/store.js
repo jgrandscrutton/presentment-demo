@@ -207,6 +207,65 @@ function withFileLock(filePath, operation) {
   }
 }
 
+function assertAppendInput(event, isDuplicate) {
+  if (!event || typeof event !== 'object' || Array.isArray(event)) {
+    throw new TypeError('event must be an object');
+  }
+  if (typeof isDuplicate !== 'function') {
+    throw new TypeError('isDuplicate must be a function');
+  }
+}
+
+// The stored event: the caller's redacted fields over the null defaults, with the
+// store-owned gateway, ID and timestamp. The result is redacted again so that no
+// custom clock or ID implementation can introduce a sensitive value.
+function storedEventFor(store, safeInput) {
+  const id = store.generateId();
+  assertNonEmptyString(id, 'generateId() result');
+  const gatewayMerchantId = store.getGatewayMerchantId();
+  assertNonEmptyString(
+    gatewayMerchantId,
+    'getGatewayMerchantId() result'
+  );
+  const defaults = Object.fromEntries(EVENT_FIELDS.map((field) => [field, null]));
+  const stored = {
+    ...defaults,
+    ...safeInput,
+    // The store owns this value so callers cannot attribute an event to a
+    // different gateway. Existing events loaded from disk are left alone.
+    gatewayMerchantId,
+    id,
+    timestamp: timestampFrom(store.now()),
+  };
+  return { id, safeEvent: redact(stored) };
+}
+
+// Appends under the file lock. Returns a copy of the stored event, or null when
+// isDuplicate matches an event that is already in the log.
+function appendUnderLock(store, safeEvent, id, isDuplicate) {
+  let appended = false;
+  withFileLock(store.filePath, () => {
+    const currentEvents = readEvents(store.filePath);
+    const duplicate = currentEvents.some((candidate) =>
+      Boolean(isDuplicate(clone(candidate), clone(safeEvent)))
+    );
+    if (duplicate) {
+      store.events = currentEvents;
+      return;
+    }
+    if (currentEvents.some((candidate) => candidate.id === id)) {
+      throw new TypeError(`Duplicate generated event ID "${id}"`);
+    }
+
+    const nextEvents = [...currentEvents, safeEvent];
+    writeEventsAtomically(store.filePath, nextEvents);
+    store.events = nextEvents;
+    appended = true;
+  });
+
+  return appended ? clone(safeEvent) : null;
+}
+
 class EventStore {
   constructor(options = {}) {
     this.filePath = options.filePath || DEFAULT_FILE_PATH;
@@ -234,60 +293,15 @@ class EventStore {
   }
 
   appendIfAbsent(event, isDuplicate) {
-    if (!event || typeof event !== 'object' || Array.isArray(event)) {
-      throw new TypeError('event must be an object');
-    }
-    if (typeof isDuplicate !== 'function') {
-      throw new TypeError('isDuplicate must be a function');
-    }
+    assertAppendInput(event, isDuplicate);
 
     // Redaction also flattens SDK class instances and removes functions,
     // accessors, binary data, and cycles before they enter memory or disk.
     const safeInput = redact(event);
     assertNonEmptyString(safeInput.type, 'event.type');
 
-    const id = this.generateId();
-    assertNonEmptyString(id, 'generateId() result');
-    const gatewayMerchantId = this.getGatewayMerchantId();
-    assertNonEmptyString(
-      gatewayMerchantId,
-      'getGatewayMerchantId() result'
-    );
-    const defaults = Object.fromEntries(EVENT_FIELDS.map((field) => [field, null]));
-    const stored = {
-      ...defaults,
-      ...safeInput,
-      // The store owns this value so callers cannot attribute an event to a
-      // different gateway. Existing events loaded from disk are left alone.
-      gatewayMerchantId,
-      id,
-      timestamp: timestampFrom(this.now()),
-    };
-
-    // Apply once more after adding generated fields so no custom clock or ID
-    // implementation can accidentally introduce a sensitive value.
-    const safeEvent = redact(stored);
-    let appended = false;
-    withFileLock(this.filePath, () => {
-      const currentEvents = readEvents(this.filePath);
-      const duplicate = currentEvents.some((candidate) =>
-        Boolean(isDuplicate(clone(candidate), clone(safeEvent)))
-      );
-      if (duplicate) {
-        this.events = currentEvents;
-        return;
-      }
-      if (currentEvents.some((candidate) => candidate.id === id)) {
-        throw new TypeError(`Duplicate generated event ID "${id}"`);
-      }
-
-      const nextEvents = [...currentEvents, safeEvent];
-      writeEventsAtomically(this.filePath, nextEvents);
-      this.events = nextEvents;
-      appended = true;
-    });
-
-    return appended ? clone(safeEvent) : null;
+    const { id, safeEvent } = storedEventFor(this, safeInput);
+    return appendUnderLock(this, safeEvent, id, isDuplicate);
   }
 
   list() {

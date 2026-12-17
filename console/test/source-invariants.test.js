@@ -148,7 +148,7 @@ test('every PayPal button is mediated by Braintree PayPal Checkout', () => {
 test('card authentication uses Braintree 3D Secure v2 before submitting an upgraded nonce', () => {
   const viewSource = fs.readFileSync(path.join(ROOT, 'views/payments.hbs'), 'utf8');
   const clientSource = fs.readFileSync(
-    path.join(ROOT, 'public/scripts/demo.js'),
+    path.join(ROOT, 'public/scripts/payments/card.js'),
     'utf8'
   );
 
@@ -189,7 +189,7 @@ test('card authentication uses Braintree 3D Secure v2 before submitting an upgra
 
 test('every Braintree browser script is loaded at one pinned version, and device data is collected from it', () => {
   const viewSource = fs.readFileSync(path.join(ROOT, 'views/payments.hbs'), 'utf8');
-  const clientSource = fs.readFileSync(path.join(ROOT, 'public/scripts/demo.js'), 'utf8');
+  const clientSource = fs.readFileSync(path.join(ROOT, 'public/scripts/payments/card.js'), 'utf8');
   const components = [
     'client',
     'hosted-fields',

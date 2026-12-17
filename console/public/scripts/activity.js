@@ -107,21 +107,57 @@
     }
   }
 
-  async function performAction(entry, button) {
-    const eventId = entry.dataset.eventId;
-    const action = button.dataset.operation;
-    if (!eventId || !action) return;
+  function hideActionControls(entry) {
+    const controls = entry.querySelector('[data-action-controls]');
+    if (controls) controls.hidden = true;
+  }
 
+  // The amount typed for this button's action, or null when the action needs one and
+  // it is blank. A blank amount is reported here and nothing is sent.
+  function amountForAction(entry, button) {
     const amountSource = button.dataset.amountSource;
     const input = amountSource
       ? entry.querySelector(`[data-action-amount="${amountSource}"]`)
       : null;
     const amount = input?.value?.trim() || '';
     if (amountSource && !amount) {
-      setStatus(entry, `Enter a ${action} amount first.`, 'error');
+      setStatus(entry, `Enter a ${button.dataset.operation} amount first.`, 'error');
       input?.focus();
+      return null;
+    }
+    return amount;
+  }
+
+  // A refusal Braintree says is not safe to retry hides the actions and keeps them
+  // disabled. Any other refusal can be tried again, so the row is made usable again.
+  function reportRefusal(entry, action, payload) {
+    const message = payload.error?.message || `Braintree did not complete ${action}.`;
+    if (payload.retrySafe === false || /do not retry/i.test(message)) {
+      hideActionControls(entry);
+      setStatus(entry, message, 'error');
+      // Keep every action disabled: the gateway outcome may be ambiguous,
+      // so a presenter must inspect the Control Panel before continuing.
       return;
     }
+    setStatus(entry, message, 'error');
+    setBusy(entry, false);
+  }
+
+  function reportSuccess(entry, action, payload) {
+    const warning = payload.audit?.persisted === false
+      ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
+      : '';
+    setStatus(entry, `${MerchantLabels.sentenceCase(action)} succeeded.${warning}`, warning ? 'error' : 'success');
+    if (warning) return;
+    window.location.reload();
+  }
+
+  async function performAction(entry, button) {
+    const eventId = entry.dataset.eventId;
+    const action = button.dataset.operation;
+    if (!eventId || !action) return;
+    const amount = amountForAction(entry, button);
+    if (amount === null) return;
 
     setBusy(entry, true);
     setStatus(entry, `Requesting ${action}…`);
@@ -134,9 +170,9 @@
           body: JSON.stringify(amount ? { amount } : {}),
         }
       );
+      // An unreadable reply means the outcome is unknown, so nothing may be retried.
       if (!readable) {
-        const controls = entry.querySelector('[data-action-controls]');
-        if (controls) controls.hidden = true;
+        hideActionControls(entry);
         setStatus(
           entry,
           'The action response was unreadable, so its outcome is unknown. Do not retry; inspect the Sandbox Control Panel first.',
@@ -145,29 +181,12 @@
         return;
       }
       if (!response.ok || payload.success !== true) {
-        const message = payload.error?.message || `Braintree did not complete ${action}.`;
-        if (payload.retrySafe === false || /do not retry/i.test(message)) {
-          const controls = entry.querySelector('[data-action-controls]');
-          if (controls) controls.hidden = true;
-          setStatus(entry, message, 'error');
-          // Keep every action disabled: the gateway outcome may be ambiguous,
-          // so a presenter must inspect the Control Panel before continuing.
-          return;
-        }
-        setStatus(entry, message, 'error');
-        setBusy(entry, false);
+        reportRefusal(entry, action, payload);
         return;
       }
-
-      const warning = payload.audit?.persisted === false
-        ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
-        : '';
-      setStatus(entry, `${MerchantLabels.sentenceCase(action)} succeeded.${warning}`, warning ? 'error' : 'success');
-      if (warning) return;
-      window.location.reload();
+      reportSuccess(entry, action, payload);
     } catch (error) {
-      const controls = entry.querySelector('[data-action-controls]');
-      if (controls) controls.hidden = true;
+      hideActionControls(entry);
       setStatus(
         entry,
         'The connection ended before the action result was confirmed. Do not retry; inspect the Sandbox Control Panel first.',

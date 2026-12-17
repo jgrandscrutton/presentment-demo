@@ -3,7 +3,7 @@
 // The merchant account and plan catalog for the connected gateway: discovery,
 // routing-policy overlay, the validated state the console reads, and refresh.
 // Created by console/startup.js and the verify scripts, then installed with
-// lib/catalog/runtime.js.
+// lib/catalog/runtime.js. The read-only accessors live in ./catalog-queries.js.
 
 const {
   discoverMerchantAccounts,
@@ -16,46 +16,16 @@ const {
   planWarning,
 } = require('../braintree/discover-plans');
 const { buildMerchantAccountCatalog } = require('./build-catalog');
-const { frozenCopy, deepFreeze } = require('./copies');
+const { deepFreeze } = require('./copies');
 const { emptyCatalogState } = require('./runtime');
-const {
-  CatalogUnavailableError,
-  MerchantAccountNotFoundError,
-} = require('./errors');
 const { loadRoutingPolicy, warning } = require('./policy');
 const { validateDemoRatesForCurrencies } = require('../money/demo-fx');
-const { SAFE_IDENTIFIER_PATTERN } = require('../values');
-
-class PlanCatalogUnavailableError extends CatalogUnavailableError {
-  constructor(message = 'The subscription plan catalog is unavailable.') {
-    super(message);
-    this.name = 'PlanCatalogUnavailableError';
-    this.code = 'PLAN_CATALOG_UNAVAILABLE';
-  }
-}
-
-// The message is plain English for the room; the raw plan ID travels as
-// technicalDetail in the API response only.
-class PlanNotFoundError extends Error {
-  constructor(planId) {
-    super('That subscription plan is not available any more. Refresh the page and choose a plan again.');
-    this.name = 'PlanNotFoundError';
-    this.code = 'PLAN_NOT_FOUND';
-    this.planId = planId;
-    this.technicalDetail = `Subscription plan ${planId} is not in the current catalog.`;
-  }
-}
-
-class PlanRouteMismatchError extends Error {
-  constructor(planId, currency) {
-    super('That subscription plan is not available for this route.');
-    this.name = 'PlanRouteMismatchError';
-    this.code = 'PLAN_ROUTE_MISMATCH';
-    this.planId = planId;
-    this.currency = currency;
-    this.technicalDetail = `Subscription plan ${planId} is not available for the ${currency} recurring route.`;
-  }
-}
+const {
+  PlanCatalogUnavailableError,
+  PlanNotFoundError,
+  PlanRouteMismatchError,
+  createCatalogQueries,
+} = require('./catalog-queries');
 
 function assertSandboxEnvironment(environment) {
   const normalized = typeof environment === 'string'
@@ -139,23 +109,6 @@ function eligiblePlansForCatalog(plans, accounts, warnings) {
   });
 }
 
-function requirePlanCurrency(currency) {
-  if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency.trim())) {
-    throw new TypeError('A valid three-letter plan currency is required.');
-  }
-  return currency.trim().toUpperCase();
-}
-
-function normalizePlanId(planId) {
-  if (
-    typeof planId !== 'string' ||
-    !SAFE_IDENTIFIER_PATTERN.test(planId.trim())
-  ) {
-    throw new TypeError('A valid subscription plan ID is required.');
-  }
-  return planId.trim();
-}
-
 function isoTimestamp(now) {
   const value = now();
   const date = value instanceof Date ? value : new Date(value);
@@ -163,6 +116,95 @@ function isoTimestamp(now) {
     throw new TypeError('Catalog clock returned an invalid date');
   }
   return date.toISOString();
+}
+
+// A policy the loader could not produce is treated as no policy, with a warning.
+async function loadPolicyForRefresh(policyLoader, gatewayMerchantId, policiesDirectory) {
+  try {
+    return await policyLoader({
+      merchantId: gatewayMerchantId,
+      ...(policiesDirectory ? { policiesDirectory } : {}),
+    });
+  } catch {
+    return {
+      policy: null,
+      warnings: [
+        warning(
+          'POLICY_LOAD_FAILED',
+          `The routing policy for gateway ${gatewayMerchantId} could not be loaded; automatic assignment is active.`
+        ),
+      ],
+    };
+  }
+}
+
+// The status the console shows for the routing policy file. A file that was
+// read but rejected by the catalog build keeps its reason; otherwise the
+// catalog's own status is used.
+function policyStatusFor(catalog, policyResult) {
+  if (catalog.policyStatus !== 'none') return catalog.policyStatus;
+  if (policyResult?.source === 'mismatch') return 'ignored';
+  if (['invalid', 'unreadable'].includes(policyResult?.source)) return 'rejected';
+  return 'none';
+}
+
+// Adds the plan warnings to `warnings` (in place) and returns the plan status.
+// A plan failure does not fail the refresh: one-time and merchant-managed
+// recurring demos still work without plans.
+async function discoverPlansFor(planDiscoverer, gateway, catalog, warnings) {
+  try {
+    const discoveryResult = normalizePlanDiscovery(await planDiscoverer(gateway));
+    warnings.push(...discoveryResult.warnings);
+    return {
+      status: 'ok',
+      error: null,
+      plans: eligiblePlansForCatalog(discoveryResult.plans, catalog.accounts, warnings),
+    };
+  } catch (error) {
+    const failure = safePlanFailure(error);
+    warnings.push(warning(
+      'PLAN_DISCOVERY_FAILED',
+      'Subscription plans could not be loaded; one-time and merchant-managed recurring demos remain available.'
+    ));
+    return { status: 'failed', error: failure, plans: [] };
+  }
+}
+
+function assertCatalogOptions({
+  environment,
+  merchantId,
+  discover,
+  planDiscoverer,
+  policyLoader,
+}) {
+  assertSandboxEnvironment(environment);
+  if (typeof merchantId !== 'string' || merchantId.trim() === '') {
+    throw new TypeError('A configured Braintree merchant ID is required');
+  }
+  if (
+    typeof discover !== 'function' ||
+    typeof planDiscoverer !== 'function' ||
+    typeof policyLoader !== 'function'
+  ) {
+    throw new TypeError('Catalog discovery and policy loader functions are required');
+  }
+}
+
+// Returns a function that starts run() only when no run is in flight. Every caller
+// that arrives during a run gets that same promise, so refreshes never overlap.
+function singleFlight(run) {
+  let inFlight = null;
+
+  return function runOrJoin() {
+    if (inFlight) return inFlight;
+
+    const current = run();
+    inFlight = current;
+    current.finally(() => {
+      if (inFlight === current) inFlight = null;
+    });
+    return current;
+  };
 }
 
 function createCatalogService({
@@ -175,135 +217,15 @@ function createCatalogService({
   policyLoader = loadRoutingPolicy,
   now = () => new Date(),
 } = {}) {
-  assertSandboxEnvironment(environment);
-  if (typeof merchantId !== 'string' || merchantId.trim() === '') {
-    throw new TypeError('A configured Braintree merchant ID is required');
-  }
-  if (
-    typeof discover !== 'function' ||
-    typeof planDiscoverer !== 'function' ||
-    typeof policyLoader !== 'function'
-  ) {
-    throw new TypeError('Catalog discovery and policy loader functions are required');
-  }
+  assertCatalogOptions({ environment, merchantId, discover, planDiscoverer, policyLoader });
 
   const gatewayMerchantId = merchantId.trim();
   let state = emptyCatalogState({ gatewayMerchantId });
-  let refreshPromise = null;
+  const queries = createCatalogQueries(() => state);
 
-  function getState() {
-    return frozenCopy(state);
-  }
-
-  function requireAvailableState() {
-    if (state.status !== 'ok') {
-      throw new CatalogUnavailableError(
-        state.error?.message || 'Merchant account discovery has not completed.'
-      );
-    }
-    return state;
-  }
-
-  function getMerchantAccounts() {
-    return frozenCopy(requireAvailableState().accounts);
-  }
-
-  function getPublicMerchantAccounts() {
-    return getMerchantAccounts();
-  }
-
-  function getMerchantAccountByKey(key) {
-    const account = requireAvailableState().accounts.find(
-      (candidate) => candidate.key === key
-    );
-    return account ? frozenCopy(account) : undefined;
-  }
-
-  function getMerchantAccountById(merchantAccountId) {
-    const account = requireAvailableState().accounts.find(
-      (candidate) => candidate.merchantAccountId === merchantAccountId
-    );
-    return account ? frozenCopy(account) : undefined;
-  }
-
-  function getDefaultMerchantAccount() {
-    const account = requireAvailableState().accounts.find(
-      (candidate) => candidate.isDefault
-    );
-    return account ? frozenCopy(account) : undefined;
-  }
-
-  function hasMerchantAccountId(merchantAccountId) {
-    return requireAvailableState().accounts.some(
-      (account) =>
-        account.merchantAccountId === merchantAccountId &&
-        account.status === 'active'
-    );
-  }
-
-  function assertMerchantAccountId(merchantAccountId) {
-    if (!hasMerchantAccountId(merchantAccountId)) {
-      throw new MerchantAccountNotFoundError(merchantAccountId);
-    }
-    return merchantAccountId;
-  }
-
-  function getPlans() {
-    return frozenCopy(requireAvailableState().plans);
-  }
-
-  function getPlansForCurrency(currency) {
-    const normalizedCurrency = requirePlanCurrency(currency);
-    return frozenCopy(
-      requireAvailableState().plans.filter(
-        (plan) => plan.currency === normalizedCurrency
-      )
-    );
-  }
-
-  function getPlanById(planId) {
-    const normalizedPlanId = normalizePlanId(planId);
-    const plan = requireAvailableState().plans.find(
-      (candidate) => candidate.id === normalizedPlanId
-    );
-    return plan ? frozenCopy(plan) : undefined;
-  }
-
-  function assertPlanForRoute(planId, currency) {
-    const availableState = requireAvailableState();
-    if (availableState.planDiscovery.status !== 'ok') {
-      throw new PlanCatalogUnavailableError(
-        availableState.planDiscovery.error?.message ||
-          'Subscription plan discovery has not completed.'
-      );
-    }
-
-    const normalizedPlanId = normalizePlanId(planId);
-    const normalizedCurrency = requirePlanCurrency(currency);
-    const plan = availableState.plans.find(
-      (candidate) => candidate.id === normalizedPlanId
-    );
-    if (!plan) throw new PlanNotFoundError(normalizedPlanId);
-    if (plan.currency !== normalizedCurrency) {
-      throw new PlanRouteMismatchError(normalizedPlanId, normalizedCurrency);
-    }
-
-    const hasRecurringRoute = availableState.accounts.some(
-      (account) =>
-        account.status === 'active' &&
-        account.currency === normalizedCurrency &&
-        account.paymentTypes.includes('recurring')
-    );
-    if (!hasRecurringRoute) {
-      throw new PlanRouteMismatchError(normalizedPlanId, normalizedCurrency);
-    }
-
-    return frozenCopy(plan);
-  }
-
-  async function runRefresh() {
-    // Clearing accounts before I/O makes refresh fail closed: callers can never
-    // route against a stale snapshot while new discovery is in flight.
+  // Clearing accounts before I/O makes refresh fail closed: callers can never
+  // route against a stale snapshot while new discovery is in flight.
+  function markRefreshInProgress() {
     state = emptyCatalogState({
       gatewayMerchantId,
       error: {
@@ -311,70 +233,41 @@ function createCatalogService({
         message: 'Merchant account discovery is in progress.',
       },
     });
+  }
+
+  async function discoverCatalog() {
+    const discoveredAccounts = await discover(gateway);
+    validateDemoRatesForCurrencies(
+      discoveredAccounts.map((account) => account.currency)
+    );
+    const policyResult = await loadPolicyForRefresh(
+      policyLoader,
+      gatewayMerchantId,
+      policiesDirectory
+    );
+    const catalog = buildMerchantAccountCatalog({
+      merchantId: gatewayMerchantId,
+      discoveredAccounts,
+      policy: policyResult?.policy || null,
+      warnings: Array.isArray(policyResult?.warnings)
+        ? policyResult.warnings
+        : [],
+    });
+    return { catalog, policyStatus: policyStatusFor(catalog, policyResult) };
+  }
+
+  async function runRefresh() {
+    markRefreshInProgress();
 
     try {
-      const discoveredAccounts = await discover(gateway);
-      validateDemoRatesForCurrencies(
-        discoveredAccounts.map((account) => account.currency)
-      );
-      let policyResult;
-
-      try {
-        policyResult = await policyLoader({
-          merchantId: gatewayMerchantId,
-          ...(policiesDirectory ? { policiesDirectory } : {}),
-        });
-      } catch {
-        policyResult = {
-          policy: null,
-          warnings: [
-            warning(
-              'POLICY_LOAD_FAILED',
-              `The routing policy for gateway ${gatewayMerchantId} could not be loaded; automatic assignment is active.`
-            ),
-          ],
-        };
-      }
-
-      const catalog = buildMerchantAccountCatalog({
-        merchantId: gatewayMerchantId,
-        discoveredAccounts,
-        policy: policyResult?.policy || null,
-        warnings: Array.isArray(policyResult?.warnings)
-          ? policyResult.warnings
-          : [],
-      });
-      const policyStatus = catalog.policyStatus === 'none'
-        ? policyResult?.source === 'mismatch'
-          ? 'ignored'
-          : ['invalid', 'unreadable'].includes(policyResult?.source)
-            ? 'rejected'
-            : 'none'
-        : catalog.policyStatus;
-
+      const { catalog, policyStatus } = await discoverCatalog();
       const combinedWarnings = [...catalog.warnings];
-      let plans = [];
-      let planDiscoveryStatus = 'ok';
-      let planDiscoveryError = null;
-      try {
-        const discoveryResult = normalizePlanDiscovery(
-          await planDiscoverer(gateway)
-        );
-        combinedWarnings.push(...discoveryResult.warnings);
-        plans = eligiblePlansForCatalog(
-          discoveryResult.plans,
-          catalog.accounts,
-          combinedWarnings
-        );
-      } catch (error) {
-        planDiscoveryStatus = 'failed';
-        planDiscoveryError = safePlanFailure(error);
-        combinedWarnings.push(warning(
-          'PLAN_DISCOVERY_FAILED',
-          'Subscription plans could not be loaded; one-time and merchant-managed recurring demos remain available.'
-        ));
-      }
-
+      const planDiscovery = await discoverPlansFor(
+        planDiscoverer,
+        gateway,
+        catalog,
+        combinedWarnings
+      );
       const discoveredAt = isoTimestamp(now);
 
       state = deepFreeze({
@@ -386,11 +279,11 @@ function createCatalogService({
         policyStatus,
         accounts: catalog.accounts,
         planDiscovery: {
-          status: planDiscoveryStatus,
-          discoveredAt: planDiscoveryStatus === 'ok' ? discoveredAt : null,
-          error: planDiscoveryError,
+          status: planDiscovery.status,
+          discoveredAt: planDiscovery.status === 'ok' ? discoveredAt : null,
+          error: planDiscovery.error,
         },
-        plans,
+        plans: planDiscovery.plans,
       });
     } catch (error) {
       state = emptyCatalogState({
@@ -400,34 +293,12 @@ function createCatalogService({
       });
     }
 
-    return getState();
-  }
-
-  function refresh() {
-    if (refreshPromise) return refreshPromise;
-
-    const currentRefresh = runRefresh();
-    refreshPromise = currentRefresh;
-    currentRefresh.finally(() => {
-      if (refreshPromise === currentRefresh) refreshPromise = null;
-    });
-    return currentRefresh;
+    return queries.getState();
   }
 
   return Object.freeze({
-    refresh,
-    getState,
-    getMerchantAccounts,
-    getPublicMerchantAccounts,
-    getMerchantAccountByKey,
-    getMerchantAccountById,
-    getDefaultMerchantAccount,
-    hasMerchantAccountId,
-    assertMerchantAccountId,
-    getPlans,
-    getPlansForCurrency,
-    getPlanById,
-    assertPlanForRoute,
+    refresh: singleFlight(runRefresh),
+    ...queries,
   });
 }
 

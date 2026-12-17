@@ -7,10 +7,8 @@ const path = require('node:path');
 const { createViewEngine } = require('../view-engine');
 const { CONSOLE_NAV } = require('../pages');
 
-const {
-  buildPaymentsViewModel,
-  createPaymentsRouter,
-} = require('../routes/payments');
+const { createPaymentsRouter } = require('../routes/payments');
+const { buildPaymentsViewModel } = require('../presentation/payments');
 
 const template = createViewEngine();
 
@@ -261,7 +259,7 @@ test('demo template keeps the routing workflow focused and keyboard discoverable
 });
 
 test('routing demo stylesheet exposes clean, accessible interaction contracts', () => {
-  const css = ['tokens.css', 'base.css', 'demo.css']
+  const css = ['tokens.css', 'base.css', 'payments.css']
     .map((name) => fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', name), 'utf8'))
     .join('\n');
 
@@ -387,10 +385,9 @@ test('demo template escapes discovered merchant account and gateway values', asy
 });
 
 test('demo runtime source contains no hard-coded merchant-account IDs', () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, '..', 'routes', 'payments.js'),
-    'utf8'
-  );
+  const source = ['routes/payments.js', 'presentation/payments.js']
+    .map((file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
+    .join('\n');
 
   for (const staticAccountId of ['paypal', 'paypal2', 'vmUSD', 'vmUSD2']) {
     assert.doesNotMatch(source, new RegExp(staticAccountId, 'i'));
@@ -514,7 +511,7 @@ test('the runner has no four-step bar and no lead line', async () => {
 test('runner fields are named by visible labels, and status glyphs are markup, not CSS content', async () => {
   const model = buildPaymentsViewModel(serviceWith());
   const html = await render(model);
-  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'demo.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'payments.css'), 'utf8');
 
   // The Amount label holds only "Amount"; the prefix and FX guidance are linked, not part of the name.
   assert.match(html, /<label for="amount">Amount<\/label>/);
@@ -655,7 +652,6 @@ test('the authorise-capture preset says it is captured in Activity, and no optio
 });
 
 test('the console sends the PayPal buyer country only on Sandbox', () => {
-  const { buildPaymentsViewModel } = require('../routes/payments');
   const unavailableCatalog = {
     getState() {
       throw new Error('discovery is unavailable in this test');
@@ -688,7 +684,7 @@ test('the runner starts with a neutral bank-check line, not a readiness claim', 
   assert.doesNotMatch(statusLine[1], /^Ready/);
   // The script sets the real line once the bank check is known.
   const script = fs.readFileSync(
-    path.join(__dirname, '..', 'public', 'scripts', 'demo.js'),
+    path.join(__dirname, '..', 'public', 'scripts', 'payments', 'card.js'),
     'utf8'
   );
   assert.match(script, /setThreeDSecureStatus\(readyBankCheckMessage\(\), 'ready'\)/);
@@ -707,7 +703,7 @@ test('no proof tables, More options or bank-check toggle remain, and Simulate th
   const html = await render(buildPaymentsViewModel(serviceWith()));
   assert.doesNotMatch(html, /id="card-proof"|id="three-d-secure-proof"|advanced-options|three-d-secure-optional-control|data-audience/);
 
-  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'demo.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'payments.css'), 'utf8');
   assert.match(
     css,
     /#demo-payment-form:not\(\[data-payment-method="paypal"\]\) \.expected-outcome-field \{\s*display: none !important;/

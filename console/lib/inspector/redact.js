@@ -225,6 +225,123 @@ function defineEnumerable(target, key, value) {
  * plain objects so raw Braintree SDK objects cannot enter the event store.
  * Circular references are represented by a marker rather than retained.
  */
+// Returned by redactLeaf for a value that has children to visit.
+const NOT_A_LEAF = Symbol('not a leaf');
+
+// Returns the redacted form of a value that needs no traversal, or NOT_A_LEAF.
+function redactLeaf(current) {
+  if (current === null) {
+    return null;
+  }
+
+  if (typeof current === 'string') {
+    return sanitizeString(current);
+  }
+
+  if (typeof current === 'number') {
+    if (!Number.isFinite(current)) {
+      return null;
+    }
+    return looksLikeCardNumber(current) ? REDACTED : current;
+  }
+
+  if (typeof current === 'boolean') {
+    return current;
+  }
+
+  if (typeof current === 'bigint') {
+    return current.toString();
+  }
+
+  if (current === undefined) {
+    return null;
+  }
+
+  if (typeof current === 'function' || typeof current === 'symbol') {
+    return UNSUPPORTED;
+  }
+
+  if (current instanceof Date) {
+    return Number.isNaN(current.getTime()) ? null : current.toISOString();
+  }
+
+  if (Buffer.isBuffer(current) || ArrayBuffer.isView(current) || current instanceof ArrayBuffer) {
+    return REDACTED;
+  }
+
+  if (current instanceof RegExp) {
+    return current.toString();
+  }
+
+  return NOT_A_LEAF;
+}
+
+// Copies an error's name, message and string or number code. The name and message
+// are sanitized as text; the code goes through the same visit as any value.
+function redactErrorFields(output, error, visitChild) {
+  defineEnumerable(output, 'name', sanitizeString(error.name));
+  defineEnumerable(output, 'message', sanitizeString(error.message));
+  if (typeof error.code === 'string' || typeof error.code === 'number') {
+    defineEnumerable(output, 'code', visitChild(error.code));
+  }
+}
+
+// Copies the own enumerable keys of a plain object. A sensitive key is replaced
+// without visiting its value; an accessor property is not invoked.
+function redactObjectKeys(output, current, visitChild) {
+  for (const key of Object.keys(current)) {
+    if (Object.prototype.hasOwnProperty.call(output, key)) {
+      continue;
+    }
+
+    if (isSensitiveKey(key)) {
+      defineEnumerable(output, key, REDACTED);
+      continue;
+    }
+
+    const descriptor = Object.getOwnPropertyDescriptor(current, key);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      defineEnumerable(output, key, UNSUPPORTED);
+      continue;
+    }
+
+    defineEnumerable(output, key, visitChild(descriptor.value));
+  }
+}
+
+// Visits the children of an array, Map, Set or object. A Map becomes a list of
+// [key, value] pairs and a Set becomes a list.
+function redactContainer(current, visitChild) {
+  if (Array.isArray(current)) {
+    return current.map((entry) => visitChild(entry));
+  }
+
+  if (current instanceof Map) {
+    return Array.from(current.entries(), ([key, entry]) => [
+      visitChild(key),
+      visitChild(entry),
+    ]);
+  }
+
+  if (current instanceof Set) {
+    return Array.from(current, (entry) => visitChild(entry));
+  }
+
+  const output = {};
+  if (current instanceof Error) {
+    redactErrorFields(output, current, visitChild);
+  }
+  redactObjectKeys(output, current, visitChild);
+  return output;
+}
+
+/**
+ * Return a JSON-safe, deeply redacted copy of a value.
+ *
+ * The source is never mutated. Class instances are deliberately flattened to
+ * plain objects so raw Braintree SDK objects cannot enter the event store.
+ * Circular references are represented by a marker rather than retained.
+ */
 function redact(value, options = {}) {
   const maxDepth = Number.isInteger(options.maxDepth) && options.maxDepth >= 0
     ? options.maxDepth
@@ -235,47 +352,9 @@ function redact(value, options = {}) {
       return TRUNCATED;
     }
 
-    if (current === null) {
-      return null;
-    }
-
-    if (typeof current === 'string') {
-      return sanitizeString(current);
-    }
-
-    if (typeof current === 'number') {
-      if (!Number.isFinite(current)) {
-        return null;
-      }
-      return looksLikeCardNumber(current) ? REDACTED : current;
-    }
-
-    if (typeof current === 'boolean') {
-      return current;
-    }
-
-    if (typeof current === 'bigint') {
-      return current.toString();
-    }
-
-    if (current === undefined) {
-      return null;
-    }
-
-    if (typeof current === 'function' || typeof current === 'symbol') {
-      return UNSUPPORTED;
-    }
-
-    if (current instanceof Date) {
-      return Number.isNaN(current.getTime()) ? null : current.toISOString();
-    }
-
-    if (Buffer.isBuffer(current) || ArrayBuffer.isView(current) || current instanceof ArrayBuffer) {
-      return REDACTED;
-    }
-
-    if (current instanceof RegExp) {
-      return current.toString();
+    const leaf = redactLeaf(current);
+    if (leaf !== NOT_A_LEAF) {
+      return leaf;
     }
 
     if (ancestors.has(current)) {
@@ -284,56 +363,7 @@ function redact(value, options = {}) {
 
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(current);
-
-    if (Array.isArray(current)) {
-      return current.map((entry) => visit(entry, nextAncestors, depth + 1));
-    }
-
-    if (current instanceof Map) {
-      return Array.from(current.entries(), ([key, entry]) => [
-        visit(key, nextAncestors, depth + 1),
-        visit(entry, nextAncestors, depth + 1),
-      ]);
-    }
-
-    if (current instanceof Set) {
-      return Array.from(current, (entry) => visit(entry, nextAncestors, depth + 1));
-    }
-
-    const output = {};
-
-    if (current instanceof Error) {
-      defineEnumerable(output, 'name', sanitizeString(current.name));
-      defineEnumerable(output, 'message', sanitizeString(current.message));
-      if (typeof current.code === 'string' || typeof current.code === 'number') {
-        defineEnumerable(output, 'code', visit(current.code, nextAncestors, depth + 1));
-      }
-    }
-
-    for (const key of Object.keys(current)) {
-      if (Object.prototype.hasOwnProperty.call(output, key)) {
-        continue;
-      }
-
-      if (isSensitiveKey(key)) {
-        defineEnumerable(output, key, REDACTED);
-        continue;
-      }
-
-      const descriptor = Object.getOwnPropertyDescriptor(current, key);
-      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
-        defineEnumerable(output, key, UNSUPPORTED);
-        continue;
-      }
-
-      defineEnumerable(
-        output,
-        key,
-        visit(descriptor.value, nextAncestors, depth + 1)
-      );
-    }
-
-    return output;
+    return redactContainer(current, (entry) => visit(entry, nextAncestors, depth + 1));
   }
 
   return visit(value, new Set(), 0);

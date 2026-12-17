@@ -1,17 +1,25 @@
 /*
- * Routing rules: a flat sign-in, then one editor. Page head, status, buttons,
- * surfaces and data tables come from base.css; this sheet only adds the
- * route-specific pieces.
+ * Routing rules page (/demo/routes): a flat sign-in, then one editor. Page head,
+ * status, buttons, surfaces and data tables come from base.css; this sheet only
+ * adds the route-specific pieces.
+ *
+ * Contents (search for the "----" headings):
+ *   Sign-in                 the presenter passcode row under the read-only map
+ *   Messages                the shared notice with its glyph
+ *   Status line             one quiet row under the page head
+ *   Route editor            currency rows, the read-only map and the save bar
+ *   Eligible accounts       the closed disclosure with its compact table
+ *   Restore                 the quiet section at the foot of the page
+ *   Narrow screens          tables stack and each control gets a label
  */
 
 /* ---- Sign-in ---- */
-
-/* Under the read-only map: one compact row, label above the field, button beside it. */
 
 .route-unlock {
   margin-top: var(--space-2);
 }
 
+/* One compact row under the read-only map: label above the field, button beside it. */
 .route-login-form {
   align-items: end;
   column-gap: var(--space-2);

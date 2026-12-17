@@ -1,5 +1,5 @@
-{{!-- Activity page (/demo/log): the payment list with its filters, and each row's proof and live operations. Rendered by console/routes/activity.js; demo-log.js runs the operations. --}}
-{{> console/head stylesheet="log" description="Durable routing, payment, and 3D Secure proof for the Braintree Sandbox demonstration."}}
+{{!-- Activity page (/demo/log): the payment list with its filters, and each row's proof and live operations. Rendered by console/routes/activity.js; activity.js runs the operations. --}}
+{{> console/head stylesheet="activity" description="Durable routing, payment, and 3D Secure proof for the Braintree Sandbox demonstration."}}
 <body class="routing-demo" data-catalog-available="{{catalogAvailable}}">
   {{> console/header current="log" skipHref="#main" skipLabel="Skip to activity"}}
 
@@ -140,6 +140,6 @@
   </main>
 
   {{> console/footer}}
-  <script src="/scripts/demo-log.js"></script>
+  <script src="/scripts/activity.js"></script>
 </body>
 </html>

@@ -58,17 +58,8 @@ async function runSubscriptionStart(deps, routeContext, {
   threeDSecureVerification,
   paymentMethodToken,
 }) {
-  const { decision, paymentMethod, safeRequest } = routeContext;
-  const vaultThreeDSecureVerification =
-    routeContext.vaultThreeDSecureVerification ||
-    vaultSetupThreeDSecureVerification(threeDSecureVerification);
-  const subscriptionThreeDSecureVerification =
-    subscriptionTransactionThreeDSecureVerification({
-      policy: decision.account.threeDSecurePolicy,
-      paymentMethod,
-    });
-  routeContext.vaultThreeDSecureVerification = vaultThreeDSecureVerification;
-  routeContext.threeDSecureVerification = subscriptionThreeDSecureVerification;
+  const { decision, paymentMethod } = routeContext;
+  const evidence = attachSubscriptionEvidence(routeContext, threeDSecureVerification);
   const result = await deps.gateway().createSubscription({
     merchantAccountId: decision.account.merchantAccountId,
     paymentMethodToken,
@@ -86,55 +77,27 @@ async function runSubscriptionStart(deps, routeContext, {
     'subscription'
   );
   const subscription = summarizeSubscription(result);
-  const subscriptionContext = {
-    scenarioId: safeRequest.scenarioId,
-    currency: decision.intent.currency,
-    merchantAccountId: decision.account.merchantAccountId,
-    amount: plan.price,
+  const { auditEventId, audit } = recordSubscriptionStart(deps, {
+    routeContext,
+    plan,
     customerId,
-    vaultEventId: vaultEvent.id,
-    planId: plan.id,
-    paymentMethod,
-    threeDSecureVerification: subscriptionThreeDSecureVerification,
-    vaultThreeDSecureVerification,
-  };
-  const { auditEventId, audit } = recordAuditEvent(
-    deps.logger,
-    'Subscription audit persistence error:',
-    () => appendSubscriptionEvent({
-      store: deps.store,
-      context: subscriptionContext,
-      result,
-      verification,
-      endpoint: 'recurring/start',
-    }),
-    'Braintree returned a subscription result, but the local audit event could not be saved. Do not retry or run a follow-up action.'
-  );
-  const payload = {
-    success: result?.success === true && verification.passed,
-    request: safeRequest,
-    route: publicDecision(decision),
-    recurringModel: routeContext.recurringModel,
-    transactionSource: null,
-    scheduleOwner: 'braintree',
-    vaultResult: vaultSummary,
+    vaultEvent,
+    evidence,
+    result,
+    verification,
+  });
+  const payload = buildSubscriptionStartPayload(deps, routeContext, {
+    result,
+    vaultSummary,
     vaultVerification,
-    threeDSecureVerification: subscriptionThreeDSecureVerification,
-    vaultThreeDSecureVerification,
+    evidence,
     subscription,
     verification,
-    controlPanelUrl: buildSandboxSubscriptionUrl(deps.merchantId, subscription?.id),
     auditEventId,
     audit,
-    retrySafe: false,
-  };
+  });
   if (result?.success !== true && !subscription) {
-    throw new ApiProblem(
-      422,
-      'BRAINTREE_SUBSCRIPTION_FAILED',
-      safeResultMessage(result, 'Braintree did not create the subscription.'),
-      payload
-    );
+    throw subscriptionStartFailure(result, payload);
   }
   if (!verification.passed) {
     throw new ApiProblem(
@@ -145,14 +108,110 @@ async function runSubscriptionStart(deps, routeContext, {
     );
   }
   if (result?.success !== true) {
-    throw new ApiProblem(
-      422,
-      'BRAINTREE_SUBSCRIPTION_FAILED',
-      safeResultMessage(result, 'Braintree did not create the subscription.'),
-      payload
-    );
+    throw subscriptionStartFailure(result, payload);
   }
   return payload;
+}
+
+// Records the subscription's 3D Secure evidence on the route context. The
+// subscription's own claim is the transaction-level one, and the vault keeps its
+// setup evidence. Returns both so the payload and audit event use the same values.
+function attachSubscriptionEvidence(routeContext, threeDSecureVerification) {
+  const { decision, paymentMethod } = routeContext;
+  const vaultThreeDSecureVerification =
+    routeContext.vaultThreeDSecureVerification ||
+    vaultSetupThreeDSecureVerification(threeDSecureVerification);
+  const subscriptionThreeDSecureVerification =
+    subscriptionTransactionThreeDSecureVerification({
+      policy: decision.account.threeDSecurePolicy,
+      paymentMethod,
+    });
+  routeContext.vaultThreeDSecureVerification = vaultThreeDSecureVerification;
+  routeContext.threeDSecureVerification = subscriptionThreeDSecureVerification;
+  return {
+    threeDSecureVerification: subscriptionThreeDSecureVerification,
+    vaultThreeDSecureVerification,
+  };
+}
+
+// Writes the subscription event. A failed write is reported in the payload,
+// because Braintree has already created the subscription.
+function recordSubscriptionStart({ store, logger }, {
+  routeContext,
+  plan,
+  customerId,
+  vaultEvent,
+  evidence,
+  result,
+  verification,
+}) {
+  const { decision, paymentMethod, safeRequest } = routeContext;
+  const subscriptionContext = {
+    scenarioId: safeRequest.scenarioId,
+    currency: decision.intent.currency,
+    merchantAccountId: decision.account.merchantAccountId,
+    amount: plan.price,
+    customerId,
+    vaultEventId: vaultEvent.id,
+    planId: plan.id,
+    paymentMethod,
+    threeDSecureVerification: evidence.threeDSecureVerification,
+    vaultThreeDSecureVerification: evidence.vaultThreeDSecureVerification,
+  };
+  return recordAuditEvent(
+    logger,
+    'Subscription audit persistence error:',
+    () => appendSubscriptionEvent({
+      store,
+      context: subscriptionContext,
+      result,
+      verification,
+      endpoint: 'recurring/start',
+    }),
+    'Braintree returned a subscription result, but the local audit event could not be saved. Do not retry or run a follow-up action.'
+  );
+}
+
+function buildSubscriptionStartPayload({ merchantId }, routeContext, {
+  result,
+  vaultSummary,
+  vaultVerification,
+  evidence,
+  subscription,
+  verification,
+  auditEventId,
+  audit,
+}) {
+  const { decision, safeRequest } = routeContext;
+  return {
+    success: result?.success === true && verification.passed,
+    request: safeRequest,
+    route: publicDecision(decision),
+    recurringModel: routeContext.recurringModel,
+    transactionSource: null,
+    scheduleOwner: 'braintree',
+    vaultResult: vaultSummary,
+    vaultVerification,
+    threeDSecureVerification: evidence.threeDSecureVerification,
+    vaultThreeDSecureVerification: evidence.vaultThreeDSecureVerification,
+    subscription,
+    verification,
+    controlPanelUrl: buildSandboxSubscriptionUrl(merchantId, subscription?.id),
+    auditEventId,
+    audit,
+    retrySafe: false,
+  };
+}
+
+// A subscription Braintree did not create. The message is Braintree's own
+// summary when it has one.
+function subscriptionStartFailure(result, payload) {
+  return new ApiProblem(
+    422,
+    'BRAINTREE_SUBSCRIPTION_FAILED',
+    safeResultMessage(result, 'Braintree did not create the subscription.'),
+    payload
+  );
 }
 
 module.exports = {

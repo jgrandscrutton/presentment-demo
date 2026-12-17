@@ -3,7 +3,7 @@
  * to the function that handles it, places the inspector beside the form on wide
  * screens, and runs the first route check (or the deep-linked preset). A classic
  * script loaded last by console/views/payments.hbs, after every other payments/
- * script and demo.js. It does nothing on a page without the payment form.
+ * script, card.js included. It does nothing on a page without the payment form.
  */
 (() => {
   'use strict';

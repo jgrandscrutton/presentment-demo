@@ -3,7 +3,7 @@
 // Chooses the one merchant account that takes a payment intent (currency and
 // payment type), and writes the trace that explains each account's outcome. The
 // trace is plain English in `why` and raw text in `technicalWhy`. Used by
-// ../intent.js, the scenario and recurring code, and routes/payments.js.
+// ../intent.js, the scenario and recurring code, and presentation/payments.js.
 
 const { DEFAULT_PAYMENT_METHODS } = require('../payment-methods');
 const { PAYMENT_TYPES } = require('../payments/payment-types');
@@ -181,79 +181,51 @@ function resolveRoute(intent, catalog) {
   }
 
   const { normalized, errors } = validateIntent(intent);
-
   if (errors.length > 0) {
-    const reason = `Invalid routing intent: ${errors.join('; ')}.`;
-    return {
-      matched: false,
-      intent: normalized,
-      account: null,
-      reason,
-      technicalReason: reason,
-      trace: invalidIntentTrace(catalog, reason),
-    };
+    return invalidIntentResult(catalog, normalized, errors);
   }
 
+  // The first eligible account wins. The trace is built in catalog order, so
+  // the search state is shared across the entries while they are built.
+  const search = {
+    normalized,
+    typeLabel: describePaymentType(normalized.paymentType),
+    matchedAccount: null,
+  };
+  const trace = catalog.map((account, index) => traceEntry(account, index, search));
+
+  if (!search.matchedAccount) {
+    const reason = `No active merchant account is configured for ${normalized.currency} ${search.typeLabel} payments.`;
+    return unmatchedResult(normalized, reason, trace);
+  }
+  return matchedResult(search.matchedAccount, normalized, trace);
+}
+
+function invalidIntentResult(catalog, normalized, errors) {
+  const reason = `Invalid routing intent: ${errors.join('; ')}.`;
+  return {
+    matched: false,
+    intent: normalized,
+    account: null,
+    reason,
+    technicalReason: reason,
+    trace: invalidIntentTrace(catalog, reason),
+  };
+}
+
+function unmatchedResult(normalized, reason, trace) {
+  return {
+    matched: false,
+    intent: normalized,
+    account: null,
+    reason,
+    technicalReason: reason,
+    trace,
+  };
+}
+
+function matchedResult(matchedAccount, normalized, trace) {
   const typeLabel = describePaymentType(normalized.paymentType);
-  let matchedAccount = null;
-  const trace = catalog.map((account, index) => {
-    const accountId = traceAccountId(account, index);
-    const name = account && typeof account === 'object' && !Array.isArray(account)
-      ? accountDisplayName(account)
-      : `Catalog entry ${index + 1}`;
-    const skipped = (why, technicalWhy) => ({
-      account: accountId,
-      merchantAccountId: accountId,
-      accountLabel: name,
-      result: 'skipped',
-      why,
-      technicalWhy,
-    });
-
-    if (!account || typeof account !== 'object' || Array.isArray(account)) {
-      return skipped(
-        `Skipped ${name}: its catalog entry is invalid`,
-        'catalog entry is invalid'
-      );
-    }
-
-    const ineligible = ineligibility(account, name, normalized, typeLabel);
-    if (ineligible) return skipped(ineligible.why, ineligible.technicalWhy);
-
-    if (matchedAccount) {
-      const matchedName = accountDisplayName(matchedAccount);
-      return skipped(
-        `Skipped ${name}: ${matchedName} already takes ${normalized.currency} ${typeLabel} payments`,
-        `route already matched ${matchedAccount.merchantAccountId}`
-      );
-    }
-
-    matchedAccount = account;
-    return {
-      account: accountId,
-      merchantAccountId: accountId,
-      accountLabel: name,
-      result: 'matched',
-      threeDSecurePolicy: account.threeDSecurePolicy,
-      why: `Matched ${name}: it takes ${normalized.currency} ${typeLabel} payments. ${matchBasis(account, normalized.paymentType)}`,
-      technicalWhy:
-        account.routingReasons?.[normalized.paymentType] ||
-        `Matched by merchant policy: ${normalized.currency} + ${typeLabel}`,
-    };
-  });
-
-  if (!matchedAccount) {
-    const reason = `No active merchant account is configured for ${normalized.currency} ${typeLabel} payments.`;
-    return {
-      matched: false,
-      intent: normalized,
-      account: null,
-      reason,
-      technicalReason: reason,
-      trace,
-    };
-  }
-
   const matchedName = accountDisplayName(matchedAccount);
   const technicalReason =
     matchedAccount.routingReasons?.[normalized.paymentType] ||
@@ -267,6 +239,61 @@ function resolveRoute(intent, catalog) {
     technicalReason,
     trace,
   };
+}
+
+// One trace entry, in catalog order. The first account that passes every check
+// is recorded on `search` as the match; later eligible accounts are skipped.
+function traceEntry(account, index, search) {
+  const { normalized, typeLabel } = search;
+  const accountId = traceAccountId(account, index);
+  const name = isCatalogObject(account)
+    ? accountDisplayName(account)
+    : `Catalog entry ${index + 1}`;
+
+  if (!isCatalogObject(account)) {
+    return skippedEntry(accountId, name, `Skipped ${name}: its catalog entry is invalid`, 'catalog entry is invalid');
+  }
+
+  const ineligible = ineligibility(account, name, normalized, typeLabel);
+  if (ineligible) return skippedEntry(accountId, name, ineligible.why, ineligible.technicalWhy);
+
+  if (search.matchedAccount) {
+    const matchedName = accountDisplayName(search.matchedAccount);
+    return skippedEntry(
+      accountId,
+      name,
+      `Skipped ${name}: ${matchedName} already takes ${normalized.currency} ${typeLabel} payments`,
+      `route already matched ${search.matchedAccount.merchantAccountId}`
+    );
+  }
+
+  search.matchedAccount = account;
+  return {
+    account: accountId,
+    merchantAccountId: accountId,
+    accountLabel: name,
+    result: 'matched',
+    threeDSecurePolicy: account.threeDSecurePolicy,
+    why: `Matched ${name}: it takes ${normalized.currency} ${typeLabel} payments. ${matchBasis(account, normalized.paymentType)}`,
+    technicalWhy:
+      account.routingReasons?.[normalized.paymentType] ||
+      `Matched by merchant policy: ${normalized.currency} + ${typeLabel}`,
+  };
+}
+
+function skippedEntry(accountId, name, why, technicalWhy) {
+  return {
+    account: accountId,
+    merchantAccountId: accountId,
+    accountLabel: name,
+    result: 'skipped',
+    why,
+    technicalWhy,
+  };
+}
+
+function isCatalogObject(account) {
+  return Boolean(account) && typeof account === 'object' && !Array.isArray(account);
 }
 
 module.exports = {

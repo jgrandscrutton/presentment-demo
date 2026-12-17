@@ -115,6 +115,7 @@
     });
     return quoteWork;
   }
+  // ---- Braintree answer and completion ----
   // Braintree's answer as the server reports it. Unknown statuses use the plain fallback line.
   function braintreeAnswer(status) {
     if (!status) return { title: 'Payment approved', business: 'Braintree approved the payment.', kind: 'success' };
@@ -144,6 +145,7 @@
     if (options.redirect !== false) window.location.assign(result.redirect);
     return result;
   }
+  // ---- 3D Secure ----
   function getThreeDSecure() {
     threeDSecurePromise ||= braintree.threeDSecure.create({ client, version: 2 });
     return threeDSecurePromise;
@@ -167,6 +169,7 @@
     if (!shifted) throw new Error('Card authentication was not completed. Please try again.');
     return verified.nonce;
   }
+  // ---- Pay Later messages ----
   // A message is rebuilt when its amount changes, not updated in place: the old one is closed and cleared first, so no stale amount stays on screen.
   const messageInstances = new Map(), messageAmounts = new Map(), messageVersions = new Map();
   const MESSAGE_WAIT_MS = 8000;
@@ -233,6 +236,7 @@
     const label = container?.querySelector('[data-express-label]');
     if (label) label.hidden = false;
   }
+  // ---- PayPal ----
   async function setupWallet() {
     // Braintree's returning-customer option: one-time pages only, and only when the server found a saved PayPal account.
     const returning = oneTime && tokenData?.returningPayPal === true;
@@ -245,6 +249,10 @@
     // No amount in the SDK dataAttributes, by decision. The SDK script loads once per page, before the quote amount is known, and a storage or colour change would leave a stale amount. The order amount is sent with createPayment at click time, from activeQuote.paymentOptions.
     await wallet.loadPayPalSDK(buyerCountry ? { ...sdkOptions, 'buyer-country': buyerCountry } : sdkOptions);
     renderMessages().catch(() => {});
+    await renderPayPalButtons(wallet, returning);
+  }
+  // The PayPal buttons: one per funding source that this device can use. PayPal Pay Later is offered on one-time pages only.
+  async function renderPayPalButtons(wallet, returning) {
     const root = container?.querySelector('[data-paypal-buttons]');
     if (!root) return;
     const sources = recurring ? [paypal.FUNDING.PAYPAL] : [paypal.FUNDING.PAYPAL, paypal.FUNDING.PAYLATER];
@@ -284,6 +292,7 @@
     if (shown.includes(paypal.FUNDING.PAYLATER)) narrate({ title: 'Pay Later available', business: 'PayPal Pay Later is available for this order.', kind: 'done' });
     updateControls();
   }
+  // ---- Cards ----
   // The shopper sees one plain line for each kind of card error.
   const CARD_ERRORS = { HOSTED_FIELDS_FIELDS_EMPTY: 'Enter your card details to continue.', HOSTED_FIELDS_FIELDS_INVALID: 'Check your card details and try again.' };
   async function tokenizeCard(fields) {
@@ -340,6 +349,7 @@
     const today = Number(activeQuote?.amount) > 0;
     cardButton.textContent = today ? `Start plan · ${poundsLabel(activeQuote.amount)} today` : 'Start plan';
   }
+  // ---- Saved methods ----
   async function setupSavedMethods() {
     const root = container?.querySelector('[data-saved-methods]');
     if (!root) return;
@@ -367,6 +377,7 @@
     };
     root.append(select, button); updateControls(); revealExpress();
   }
+  // ---- Apple Pay ----
   async function setupApplePay() {
     const root = container?.querySelector('[data-express-wallets]');
     if (!root || !window.ApplePaySession || location.protocol !== 'https:' || !ApplePaySession.canMakePayments()) return;
@@ -395,6 +406,7 @@
     root.appendChild(button); updateControls(); revealExpress();
     narrate({ title: 'Apple Pay ready', business: 'Apple Pay is available on this device.', kind: 'done' });
   }
+  // ---- Google Pay ----
   async function setupGooglePay() {
     const root = container?.querySelector('[data-express-wallets]');
     if (!root || !window.isSecureContext) return;
@@ -425,6 +437,7 @@
     button.dataset.walletAction = ''; root.appendChild(button); updateControls(); revealExpress();
     narrate({ title: 'Google Pay ready', business: 'Google Pay is available in this browser.', kind: 'done' });
   }
+  // ---- Pay by bank ----
   // Pay by bank (iDEAL and Bancontact). The section shows only when the quote has a local-payment amount AND Braintree's local payment client loads.
   async function renderLocalPayments() {
     const root = container?.querySelector('[data-local-payments]');
@@ -501,6 +514,7 @@
     catch (error) { feedback.textContent = error.message; freeze(false); }
   }
 
+  // ---- Start-up ----
   try {
     if (!window.braintree) throw new Error('Payment scripts could not load. Check your connection and refresh.');
     if (container) {

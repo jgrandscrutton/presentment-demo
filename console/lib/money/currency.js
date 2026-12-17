@@ -85,6 +85,21 @@ function invalidAmount(currency, decimalPlaces, range, code, message) {
   });
 }
 
+// The valid counterpart of invalidAmount. Callers pass the range the amount
+// was checked against, which for a Sandbox outcome is a single exact value.
+function validAmount(amount, currency, decimalPlaces, { minimum, maximum }) {
+  return Object.freeze({
+    valid: true,
+    amount,
+    currency,
+    decimalPlaces,
+    minimum,
+    maximum,
+    code: null,
+    message: null,
+  });
+}
+
 // Trims strings and stringifies finite numbers; anything else becomes ''.
 function amountText(value) {
   if (typeof value === 'string') return value.trim();
@@ -104,6 +119,21 @@ function textToMinorUnits(text, decimalPlaces) {
   );
 }
 
+// The wording for a text amount that does not match the currency's precision.
+function amountFormatMessage(currency, decimalPlaces) {
+  return decimalPlaces === 0
+    ? `Enter a whole-number amount for ${currency}; decimal points are not allowed.`
+    : `Enter an amount for ${currency} with no more than two decimal places.`;
+}
+
+// A demo amount is between one minor unit and the currency's maximum.
+function isWithinDemoLimits(units, decimalPlaces) {
+  const maximumUnits = decimalPlaces === 0
+    ? ZERO_DECIMAL_MAXIMUM_UNITS
+    : TWO_DECIMAL_MAXIMUM_MINOR_UNITS;
+  return units >= 1n && units <= maximumUnits;
+}
+
 function validateCanonicalAmount(rawAmount, currency) {
   const normalizedCurrency = normalizeCurrencyCode(currency);
   const range = getCurrencyAmountRange(normalizedCurrency);
@@ -121,26 +151,17 @@ function validateCanonicalAmount(rawAmount, currency) {
   }
 
   if (!amountPatternFor(decimalPlaces).test(text)) {
-    const message = decimalPlaces === 0
-      ? `Enter a whole-number amount for ${normalizedCurrency}; decimal points are not allowed.`
-      : `Enter an amount for ${normalizedCurrency} with no more than two decimal places.`;
-
     return invalidAmount(
       normalizedCurrency,
       decimalPlaces,
       range,
       'AMOUNT_FORMAT_INVALID',
-      message
+      amountFormatMessage(normalizedCurrency, decimalPlaces)
     );
   }
 
   const units = textToMinorUnits(text, decimalPlaces);
-  const minimumUnits = 1n;
-  const maximumUnits = decimalPlaces === 0
-    ? ZERO_DECIMAL_MAXIMUM_UNITS
-    : TWO_DECIMAL_MAXIMUM_MINOR_UNITS;
-
-  if (units < minimumUnits || units > maximumUnits) {
+  if (!isWithinDemoLimits(units, decimalPlaces)) {
     return invalidAmount(
       normalizedCurrency,
       decimalPlaces,
@@ -150,16 +171,7 @@ function validateCanonicalAmount(rawAmount, currency) {
     );
   }
 
-  return Object.freeze({
-    valid: true,
-    amount: formatMinorUnits(units, decimalPlaces),
-    currency: normalizedCurrency,
-    decimalPlaces,
-    minimum: range.minimum,
-    maximum: range.maximum,
-    code: null,
-    message: null,
-  });
+  return validAmount(formatMinorUnits(units, decimalPlaces), normalizedCurrency, decimalPlaces, range);
 }
 
 function parsePositiveDecimal(value, name) {
@@ -286,6 +298,7 @@ function getCurrencySymbol(currency, locale = 'en-GB') {
 module.exports = {
   BRAINTREE_ZERO_DECIMAL_CURRENCIES,
   DECIMAL_PATTERN,
+  amountFormatMessage,
   amountPatternFor,
   amountText,
   divideRoundHalfUp,
@@ -300,5 +313,6 @@ module.exports = {
   parsePositiveDecimal,
   textToMinorUnits,
   toMinorUnits,
+  validAmount,
   validateCanonicalAmount,
 };

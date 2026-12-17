@@ -142,6 +142,66 @@ async function copyIfAbsent(source, target) {
 
 const MIGRATION_MARKER = '.legacy-state-imported';
 
+// The files to import, each with its source, target and the name the marker records:
+// the routing policy and its baseline for this merchant account, then the evidence log.
+function legacyImports({
+  merchantId,
+  legacyPoliciesDirectory,
+  policiesDirectory,
+  legacyEventsFile,
+  eventsFile,
+}) {
+  const imports = [];
+  if (typeof merchantId === 'string' && SAFE_IDENTIFIER_PATTERN.test(merchantId)) {
+    for (const filename of [`${merchantId}.json`, `${merchantId}.presenter-baseline.json`]) {
+      imports.push({
+        source: path.join(legacyPoliciesDirectory, filename),
+        target: path.join(policiesDirectory, filename),
+        name: filename,
+      });
+    }
+  }
+  imports.push({ source: legacyEventsFile, target: eventsFile, name: path.basename(eventsFile) });
+  return imports;
+}
+
+// A file whose target already exists is kept as it is and recorded as skipped,
+// so the marker shows what was not imported.
+async function importLegacyFiles(imports) {
+  const copied = [];
+  const skipped = [];
+  for (const { source, target, name } of imports) {
+    if (await copyIfAbsent(source, target)) {
+      copied.push(name);
+    } else if (await fileExists(source)) {
+      skipped.push(name);
+    }
+  }
+  return { copied, skipped };
+}
+
+// Written even when nothing was copied, so the import never runs again.
+async function writeMigrationMarker(marker, dataDirectory, copied, skipped) {
+  await fs.mkdir(dataDirectory, { recursive: true, mode: 0o700 });
+  const skippedNote = skipped.length > 0 ? ` skipped (already present): ${skipped.join(' ')}` : '';
+  await fs.writeFile(
+    marker,
+    `${new Date().toISOString()} ${copied.join(' ')}${skippedNote}\n`,
+    { mode: 0o600 }
+  );
+}
+
+function reportMigration(logger, dataDirectory, copied, skipped) {
+  if (copied.length > 0) {
+    logger.log?.(`Imported existing console state (${copied.join(', ')}) into ${dataDirectory}.`);
+  }
+  if (skipped.length > 0) {
+    logger.warn?.(
+      `Kept existing console state in ${dataDirectory}, not overwritten: ${skipped.join(', ')}.`
+    );
+  }
+}
+
 /**
  * Earlier builds kept the presenter's routing policy (and its baseline) in
  * config/routing-policies/ and the evidence log in data/runtime/events.json.
@@ -162,43 +222,15 @@ async function migrateLegacyState({
   const marker = path.join(dataDirectory, MIGRATION_MARKER);
   if (await fileExists(marker)) return [];
 
-  const copied = [];
-  const skipped = [];
-  // A file whose target already exists is kept as it is and recorded, so the
-  // marker shows what was not imported. The marker is still written.
-  const importFile = async (source, target, name) => {
-    if (await copyIfAbsent(source, target)) {
-      copied.push(name);
-    } else if (await fileExists(source)) {
-      skipped.push(name);
-    }
-  };
-  if (typeof merchantId === 'string' && SAFE_IDENTIFIER_PATTERN.test(merchantId)) {
-    for (const filename of [`${merchantId}.json`, `${merchantId}.presenter-baseline.json`]) {
-      await importFile(
-        path.join(legacyPoliciesDirectory, filename),
-        path.join(policiesDirectory, filename),
-        filename
-      );
-    }
-  }
-  await importFile(legacyEventsFile, eventsFile, path.basename(eventsFile));
-
-  await fs.mkdir(dataDirectory, { recursive: true, mode: 0o700 });
-  const skippedNote = skipped.length > 0 ? ` skipped (already present): ${skipped.join(' ')}` : '';
-  await fs.writeFile(
-    marker,
-    `${new Date().toISOString()} ${copied.join(' ')}${skippedNote}\n`,
-    { mode: 0o600 }
-  );
-  if (copied.length > 0) {
-    logger.log?.(`Imported existing console state (${copied.join(', ')}) into ${dataDirectory}.`);
-  }
-  if (skipped.length > 0) {
-    logger.warn?.(
-      `Kept existing console state in ${dataDirectory}, not overwritten: ${skipped.join(', ')}.`
-    );
-  }
+  const { copied, skipped } = await importLegacyFiles(legacyImports({
+    merchantId,
+    legacyPoliciesDirectory,
+    policiesDirectory,
+    legacyEventsFile,
+    eventsFile,
+  }));
+  await writeMigrationMarker(marker, dataDirectory, copied, skipped);
+  reportMigration(logger, dataDirectory, copied, skipped);
   return copied;
 }
 

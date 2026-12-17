@@ -1,5 +1,16 @@
-/* Readiness check: a checklist first, then flat detail sections. Shared
-   components (page head, status, surface, data-table, notice) live in base.css. */
+/*
+ * Readiness page (/demo/preflight): a checklist first, then flat detail sections.
+ * Shared components (page head, status, surface, data-table, notice) live in base.css.
+ *
+ * Contents (search for the "----" headings):
+ *   Page and refresh        the page wrapper and the refresh control
+ *   Checklist               the five checks, one row each
+ *   Detail sections         flat sections for accounts, webhooks and warnings
+ *   Reset demo              the quiet reset at the foot of the page
+ *   Narrow screens          stacked checks below 820px
+ */
+
+/* ---- Page and refresh ---- */
 
 .preflight-page {
   padding-bottom: var(--space-7);
@@ -28,7 +39,9 @@
   margin-right: var(--space-1);
 }
 
-/* The five checks: one row each, glyph and label, one-line detail, a link. */
+/* ---- Checklist: the five checks ---- */
+
+/* One row each: glyph and label, one-line detail, a link. */
 .preflight-checklist {
   margin-top: var(--space-2);
 }
@@ -75,7 +88,7 @@
   min-height: 44px;
 }
 
-/* Detail sections: flat, separated by space rather than boxes. */
+/* ---- Detail sections: flat, separated by space rather than boxes ---- */
 .preflight-section {
   margin-top: var(--space-5);
 }
@@ -187,7 +200,7 @@
   font-weight: 500;
 }
 
-/* Reset demo: quiet, at the bottom, with a confirm step before the danger button. */
+/* ---- Reset demo: quiet, at the bottom, with a confirm step before the danger button ---- */
 .preflight-reset {
   border-top: 1px solid var(--color-border);
   margin-top: var(--space-6);
@@ -236,7 +249,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Narrow screens: the checklist stacks, tables scroll inside their wrapper. */
+/* ---- Narrow screens: the checklist stacks, tables scroll inside their wrapper ---- */
 @media (max-width: 820px) {
   .preflight-check {
     grid-template-columns: minmax(0, 1fr) auto;

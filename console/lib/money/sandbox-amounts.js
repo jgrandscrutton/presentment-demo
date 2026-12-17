@@ -5,6 +5,7 @@
 // Used by the demo scenarios, one-time payments and the payment configuration.
 
 const {
+  amountFormatMessage,
   amountText,
   fromMinorUnits,
   getCurrencyAmountRange,
@@ -12,6 +13,7 @@ const {
   invalidAmount,
   normalizeCurrencyCode,
   toMinorUnits,
+  validAmount,
   validateCanonicalAmount,
 } = require('./currency');
 
@@ -57,6 +59,8 @@ function getSandboxOutcomeAmount(currency, expectedOutcome) {
     : `${configuredAmount}.00`;
 }
 
+// Approved payments are checked against the normal demo range. The other
+// outcomes must use their exact Braintree trigger amount.
 function validateDemoPaymentAmount(
   rawAmount,
   currency,
@@ -66,7 +70,10 @@ function validateDemoPaymentAmount(
   if (expectedOutcome === 'approved') {
     return validateCanonicalAmount(rawAmount, normalizedCurrency);
   }
+  return validateSandboxOutcomeAmount(rawAmount, normalizedCurrency, expectedOutcome);
+}
 
+function validateSandboxOutcomeAmount(rawAmount, normalizedCurrency, expectedOutcome) {
   const range = getCurrencyAmountRange(normalizedCurrency);
   const { decimalPlaces } = range;
   if (!Object.hasOwn(SANDBOX_OUTCOME_AMOUNTS, expectedOutcome)) {
@@ -84,16 +91,17 @@ function validateDemoPaymentAmount(
     minimum: expectedAmount,
     maximum: expectedAmount,
   };
+  const invalid = (code, message) => invalidAmount(
+    normalizedCurrency,
+    decimalPlaces,
+    sandboxRange,
+    code,
+    message
+  );
   const text = amountText(rawAmount);
 
   if (!text) {
-    return invalidAmount(
-      normalizedCurrency,
-      decimalPlaces,
-      sandboxRange,
-      'AMOUNT_REQUIRED',
-      'Enter an amount.'
-    );
+    return invalid('AMOUNT_REQUIRED', 'Enter an amount.');
   }
 
   let normalizedAmount;
@@ -103,39 +111,23 @@ function validateDemoPaymentAmount(
       normalizedCurrency
     );
   } catch (error) {
-    const message = decimalPlaces === 0
-      ? `Enter a whole-number amount for ${normalizedCurrency}; decimal points are not allowed.`
-      : `Enter an amount for ${normalizedCurrency} with no more than two decimal places.`;
-    return invalidAmount(
-      normalizedCurrency,
-      decimalPlaces,
-      sandboxRange,
+    return invalid(
       'AMOUNT_FORMAT_INVALID',
-      error instanceof RangeError ? 'Enter an amount greater than zero.' : message
+      error instanceof RangeError
+        ? 'Enter an amount greater than zero.'
+        : amountFormatMessage(normalizedCurrency, decimalPlaces)
     );
   }
 
   if (normalizedAmount !== expectedAmount) {
-    return invalidAmount(
-      normalizedCurrency,
-      decimalPlaces,
-      sandboxRange,
+    return invalid(
       'SANDBOX_AMOUNT_MISMATCH',
       `${SANDBOX_EXPECTED_OUTCOMES[expectedOutcome].label} uses exactly ` +
         `${expectedAmount} ${normalizedCurrency} in the Braintree Sandbox.`
     );
   }
 
-  return Object.freeze({
-    valid: true,
-    amount: expectedAmount,
-    currency: normalizedCurrency,
-    decimalPlaces,
-    minimum: expectedAmount,
-    maximum: expectedAmount,
-    code: null,
-    message: null,
-  });
+  return validAmount(expectedAmount, normalizedCurrency, decimalPlaces, sandboxRange);
 }
 
 module.exports = {

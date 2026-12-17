@@ -43,34 +43,15 @@ function normalizeThreeDSecureOverlay(entry, merchantAccountId, currency, warnin
   return THREE_D_SECURE_REQUIRED;
 }
 
-function normalizeOverlayEntry(
-  entry,
-  merchantAccountId,
-  currency,
-  warnings,
-  threeDSecurePolicy
-) {
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-    warnings.push(
-      plainWarning(
-        'POLICY_ENTRY_INVALID',
-        'A routing rule entry is invalid, and it was ignored.',
-        `The routing policy entry for ${merchantAccountId} is invalid and was ignored.`
-      )
-    );
-    return null;
-  }
+function labelFrom(entry) {
+  return typeof entry.label === 'string' && entry.label.trim() !== ''
+    ? entry.label.trim()
+    : null;
+}
 
-  const normalized = {
-    label:
-      typeof entry.label === 'string' && entry.label.trim() !== ''
-        ? entry.label.trim()
-        : null,
-    paymentTypes: [],
-    paymentMethods: [...DEFAULT_PAYMENT_METHODS],
-    threeDSecurePolicy,
-  };
-
+// Fills normalized.paymentTypes. Returns false when the list is unusable or holds
+// an unknown type, which rejects the whole entry.
+function applyPaymentTypes(normalized, entry, merchantAccountId, warnings) {
   if (!Array.isArray(entry.paymentTypes)) {
     warnings.push(
       plainWarning(
@@ -79,7 +60,7 @@ function normalizeOverlayEntry(
         `The routing policy payment types for ${merchantAccountId} are invalid and were ignored.`
       )
     );
-    return null;
+    return false;
   }
 
   for (const paymentType of entry.paymentTypes) {
@@ -91,14 +72,19 @@ function normalizeOverlayEntry(
           `The routing policy for ${merchantAccountId} contains unsupported payment type ${String(paymentType)} and was ignored.`
         )
       );
-      return null;
+      return false;
     }
     if (!normalized.paymentTypes.includes(paymentType)) {
       normalized.paymentTypes.push(paymentType);
     }
   }
+  return true;
+}
 
-  if (entry.paymentMethods === undefined) return normalized;
+// Adds the listed payment methods to the defaults. An unknown or unimplemented
+// method is dropped with a warning and the rest are kept.
+function applyPaymentMethods(normalized, entry, merchantAccountId, warnings) {
+  if (entry.paymentMethods === undefined) return;
   if (!Array.isArray(entry.paymentMethods)) {
     warnings.push(
       plainWarning(
@@ -107,7 +93,7 @@ function normalizeOverlayEntry(
         `The payment methods for ${merchantAccountId} are invalid; card-only availability is active.`
       )
     );
-    return normalized;
+    return;
   }
 
   for (const rawMethod of entry.paymentMethods) {
@@ -138,7 +124,30 @@ function normalizeOverlayEntry(
     normalized.paymentMethods.push(paymentMethod);
   }
   normalized.paymentMethods = sortPaymentMethods(normalized.paymentMethods);
+}
 
+// Returns the normalized entry, or null when the entry is unusable and ignored.
+function normalizeOverlayEntry(entry, merchantAccountId, warnings, threeDSecurePolicy) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    warnings.push(
+      plainWarning(
+        'POLICY_ENTRY_INVALID',
+        'A routing rule entry is invalid, and it was ignored.',
+        `The routing policy entry for ${merchantAccountId} is invalid and was ignored.`
+      )
+    );
+    return null;
+  }
+
+  const normalized = {
+    label: labelFrom(entry),
+    paymentTypes: [],
+    paymentMethods: [...DEFAULT_PAYMENT_METHODS],
+    threeDSecurePolicy,
+  };
+
+  if (!applyPaymentTypes(normalized, entry, merchantAccountId, warnings)) return null;
+  applyPaymentMethods(normalized, entry, merchantAccountId, warnings);
   return normalized;
 }
 

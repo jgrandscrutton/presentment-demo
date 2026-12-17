@@ -1,9 +1,25 @@
 /*
  * Run a payment (/demo/payments). Shared page head, status, surface and button
  * rules live in base.css; this sheet only styles this page's markup.
+ *
+ * Contents (search for the "----" headings):
+ *   Runner                 the section wrapper and focus rings for custom controls
+ *   Presets                the preset grid and its outcome line
+ *   Workbench              the grid that holds the checkout panel and the inspector
+ *   Checkout form          intro, payment type, currency and amount
+ *   Payment method         method options, stage notices and recurring options
+ *   Card, 3D Secure, PayPal  card fields, 3D Secure options and PayPal fields
+ *   Checkout action bar    status and actions, sticky on wide screens
+ *   Inspector              the routing answer beside the form
+ *   Proof and results      proof placeholder, verification, expected and returned results
+ *   Catalog unavailable    the notice shown when the catalogue cannot load
+ *   Wide and narrow screens  breakpoints for the workbench and the preset columns
+ *   Lead presets           the four lead presets and More payment types
+ *   How this payment ran   the numbered narration steps
+ *   Motion and PayPal-only outcome
  */
 
-/* ---- Runner: slim four-step bar, then the presets and the workbench ---- */
+/* ---- Runner: the section wrapper, then the presets and the workbench ---- */
 
 #runner {
   scroll-margin-top: calc(var(--header-height) + var(--space-2));
@@ -14,8 +30,6 @@
   gap: var(--space-2);
 }
 
-/* A finished step swaps its number for a tick. The number stays in the DOM
-   (transparent, normal size) so the text-size audit and screen readers agree. */
 /* Custom controls keep a visible 3px ring (the generic base ring is 3px too, but
    these cards and option boxes sit inside borders that would hide it). */
 .routing-demo .scenario-preset:focus-visible,
@@ -131,6 +145,8 @@
   font-size: var(--text-lg);
   line-height: 28px;
 }
+
+/* ---- Checkout form: intro, payment type, currency and amount ---- */
 
 .panel-intro {
   color: var(--color-text-muted);
@@ -294,6 +310,8 @@
 .amount-guidance-fx {
   display: block;
 }
+
+/* ---- Payment method: method options, stage notices and recurring options ---- */
 
 .payment-method-chooser {
   border: 0;
@@ -462,6 +480,8 @@
   font-size: var(--text-sm);
   margin: 0;
 }
+
+/* ---- Card, 3D Secure and PayPal fields ---- */
 
 .card-fields {
   border: 0;
@@ -727,6 +747,8 @@
   min-width: 200px;
 }
 
+/* ---- Checkout action bar and PayPal actions ---- */
+
 /* PayPal's two buttons and the Pay Later message sit in the bar for the PayPal
    preset. Two 150px buttons share a row; a narrower bar stacks them. */
 .paypal-actions {
@@ -898,6 +920,8 @@
   font-weight: 500;
   margin-left: var(--space-2);
 }
+
+/* ---- Proof and results: placeholder, verification, expected and returned results ---- */
 
 .proof-placeholder {
   border-top: 1px solid var(--color-border);
@@ -1079,6 +1103,8 @@
   outline-offset: 2px;
 }
 
+/* ---- Catalog unavailable ---- */
+
 .catalog-unavailable {
   align-items: center;
   background: var(--color-surface);
@@ -1181,7 +1207,6 @@
   .scenario-presets {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
 }
 
 @media (max-width: 639px) {
@@ -1303,6 +1328,8 @@
 .narration-step.is-error .narration-copy > strong {
   color: var(--color-danger-text);
 }
+
+/* ---- Motion, and the PayPal-only expected outcome field ---- */
 
 @media (prefers-reduced-motion: reduce) {
   .scenario-preset,

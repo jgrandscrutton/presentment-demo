@@ -11,6 +11,10 @@ const os = require('node:os');
 
 const { publicConsole, remoteConsoleAllowed, runningOnRender } = require('./config/console-access');
 
+const PUBLIC_CONSOLE_WARNING = 'The merchant console (payments, refunds, captures, disputes and Reset demo) is open to anyone who can reach this site. It uses the Braintree Sandbox only. Editing the routing rules still needs the presenter passcode. Set ROUTING_DEMO_PUBLIC_CONSOLE=false to keep the console on the presenting computer.';
+
+const REMOTE_CONSOLE_WARNING = 'ROUTING_DEMO_ALLOW_REMOTE=true: the merchant console (payments, refunds, captures and disputes) accepts requests from devices on your network that open it by IP address or by this computer\'s name. Other names are refused. Only use this on a network you trust, and remove the setting afterwards.';
+
 function isLoopbackHost(host) {
   return ['127.0.0.1', '::1', 'localhost'].includes(host.toLowerCase());
 }
@@ -57,33 +61,26 @@ function networkAddresses(interfaces = os.networkInterfaces()) {
     .map((entry) => entry.address);
 }
 
-/**
- * Start-up banner: which URLs work for whom, given HOST, ROUTING_DEMO_ALLOW_REMOTE
- * and a public console. It never promises a link the guard will refuse.
- */
-function describeConsoleAccess({
-  host,
-  port,
-  environment = process.env,
-  addresses = networkAddresses(),
-} = {}) {
-  const local = `http://localhost:${port}`;
-  const remote = remoteConsoleAllowed(environment);
+// A public console (Render, or ROUTING_DEMO_PUBLIC_CONSOLE) is named by its public
+// address. Elsewhere the banner falls back to this host.
+function describePublicConsole({ host, port, environment, local }) {
+  const site = String(environment.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+  const base = site ||
+    (isLoopbackHost(host) || isWildcardHost(host) ? local : `http://${displayHost(host)}:${port}`);
+  return {
+    lines: [
+      `Shopper storefront: ${base}/`,
+      `Merchant console, open to anyone who can reach this site: ${base}/demo`,
+    ],
+    warnings: [PUBLIC_CONSOLE_WARNING],
+  };
+}
+
+// The banner for a console that is not public: local only, shared on the
+// network, or on a HOST that refuses the console from other devices.
+function describeLocalAccess({ host, port, local, remote, addresses }) {
   const lines = [];
   const warnings = [];
-
-  if (publicConsole(environment)) {
-    // Render names the public address; elsewhere fall back to this host.
-    const site = String(environment.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
-    const base = site ||
-      (isLoopbackHost(host) || isWildcardHost(host) ? local : `http://${displayHost(host)}:${port}`);
-    lines.push(`Shopper storefront: ${base}/`);
-    lines.push(`Merchant console, open to anyone who can reach this site: ${base}/demo`);
-    warnings.push(
-      'The merchant console (payments, refunds, captures, disputes and Reset demo) is open to anyone who can reach this site. It uses the Braintree Sandbox only. Editing the routing rules still needs the presenter passcode. Set ROUTING_DEMO_PUBLIC_CONSOLE=false to keep the console on the presenting computer.'
-    );
-    return { lines, warnings };
-  }
 
   if (isLoopbackHost(host)) {
     lines.push(`Merchant console:       ${local}/demo/log`);
@@ -106,13 +103,29 @@ function describeConsoleAccess({
       `HOST is set to ${host}, so the merchant console cannot be reached from any device, this one included. Set HOST=0.0.0.0 to share the storefront on your network, then open the console at ${local}/demo on this computer.`
     );
   }
-
-  if (remote) {
-    warnings.push(
-      'ROUTING_DEMO_ALLOW_REMOTE=true: the merchant console (payments, refunds, captures and disputes) accepts requests from devices on your network that open it by IP address or by this computer\'s name. Other names are refused. Only use this on a network you trust, and remove the setting afterwards.'
-    );
-  }
   return { lines, warnings };
+}
+
+/**
+ * Start-up banner: which URLs work for whom, given HOST, ROUTING_DEMO_ALLOW_REMOTE
+ * and a public console. It never promises a link the guard will refuse.
+ */
+function describeConsoleAccess({
+  host,
+  port,
+  environment = process.env,
+  addresses = networkAddresses(),
+} = {}) {
+  const local = `http://localhost:${port}`;
+  const remote = remoteConsoleAllowed(environment);
+
+  if (publicConsole(environment)) {
+    return describePublicConsole({ host, port, environment, local });
+  }
+
+  const access = describeLocalAccess({ host, port, local, remote, addresses });
+  if (remote) access.warnings.push(REMOTE_CONSOLE_WARNING);
+  return access;
 }
 
 module.exports = {

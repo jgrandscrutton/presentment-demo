@@ -58,6 +58,31 @@
   // menu button opens it in place, the close button and Escape close it, and
   // focus goes back to the button. The #presenter-notes hash opens it on load
   // and on hashchange; closing clears the hash, so the next open works.
+  function hashIsNotes(target) {
+    return Boolean(target && target.location && target.location.hash === '#' + NOTES_ID);
+  }
+
+  function setOpenersExpanded(openers, expanded) {
+    for (var index = 0; index < openers.length; index += 1) {
+      openers[index].setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+  }
+
+  // The opener sits in the Presenter disclosure, which closes when the item is
+  // chosen, so focus returns to that disclosure's summary, which stays visible.
+  function focusTargetFor(opener) {
+    var menu = opener && opener.closest ? opener.closest('details') : null;
+    var summary = menu && menu.querySelector ? menu.querySelector('summary') : null;
+    return summary || opener || null;
+  }
+
+  // Clears the #presenter-notes hash when it is set, keeping the path and query.
+  function clearNotesHash(target) {
+    if (hashIsNotes(target) && target.history && target.history.replaceState) {
+      target.history.replaceState(null, '', target.location.pathname + target.location.search);
+    }
+  }
+
   function bindPresenterNotes(doc, target) {
     if (!doc || !doc.getElementById) return;
     var panel = doc.getElementById(NOTES_ID);
@@ -66,39 +91,22 @@
     var closeButton = doc.getElementById(NOTES_ID + '-close');
     var returnFocusTo = null;
 
-    var hashIsNotes = function () {
-      return Boolean(target && target.location && target.location.hash === '#' + NOTES_ID);
-    };
-    var setExpanded = function (expanded) {
-      for (var index = 0; index < openers.length; index += 1) {
-        openers[index].setAttribute('aria-expanded', expanded ? 'true' : 'false');
-      }
-    };
-    // The opener sits in the Presenter disclosure, which closes when the item is
-    // chosen, so focus returns to that disclosure's summary, which stays visible.
-    var focusTargetFor = function (opener) {
-      var menu = opener && opener.closest ? opener.closest('details') : null;
-      var summary = menu && menu.querySelector ? menu.querySelector('summary') : null;
-      return summary || opener || null;
-    };
     var openNotes = function (opener) {
       returnFocusTo = focusTargetFor(opener);
       panel.hidden = false;
-      setExpanded(true);
+      setOpenersExpanded(openers, true);
       if (panel.focus) panel.focus();
     };
     var closeNotes = function () {
       panel.hidden = true;
-      setExpanded(false);
-      if (hashIsNotes() && target.history && target.history.replaceState) {
-        target.history.replaceState(null, '', target.location.pathname + target.location.search);
-      }
+      setOpenersExpanded(openers, false);
+      clearNotesHash(target);
       var opener = returnFocusTo;
       returnFocusTo = null;
       if (opener && opener.focus) opener.focus();
     };
     var syncWithHash = function () {
-      if (hashIsNotes() && panel.hidden) openNotes(null);
+      if (hashIsNotes(target) && panel.hidden) openNotes(null);
     };
 
     for (var index = 0; index < openers.length; index += 1) {

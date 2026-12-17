@@ -50,92 +50,100 @@
     }
   }
 
+  // The merchant account the payment was planned for and the one Braintree returned.
+  function merchantAccountRow(verification, route) {
+    const actualId = verification.actualMerchantAccountId || null;
+    const returnedLabel = actualId
+      ? returnedAccountLabel(actualId) || 'An account not in your list'
+      : null;
+    return {
+      check: 'Merchant account',
+      expected: route.account?.label || 'Planned account',
+      returned: returnedLabel || 'Not returned yet',
+      state: verification.passed === true
+        ? 'match'
+        : actualId
+          ? 'mismatch'
+          : 'pending',
+    };
+  }
+
+  function currencyRow(currencyCheck, route) {
+    return {
+      check: 'Currency',
+      expected: currencyCheck.expectedCurrency || route.intent?.currency || '—',
+      returned: currencyCheck.actualCurrency || 'Not returned yet',
+      state: currencyCheck.passed === true
+        ? 'match'
+        : currencyCheck.actualCurrency ? 'mismatch' : 'pending',
+    };
+  }
+
+  function paymentMethodRow(methodCheck, request) {
+    const paymentMethodLabels = MerchantLabels.PAYMENT_METHOD_LABELS;
+    const expectedMethod = paymentMethodLabels[request.paymentMethod] || request.paymentMethod || '—';
+    const returnedMethod = methodCheck.actualPaymentMethod
+      ? paymentMethodLabels[methodCheck.actualPaymentMethod] || methodCheck.actualPaymentMethod
+      : null;
+    return {
+      check: 'Payment method',
+      expected: expectedMethod,
+      returned: returnedMethod || 'Not returned yet',
+      state: methodCheck.passed === true
+        ? 'match'
+        : returnedMethod ? 'mismatch' : 'pending',
+    };
+  }
+
+  // A required bank check must pass and move liability; an optional one is not counted.
+  function bankCheckRows(payload, threeDSecure) {
+    if (threeDSecure.required !== true) {
+      return [{
+        check: 'Bank check (3D Secure)',
+        expected: 'Optional',
+        returned: ownBankCheckLabel(threeDSecure),
+        state: 'neutral',
+      }];
+    }
+
+    const notPaid = payload.paymentApproved === false;
+    const liability = MerchantLabels.liabilityState({
+      paymentApproved: payload.paymentApproved,
+      liabilityShifted: threeDSecure.liabilityShifted,
+    });
+    return [
+      {
+        check: 'Bank check (3D Secure)',
+        expected: 'Required: must pass',
+        returned: ownBankCheckLabel(threeDSecure),
+        state: threeDSecure.passed === true ? 'match' : 'mismatch',
+      },
+      {
+        check: 'Fraud chargeback liability moves to the bank',
+        expected: 'Yes',
+        returned: MerchantLabels.LIABILITY_SHORT_LABELS[liability],
+        state: liability === 'moved'
+          ? 'match'
+          : notPaid ? 'neutral' : 'mismatch',
+      },
+    ];
+  }
+
+  // One row per check the server reported, in table order.
   function buildExpectedReturnedRows(payload) {
     const route = payload.route || {};
     const request = payload.request || {};
-    const verification = payload.verification || null;
-    const currencyCheck = payload.currencyVerification || null;
-    const methodCheck = payload.paymentMethodVerification || null;
     const threeDSecure = payload.threeDSecureVerification || null;
     const rows = [];
 
-    if (verification) {
-      const actualId = verification.actualMerchantAccountId || null;
-      const expectedLabel = route.account?.label || 'Planned account';
-      const returnedLabel = actualId
-        ? returnedAccountLabel(actualId) || 'An account not in your list'
-        : null;
-      rows.push({
-        check: 'Merchant account',
-        expected: expectedLabel,
-        returned: returnedLabel || 'Not returned yet',
-        state: verification.passed === true
-          ? 'match'
-          : actualId
-            ? 'mismatch'
-            : 'pending',
-      });
+    if (payload.verification) rows.push(merchantAccountRow(payload.verification, route));
+    if (payload.currencyVerification) rows.push(currencyRow(payload.currencyVerification, route));
+    if (payload.paymentMethodVerification) {
+      rows.push(paymentMethodRow(payload.paymentMethodVerification, request));
     }
-
-    if (currencyCheck) {
-      rows.push({
-        check: 'Currency',
-        expected: currencyCheck.expectedCurrency || route.intent?.currency || '—',
-        returned: currencyCheck.actualCurrency || 'Not returned yet',
-        state: currencyCheck.passed === true
-          ? 'match'
-          : currencyCheck.actualCurrency ? 'mismatch' : 'pending',
-      });
-    }
-
-    if (methodCheck) {
-      const paymentMethodLabels = MerchantLabels.PAYMENT_METHOD_LABELS;
-      const expectedMethod = paymentMethodLabels[request.paymentMethod] || request.paymentMethod || '—';
-      const returnedMethod = methodCheck.actualPaymentMethod
-        ? paymentMethodLabels[methodCheck.actualPaymentMethod] || methodCheck.actualPaymentMethod
-        : null;
-      rows.push({
-        check: 'Payment method',
-        expected: expectedMethod,
-        returned: returnedMethod || 'Not returned yet',
-        state: methodCheck.passed === true
-          ? 'match'
-          : returnedMethod ? 'mismatch' : 'pending',
-      });
-    }
-
     if (threeDSecure && threeDSecure.applicable !== false) {
-      const required = threeDSecure.required === true;
-      const notPaid = payload.paymentApproved === false;
-      if (required) {
-        rows.push({
-          check: 'Bank check (3D Secure)',
-          expected: 'Required: must pass',
-          returned: ownBankCheckLabel(threeDSecure),
-          state: threeDSecure.passed === true ? 'match' : 'mismatch',
-        });
-        const liability = MerchantLabels.liabilityState({
-          paymentApproved: payload.paymentApproved,
-          liabilityShifted: threeDSecure.liabilityShifted,
-        });
-        rows.push({
-          check: 'Fraud chargeback liability moves to the bank',
-          expected: 'Yes',
-          returned: MerchantLabels.LIABILITY_SHORT_LABELS[liability],
-          state: liability === 'moved'
-            ? 'match'
-            : notPaid ? 'neutral' : 'mismatch',
-        });
-      } else {
-        rows.push({
-          check: 'Bank check (3D Secure)',
-          expected: 'Optional',
-          returned: ownBankCheckLabel(threeDSecure),
-          state: 'neutral',
-        });
-      }
+      rows.push(...bankCheckRows(payload, threeDSecure));
     }
-
     return rows;
   }
 

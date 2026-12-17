@@ -18,20 +18,8 @@
   } = runner;
   const { paymentMethodCardId, paymentMethodPayPalId } = runner.constants;
 
-  function refreshPaymentMethodPresentation() {
-    const paypalSelected = isPayPalSelected();
-    // The form's method drives the CSS that shows "Simulate the result" in Business for PayPal.
-    elements.form.dataset.paymentMethod = paypalSelected ? 'paypal' : 'card';
-    runner.refreshExpectedOutcomeLabels();
-    const subscriptionBlocked = runner.cardSubscriptionBlocked();
-    const cardReady = state.paymentSetupReady && !paypalSelected && !subscriptionBlocked;
-    const paymentActionAvailable =
-      state.paymentSetupReady &&
-      !state.paymentRunning &&
-      !state.freshPreviewRequired &&
-      !(isRecurringIntent() && state.recurringStartCompleted) &&
-      runner.selectedPlanAvailable() && !subscriptionBlocked;
-
+  // Shows or hides the subscription plan option and its notice, from the card's subscription rule.
+  function refreshSubscriptionOffer() {
     const subscriptionOption = Array.from(elements.recurringModel?.options || [])
       .find((option) => option.value === 'braintree_subscription');
     if (subscriptionOption) subscriptionOption.disabled = runner.cardSubscriptionUnavailable();
@@ -41,7 +29,10 @@
         ? runner.cardSubscriptionMessage()
         : '';
     }
+  }
 
+  // The two method options and the chooser that switches between them.
+  function refreshMethodChoices(paypalSelected) {
     if (elements.paymentMethodCardOption) {
       elements.paymentMethodCardOption.hidden = !state.availablePaymentMethods.has(paymentMethodCardId);
       elements.paymentMethodCardOption.classList.toggle('is-selected', !paypalSelected);
@@ -64,7 +55,10 @@
         !state.paymentMethodRouteReady ||
         !state.availablePaymentMethods.has(paymentMethodPayPalId);
     }
+  }
 
+  // The card fields or PayPal buttons for the chosen method, and the run button.
+  function refreshMethodFields(paypalSelected, cardReady, paymentActionAvailable) {
     elements.cardFields.hidden = paypalSelected;
     elements.cardFields.disabled = !cardReady;
     elements.cardFields.classList.toggle('is-disabled', !cardReady);
@@ -95,8 +89,28 @@
         : "We'll save this card securely with Braintree, then take the first payment now. Only approved payments can start recurring billing.";
     }
     elements.runButton.hidden = paypalSelected;
-    elements.runButton.disabled =
-      !paymentActionAvailable;
+    elements.runButton.disabled = !paymentActionAvailable;
+  }
+
+  // Brings every control of the chooser into line with the state: which method is
+  // selected, which is offered, and whether a payment can start now.
+  function refreshPaymentMethodPresentation() {
+    const paypalSelected = isPayPalSelected();
+    // The form's method drives the CSS that shows "Simulate the result" in Business for PayPal.
+    elements.form.dataset.paymentMethod = paypalSelected ? 'paypal' : 'card';
+    runner.refreshExpectedOutcomeLabels();
+    const subscriptionBlocked = runner.cardSubscriptionBlocked();
+    const cardReady = state.paymentSetupReady && !paypalSelected && !subscriptionBlocked;
+    const paymentActionAvailable =
+      state.paymentSetupReady &&
+      !state.paymentRunning &&
+      !state.freshPreviewRequired &&
+      !(isRecurringIntent() && state.recurringStartCompleted) &&
+      runner.selectedPlanAvailable() && !subscriptionBlocked;
+
+    refreshSubscriptionOffer();
+    refreshMethodChoices(paypalSelected);
+    refreshMethodFields(paypalSelected, cardReady, paymentActionAvailable);
     syncPreviewButton();
     runner.updateThreeDSecurePresentation();
     runner.updatePresetAvailability();

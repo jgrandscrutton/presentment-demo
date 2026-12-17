@@ -40,19 +40,9 @@ function assertDisputeEventShape(event) {
   }
 }
 
-// Resolves a dispute webhook event into the trusted context used for live
-// dispute calls. Every failure is an ApiProblem.
-function requireDisputeContext(eventId, service, store) {
-  const { event, state } = requireRootEvent(eventId, service, store, {
-    noun: 'dispute event',
-    checkShape: assertDisputeEventShape,
-    readCatalog: (catalog) => requireCatalogState(catalog, {
-      requireGatewayString: true,
-      message: 'Merchant account discovery is unavailable. Refresh the gateway catalog first.',
-    }),
-    historicalMessage: 'This dispute belongs to a different or unknown gateway configuration and is read-only.',
-  });
-
+// The local transaction a dispute is linked to. It must be a verified root
+// transaction (one with no related event) on the current gateway.
+function requireLinkedTransaction(event, store, gatewayMerchantId) {
   if (event.verified !== true || typeof event.relatedEventId !== 'string') {
     throw new ApiProblem(
       409,
@@ -67,7 +57,7 @@ function requireDisputeContext(eventId, service, store) {
     root.type !== 'transaction' ||
     root.relatedEventId ||
     root.verified !== true ||
-    root.gatewayMerchantId !== state.gatewayMerchantId
+    root.gatewayMerchantId !== gatewayMerchantId
   ) {
     throw new ApiProblem(
       409,
@@ -75,7 +65,12 @@ function requireDisputeContext(eventId, service, store) {
       'The linked transaction is missing or no longer trusted, so this dispute is read-only.'
     );
   }
+  return root;
+}
 
+// The one merchant account that the dispute, its event and the linked sale all
+// name. Any disagreement, or a blank account, is refused.
+function requireVerifiedMerchantAccount(event, root) {
   const merchantAccountId =
     event.responseMerchantAccountId ||
     event.resolvedMerchantAccountId ||
@@ -95,7 +90,10 @@ function requireDisputeContext(eventId, service, store) {
       'The dispute and linked transaction do not agree on a verified merchant account.'
     );
   }
+  return merchantAccountId;
+}
 
+function requireActiveMerchantAccount(service, merchantAccountId) {
   const account = activeAccount(service, merchantAccountId);
   if (!account) {
     throw new ApiProblem(
@@ -104,7 +102,12 @@ function requireDisputeContext(eventId, service, store) {
       'The dispute merchant account is not active in the current catalog.'
     );
   }
+  return account;
+}
 
+// The dispute, the linked sale and the merchant account must all use one
+// currency. Returns it.
+function requireAgreedCurrency(event, root, account) {
   const rootCurrency = currencyCodeOrNull(root.currency || root.intent?.currency);
   const eventCurrency = currencyCodeOrNull(event.currency);
   const accountCurrency = currencyCodeOrNull(account.currency);
@@ -116,7 +119,12 @@ function requireDisputeContext(eventId, service, store) {
       'The dispute, linked transaction, and merchant account do not agree on a currency.'
     );
   }
+  return currencies[0];
+}
 
+// The linked sale's Braintree transaction ID, which the webhook must match when
+// it names one.
+function requireMatchingTransactionId(event, root) {
   const transactionId = typeof root.braintreeId === 'string'
     ? root.braintreeId.trim()
     : '';
@@ -130,6 +138,27 @@ function requireDisputeContext(eventId, service, store) {
       'The webhook does not match its linked Braintree transaction.'
     );
   }
+  return transactionId;
+}
+
+// Resolves a dispute webhook event into the trusted context used for live
+// dispute calls. Every failure is an ApiProblem.
+function requireDisputeContext(eventId, service, store) {
+  const { event, state } = requireRootEvent(eventId, service, store, {
+    noun: 'dispute event',
+    checkShape: assertDisputeEventShape,
+    readCatalog: (catalog) => requireCatalogState(catalog, {
+      requireGatewayString: true,
+      message: 'Merchant account discovery is unavailable. Refresh the gateway catalog first.',
+    }),
+    historicalMessage: 'This dispute belongs to a different or unknown gateway configuration and is read-only.',
+  });
+
+  const root = requireLinkedTransaction(event, store, state.gatewayMerchantId);
+  const merchantAccountId = requireVerifiedMerchantAccount(event, root);
+  const account = requireActiveMerchantAccount(service, merchantAccountId);
+  const currency = requireAgreedCurrency(event, root, account);
+  const transactionId = requireMatchingTransactionId(event, root);
 
   return {
     event,
@@ -138,7 +167,7 @@ function requireDisputeContext(eventId, service, store) {
     transactionId,
     merchantAccountId: merchantAccountId.trim(),
     gatewayMerchantId: state.gatewayMerchantId,
-    currency: currencies[0],
+    currency,
   };
 }
 

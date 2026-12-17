@@ -11,26 +11,23 @@ if (require.main === module) {
   require('dotenv').config({ path: require('node:path').join(__dirname, '..', '..', '.env'), quiet: true });
 }
 
-const { setRuntimeCatalogService } = require('../lib/catalog/runtime');
-const {
-  getConfiguredMerchantId,
-  getGateway,
-  getGatewayClient,
-} = require('../lib/braintree/gateway');
+const { getGatewayClient } = require('../lib/braintree/gateway');
 const {
   summarizeGatewayResult,
   verifyMerchantAccount,
 } = require('../lib/braintree/result');
-const { createCatalogService } = require('../lib/catalog/service');
 const { fromMinorUnits, toMinorUnits } = require('../lib/money/currency');
 const { getSandboxOutcomeAmount } = require('../lib/money/sandbox-amounts');
 const { getVerificationAmount } = require('../lib/money/demo-fx');
 const { append } = require('../lib/events/store');
 const { redact } = require('../lib/inspector/redact');
 const { resolveRoute } = require('../lib/routing/resolve-route');
+const { discoverRuntimeCatalog } = require('./sandbox-verifier-common');
 
 let pendingGatewayMutation = null;
 
+// Records a request that may reach Braintree before its outcome is audited. The
+// identifiers are kept so that a failure can say what to check in the Control Panel.
 async function requestGatewayMutation({ label, transactionId = null, reference = null }, operation) {
   pendingGatewayMutation = { label, transactionId, reference };
   const result = await operation();
@@ -162,215 +159,253 @@ function lifecycleAmount(currency, variant) {
   return units > 1n ? candidate : fromMinorUnits(2n, currency);
 }
 
-async function verifyStage2Sandbox() {
-  const merchantId = getConfiguredMerchantId();
-  const catalogService = createCatalogService({
-    gateway: getGateway(),
-    merchantId,
-    environment: 'sandbox',
-  });
-  setRuntimeCatalogService(catalogService);
-
-  const state = await catalogService.refresh();
-  if (state.status !== 'ok') {
-    throw new Error(
-      `Merchant account discovery failed: ${state.error?.message || 'no usable catalog was returned'}`
-    );
-  }
-
-  const accounts = catalogService.getMerchantAccounts();
+// The route for one-time sales: the default account's currency first, then every other
+// currency in catalogue order. Throws when no currency has an active one-time route.
+function chooseOneTimeRoute(accounts) {
   const defaultAccount = accounts.find((account) => account.isDefault);
   const orderedCurrencies = [
     defaultAccount?.currency,
     ...new Set(accounts.map((account) => account.currency)),
   ].filter(Boolean);
-  let decision;
   for (const currency of orderedCurrencies) {
     const candidate = resolveRoute({ currency, paymentType: 'one_time' }, accounts);
-    if (candidate.matched) {
-      decision = candidate;
-      break;
-    }
+    if (candidate.matched) return candidate;
   }
-  if (!decision?.matched) {
-    throw new Error('No active one-time route is available for lifecycle verification.');
-  }
+  throw new Error('No active one-time route is available for lifecycle verification.');
+}
 
-  const gateway = getGatewayClient();
-  const currency = decision.intent.currency;
-  const merchantAccountId = decision.account.merchantAccountId;
-  const runId = Date.now();
-  const rows = [];
-
-  const authorizedAmount = lifecycleAmount(currency, 220);
-  const authorizeOrderId = `routing-demo-lifecycle-authorize-${runId}`;
-  const authorizedResult = await requestGatewayMutation({
-    label: 'authorization',
-    reference: authorizeOrderId,
+// Creates an authorisation (not settled) on the routed account and checks the route.
+async function requestAuthorization({ gateway, decision, amount, orderId, label, checkLabel }) {
+  const result = await requestGatewayMutation({
+    label,
+    reference: orderId,
   }, () => gateway.createSale({
-    merchantAccountId,
-    amount: authorizedAmount,
+    merchantAccountId: decision.account.merchantAccountId,
+    amount,
     paymentMethodNonce: 'fake-valid-nonce',
-    orderId: authorizeOrderId,
+    orderId,
     submitForSettlement: false,
   }));
-  assertRoutedResult(authorizedResult, decision, currency, 'Authorization');
+  assertRoutedResult(result, decision, decision.intent.currency, checkLabel);
+  return result;
+}
+
+// Runs a lifecycle request on an existing transaction and checks the route.
+async function requestLifecycleAction({ decision, label, checkLabel, transactionId, operation }) {
+  const result = await requestGatewayMutation({ label, transactionId }, operation);
+  assertRoutedResult(result, decision, decision.intent.currency, checkLabel);
+  return result;
+}
+
+function recordAction(root, action, decision, result, amount) {
+  appendAction({ root, action, decision, amount, result });
+  markGatewayMutationAudited();
+}
+
+function recordAuthorization(scenarioId, decision, amount, result) {
+  const root = appendTransaction({
+    scenarioId,
+    decision,
+    amount,
+    result,
+    outcome: 'authorized',
+    transactionMode: 'authorize_only',
+    expectedOutcome: 'approved',
+  });
+  markGatewayMutationAudited();
+  return root;
+}
+
+// Partially captures the authorisation, then settles it. Each request is audited before
+// the next one is sent.
+async function captureAndSettle(gateway, decision, root, transactionId, captureAmount) {
+  const merchantAccountId = decision.account.merchantAccountId;
+  const captureResult = await requestLifecycleAction({
+    decision,
+    label: 'partial capture',
+    checkLabel: 'Partial capture',
+    transactionId,
+    operation: () => gateway.captureTransaction({
+      merchantAccountId,
+      transactionId,
+      amount: captureAmount,
+    }),
+  });
+  recordAction(root, 'capture', decision, captureResult, captureAmount);
+
+  const settleResult = await requestLifecycleAction({
+    decision,
+    label: 'Sandbox settlement',
+    checkLabel: 'Sandbox settlement',
+    transactionId,
+    operation: () => gateway.settleTransaction({
+      merchantAccountId,
+      transactionId,
+    }),
+  });
+  recordAction(root, 'settle', decision, settleResult);
+}
+
+// Authorise, partially capture, settle, then partially refund the captured amount.
+async function verifyAuthorizationLifecycle(gateway, decision, runId) {
+  const currency = decision.intent.currency;
+  const merchantAccountId = decision.account.merchantAccountId;
+  const amount = lifecycleAmount(currency, 220);
+  const orderId = `routing-demo-lifecycle-authorize-${runId}`;
+  const authorizedResult = await requestAuthorization({
+    gateway,
+    decision,
+    amount,
+    orderId,
+    label: 'authorization',
+    checkLabel: 'Authorization',
+  });
   if (authorizedResult.transaction.status !== 'authorized') {
     throw new Error(`Authorization returned unexpected status ${authorizedResult.transaction.status}`);
   }
-  const authorizedRoot = appendTransaction({
-    scenarioId: `verify-${currency.toLowerCase()}-authorize-only`,
+  const transactionId = authorizedResult.transaction.id;
+  const root = recordAuthorization(
+    `verify-${currency.toLowerCase()}-authorize-only`,
     decision,
-    amount: authorizedAmount,
-    result: authorizedResult,
-    outcome: 'authorized',
-    transactionMode: 'authorize_only',
-    expectedOutcome: 'approved',
-  });
-  markGatewayMutationAudited();
+    amount,
+    authorizedResult
+  );
 
+  const captureAmount = partialCaptureAmount(amount, currency);
+  await captureAndSettle(gateway, decision, root, transactionId, captureAmount);
+
+  const refundAmount = partialRefundAmount(captureAmount, currency);
+  const refundResult = await requestLifecycleAction({
+    decision,
+    label: 'partial refund',
+    checkLabel: 'Partial refund',
+    transactionId,
+    operation: () => gateway.refundTransaction({
+      merchantAccountId,
+      transactionId,
+      amount: refundAmount,
+    }),
+  });
+  recordAction(root, 'refund', decision, refundResult, refundAmount);
+
+  return {
+    scenario: 'authorize → partial capture → settle → partial refund',
+    transactionId,
+    merchantAccountId,
+    currency,
+    result: 'verified',
+  };
+}
+
+function partialCaptureAmount(authorizedAmount, currency) {
   const authorizedUnits = toMinorUnits(authorizedAmount, currency, { allowZero: false });
-  const captureAmount = fromMinorUnits(authorizedUnits / 2n, currency);
-  const captureResult = await requestGatewayMutation({
-    label: 'partial capture',
-    transactionId: authorizedResult.transaction.id,
-  }, () => gateway.captureTransaction({
-    merchantAccountId,
-    transactionId: authorizedResult.transaction.id,
-    amount: captureAmount,
-  }));
-  assertRoutedResult(captureResult, decision, currency, 'Partial capture');
-  appendAction({
-    root: authorizedRoot,
-    action: 'capture',
-    decision,
-    amount: captureAmount,
-    result: captureResult,
-  });
-  markGatewayMutationAudited();
+  return fromMinorUnits(authorizedUnits / 2n, currency);
+}
 
-  const settleResult = await requestGatewayMutation({
-    label: 'Sandbox settlement',
-    transactionId: authorizedResult.transaction.id,
-  }, () => gateway.settleTransaction({
-    merchantAccountId,
-    transactionId: authorizedResult.transaction.id,
-  }));
-  assertRoutedResult(settleResult, decision, currency, 'Sandbox settlement');
-  appendAction({
-    root: authorizedRoot,
-    action: 'settle',
-    decision,
-    result: settleResult,
-  });
-  markGatewayMutationAudited();
-
+function partialRefundAmount(captureAmount, currency) {
   const captureUnits = toMinorUnits(captureAmount, currency, { allowZero: false });
   const refundUnits = captureUnits > 1n ? captureUnits / 2n : captureUnits;
-  const refundAmount = fromMinorUnits(refundUnits, currency);
-  const refundResult = await requestGatewayMutation({
-    label: 'partial refund',
-    transactionId: authorizedResult.transaction.id,
-  }, () => gateway.refundTransaction({
-    merchantAccountId,
-    transactionId: authorizedResult.transaction.id,
-    amount: refundAmount,
-  }));
-  assertRoutedResult(refundResult, decision, currency, 'Partial refund');
-  appendAction({
-    root: authorizedRoot,
-    action: 'refund',
+  return fromMinorUnits(refundUnits, currency);
+}
+
+// Authorise, then void the authorisation.
+async function verifyAuthorizeAndVoid(gateway, decision, runId) {
+  const currency = decision.intent.currency;
+  const merchantAccountId = decision.account.merchantAccountId;
+  const amount = lifecycleAmount(currency, 320);
+  const orderId = `routing-demo-lifecycle-void-${runId}`;
+  const authorization = await requestAuthorization({
+    gateway,
     decision,
-    amount: refundAmount,
-    result: refundResult,
+    amount,
+    orderId,
+    label: 'void-path authorization',
+    checkLabel: 'Void authorization',
   });
-  markGatewayMutationAudited();
-  rows.push({
-    scenario: 'authorize → partial capture → settle → partial refund',
-    transactionId: authorizedResult.transaction.id,
+  const transactionId = authorization.transaction.id;
+  const root = recordAuthorization(
+    `verify-${currency.toLowerCase()}-void`,
+    decision,
+    amount,
+    authorization
+  );
+
+  const voidResult = await requestLifecycleAction({
+    decision,
+    label: 'void',
+    checkLabel: 'Void',
+    transactionId,
+    operation: () => gateway.voidTransaction({
+      merchantAccountId,
+      transactionId,
+    }),
+  });
+  recordAction(root, 'void', decision, voidResult);
+
+  return {
+    scenario: 'authorize → void',
+    transactionId,
     merchantAccountId,
     currency,
     result: 'verified',
-  });
+  };
+}
 
-  const voidAmount = lifecycleAmount(currency, 320);
-  const voidOrderId = `routing-demo-lifecycle-void-${runId}`;
-  const voidAuthorization = await requestGatewayMutation({
-    label: 'void-path authorization',
-    reference: voidOrderId,
+// Submits a sale that Braintree must refuse in the expected way, and checks the outcome.
+async function verifyExpectedOutcome(gateway, decision, runId, expectedOutcome) {
+  const currency = decision.intent.currency;
+  const merchantAccountId = decision.account.merchantAccountId;
+  const amount = getSandboxOutcomeAmount(currency, expectedOutcome);
+  const orderId = `routing-demo-lifecycle-${expectedOutcome}-${runId}`;
+  const result = await requestGatewayMutation({
+    label: expectedOutcome.replace('_', ' '),
+    reference: orderId,
   }, () => gateway.createSale({
     merchantAccountId,
-    amount: voidAmount,
+    amount,
     paymentMethodNonce: 'fake-valid-nonce',
-    orderId: voidOrderId,
-    submitForSettlement: false,
+    orderId,
+    submitForSettlement: true,
   }));
-  assertRoutedResult(voidAuthorization, decision, currency, 'Void authorization');
-  const voidRoot = appendTransaction({
-    scenarioId: `verify-${currency.toLowerCase()}-void`,
+  assertRoutedResult(result, decision, currency, expectedOutcome, { success: false });
+  const actualOutcome = result.transaction.gatewayRejectionReason
+    ? 'gateway_rejected'
+    : result.transaction.status;
+  if (actualOutcome !== expectedOutcome) {
+    throw new Error(`${expectedOutcome} returned unexpected outcome ${actualOutcome}`);
+  }
+  appendTransaction({
+    scenarioId: `verify-${currency.toLowerCase()}-${expectedOutcome}`,
     decision,
-    amount: voidAmount,
-    result: voidAuthorization,
-    outcome: 'authorized',
-    transactionMode: 'authorize_only',
-    expectedOutcome: 'approved',
+    amount,
+    result,
+    outcome: `expected_${expectedOutcome}`,
+    transactionMode: 'submit_for_settlement',
+    expectedOutcome,
   });
   markGatewayMutationAudited();
-  const voidResult = await requestGatewayMutation({
-    label: 'void',
-    transactionId: voidAuthorization.transaction.id,
-  }, () => gateway.voidTransaction({
-    merchantAccountId,
-    transactionId: voidAuthorization.transaction.id,
-  }));
-  assertRoutedResult(voidResult, decision, currency, 'Void');
-  appendAction({ root: voidRoot, action: 'void', decision, result: voidResult });
-  markGatewayMutationAudited();
-  rows.push({
-    scenario: 'authorize → void',
-    transactionId: voidAuthorization.transaction.id,
+
+  return {
+    scenario: expectedOutcome,
+    transactionId: result.transaction.id,
     merchantAccountId,
     currency,
-    result: 'verified',
-  });
+    result: 'observed as expected',
+  };
+}
 
+async function verifyStage2Sandbox() {
+  const { catalogService } = await discoverRuntimeCatalog();
+  const decision = chooseOneTimeRoute(catalogService.getMerchantAccounts());
+
+  const gateway = getGatewayClient();
+  const runId = Date.now();
+  const rows = [
+    await verifyAuthorizationLifecycle(gateway, decision, runId),
+    await verifyAuthorizeAndVoid(gateway, decision, runId),
+  ];
   for (const expectedOutcome of ['processor_declined', 'gateway_rejected']) {
-    const amount = getSandboxOutcomeAmount(currency, expectedOutcome);
-    const orderId = `routing-demo-lifecycle-${expectedOutcome}-${runId}`;
-    const result = await requestGatewayMutation({
-      label: expectedOutcome.replace('_', ' '),
-      reference: orderId,
-    }, () => gateway.createSale({
-      merchantAccountId,
-      amount,
-      paymentMethodNonce: 'fake-valid-nonce',
-      orderId,
-      submitForSettlement: true,
-    }));
-    assertRoutedResult(result, decision, currency, expectedOutcome, { success: false });
-    const actualOutcome = result.transaction.gatewayRejectionReason
-      ? 'gateway_rejected'
-      : result.transaction.status;
-    if (actualOutcome !== expectedOutcome) {
-      throw new Error(`${expectedOutcome} returned unexpected outcome ${actualOutcome}`);
-    }
-    appendTransaction({
-      scenarioId: `verify-${currency.toLowerCase()}-${expectedOutcome}`,
-      decision,
-      amount,
-      result,
-      outcome: `expected_${expectedOutcome}`,
-      transactionMode: 'submit_for_settlement',
-      expectedOutcome,
-    });
-    markGatewayMutationAudited();
-    rows.push({
-      scenario: expectedOutcome,
-      transactionId: result.transaction.id,
-      merchantAccountId,
-      currency,
-      result: 'observed as expected',
-    });
+    rows.push(await verifyExpectedOutcome(gateway, decision, runId, expectedOutcome));
   }
 
   console.table(rows);

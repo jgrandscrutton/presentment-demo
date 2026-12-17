@@ -17,6 +17,24 @@ function uniqueMerchantAccountIds(values) {
   return ids;
 }
 
+// Reports return at most this many rows, however many the caller asks for.
+function searchLimit(maxResults) {
+  return Number.isInteger(maxResults) && maxResults > 0
+    ? Math.min(maxResults, MAX_SEARCH_RESULTS_CAP)
+    : 50;
+}
+
+// Reads the SDK stream until the limit is reached, then reports whether more existed.
+async function collectSearchSummaries(stream, limit) {
+  const transactions = [];
+  for await (const transaction of stream) {
+    if (!transaction) continue;
+    transactions.push(summarizeSearchTransaction(transaction));
+    if (transactions.length >= limit) return { transactions, truncated: true };
+  }
+  return { transactions, truncated: false };
+}
+
 function isoOrNull(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
   return typeof value === 'string' && value.trim() !== '' ? value : null;
@@ -74,9 +92,7 @@ function createReportingOperations({ gateway, validateMerchantAccountId }) {
     if (!(createdAfter instanceof Date) || !(createdBefore instanceof Date)) {
       throw new IdentifierRequiredError('createdAt window', 'Transaction search');
     }
-    const limit = Number.isInteger(maxResults) && maxResults > 0
-      ? Math.min(maxResults, MAX_SEARCH_RESULTS_CAP)
-      : 50;
+    const limit = searchLimit(maxResults);
     const search = requireOperation('transaction search', gateway?.transaction?.search);
 
     // No `type` filter: sales and refunds (credits) are both returned, and the
@@ -85,17 +101,7 @@ function createReportingOperations({ gateway, validateMerchantAccountId }) {
       criteria.merchantAccountId().in(ids);
       criteria.createdAt().between(createdAfter, createdBefore);
     });
-    const transactions = [];
-    let truncated = false;
-    for await (const transaction of stream) {
-      if (!transaction) continue;
-      transactions.push(summarizeSearchTransaction(transaction));
-      if (transactions.length >= limit) {
-        truncated = true;
-        break;
-      }
-    }
-    return { transactions, truncated };
+    return collectSearchSummaries(stream, limit);
   }
 
   /**

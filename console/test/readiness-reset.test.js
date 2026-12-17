@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { jsonResponse, runPublicScripts } = require('./support/browser-scripts');
 
-const SCRIPT_PATH = path.join(__dirname, '..', 'public', 'scripts', 'presenter-reset.js');
+const SCRIPT_PATH = path.join(__dirname, '..', 'public', 'scripts', 'readiness-reset.js');
 
 class FakeElement {
   constructor() {
@@ -62,7 +62,7 @@ function harness(responder) {
     },
     fetch,
     window: {},
-  }, ['scripts/console/common.js', 'scripts/presenter-reset.js']);
+  }, ['scripts/console/common.js', 'scripts/readiness-reset.js']);
   return { checkbox, button, status, calls };
 }
 

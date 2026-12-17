@@ -152,13 +152,18 @@ function readableThreeDSecureStatus(value) {
   return merchantLabels.threeDSecureStatusLabel(value);
 }
 
-// The Braintree status as recorded. It sets the bank-check colour and is never shown as text.
-function rawThreeDSecureStatus(event) {
-  const verification = event.threeDSecureVerification &&
+// The nested verification record a payment may carry, or an empty record.
+function verificationRecordOf(event) {
+  return event.threeDSecureVerification &&
     typeof event.threeDSecureVerification === 'object' &&
     !Array.isArray(event.threeDSecureVerification)
     ? event.threeDSecureVerification
     : {};
+}
+
+// The Braintree status as recorded. It sets the bank-check colour and is never shown as text.
+function rawThreeDSecureStatus(event) {
+  const verification = verificationRecordOf(event);
   const value = event.threeDSecureStatus ?? verification.status ?? null;
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
@@ -184,6 +189,79 @@ function threeDSecureTone(event, threeDSecure) {
   return threeDSecure.className === 'is-failed' ? 'failed' : 'neutral';
 }
 
+function policyLabelFor(policy) {
+  if (policy === 'required') return 'Required';
+  if (policy === 'optional') return 'Optional';
+  return 'Policy not recorded';
+}
+
+// The bank check's facts for one charge: the stored fields, with the nested
+// verification record as the fallback for each.
+function bankCheckFacts(event) {
+  const verification = verificationRecordOf(event);
+  const policy = event.threeDSecurePolicy || verification.policy || null;
+  const status = event.threeDSecureStatus ?? verification.status ?? null;
+  const liabilityShifted = event.liabilityShifted ?? verification.liabilityShifted ?? null;
+  const liability = merchantLabels.liabilityState({
+    paymentApproved: paymentApprovedFromEvent(event),
+    liabilityShifted,
+  });
+  return {
+    policy,
+    status,
+    liabilityShifted,
+    liability,
+    liabilityLabel: merchantLabels.LIABILITY_LABELS[liability],
+    performed: verification.performed,
+    evidenceScope: event.threeDSecureEvidenceScope || verification.evidenceScope || null,
+    transactionAuthenticated:
+      event.transactionThreeDSecureAuthenticated ?? verification.transactionAuthenticated ?? null,
+    failed: verification.passed === false || event.verified === false,
+    recurringEvidence: Boolean(event.recurringModel) ||
+      ['recurring', 'recurring_first'].includes(event.transactionSource) ||
+      ['subscription', 'subscription_action'].includes(event.type),
+  };
+}
+
+// True when no bank-check field was recorded at all for this charge.
+function noBankCheckRecorded(facts) {
+  return !facts.policy &&
+    facts.status === null &&
+    facts.liabilityShifted === null &&
+    facts.performed === undefined &&
+    !facts.evidenceScope &&
+    facts.transactionAuthenticated === null;
+}
+
+// A saved-card check is named for when it happened, so its label never reads as
+// the bank check on the charge.
+function vaultSetupSummary(facts, statusLabel) {
+  return {
+    label: `Checked when saved · ${statusLabel} · ${facts.liabilityLabel}`,
+    className: facts.failed ? 'is-failed' : 'is-neutral',
+  };
+}
+
+function notAuthenticatedScopeLabel(evidenceScope) {
+  if (evidenceScope === 'subscription_transaction') return 'Recurring charge';
+  if (evidenceScope === 'vaulted_one_time_transaction') return 'One-off charge on a saved card';
+  return '3D Secure evidence';
+}
+
+function recordedCheckSummary(facts, statusLabel) {
+  let className = 'is-neutral';
+  if (facts.liability === 'moved' && !facts.failed) {
+    className = 'is-verified';
+  } else if (facts.failed) {
+    className = 'is-failed';
+  }
+  return {
+    label: `${policyLabelFor(facts.policy)} · ${statusLabel} · ${facts.liabilityLabel}`,
+    className,
+  };
+}
+
+// The 3D Secure cell and its colour for one payment record.
 function threeDSecureSummary(event) {
   const canonicalMethod = normalizePaymentMethod(event.paymentMethodType) ||
     paymentMethodFromInstrumentType(event.paymentMethodType);
@@ -204,88 +282,32 @@ function threeDSecureSummary(event) {
     };
   }
 
-  const verification = event.threeDSecureVerification &&
-    typeof event.threeDSecureVerification === 'object' &&
-    !Array.isArray(event.threeDSecureVerification)
-    ? event.threeDSecureVerification
-    : {};
-  const policy = event.threeDSecurePolicy || verification.policy || null;
-  const status = event.threeDSecureStatus ?? verification.status ?? null;
-  const liabilityShifted = event.liabilityShifted ?? verification.liabilityShifted ?? null;
-  const liability = merchantLabels.liabilityState({
-    paymentApproved: paymentApprovedFromEvent(event),
-    liabilityShifted,
-  });
-  const liabilityLabel = merchantLabels.LIABILITY_LABELS[liability];
-  const performed = verification.performed;
-  const evidenceScope = event.threeDSecureEvidenceScope ||
-    verification.evidenceScope ||
-    null;
-  const transactionAuthenticated =
-    event.transactionThreeDSecureAuthenticated ??
-    verification.transactionAuthenticated ??
-    null;
-
-  if (
-    !policy &&
-    status === null &&
-    liabilityShifted === null &&
-    performed === undefined &&
-    !evidenceScope &&
-    transactionAuthenticated === null
-  ) {
+  const facts = bankCheckFacts(event);
+  if (noBankCheckRecorded(facts)) {
     return {
       label: 'Not recorded',
       className: 'is-neutral',
     };
   }
 
-  const policyLabel = policy === 'required'
-    ? 'Required'
-    : policy === 'optional'
-      ? 'Optional'
-      : 'Policy not recorded';
-  const statusLabel = readableThreeDSecureStatus(status) ||
-    (performed === false ? NOT_RUN_ON_CHARGE : 'Status unavailable');
-  const failed = verification.passed === false || event.verified === false;
-  const recurringEvidence = Boolean(event.recurringModel) ||
-    ['recurring', 'recurring_first'].includes(event.transactionSource) ||
-    ['subscription', 'subscription_action'].includes(event.type);
-
-  if (!evidenceScope && recurringEvidence) {
+  const statusLabel = readableThreeDSecureStatus(facts.status) ||
+    (facts.performed === false ? NOT_RUN_ON_CHARGE : 'Status unavailable');
+  if (!facts.evidenceScope && facts.recurringEvidence) {
     return {
       label: `Saved payment · ${NOT_RUN_ON_CHARGE}`,
       className: 'is-neutral',
     };
   }
-
-  if (evidenceScope === 'vault_setup') {
-    return {
-      label: `Checked when saved · ${statusLabel} · ${liabilityLabel}`,
-      className: failed ? 'is-failed' : 'is-neutral',
-    };
+  if (facts.evidenceScope === 'vault_setup') {
+    return vaultSetupSummary(facts, statusLabel);
   }
-
-  if (transactionAuthenticated === false) {
-    const scopeLabel = evidenceScope === 'subscription_transaction'
-      ? 'Recurring charge'
-      : evidenceScope === 'vaulted_one_time_transaction'
-        ? 'One-off charge on a saved card'
-        : '3D Secure evidence';
+  if (facts.transactionAuthenticated === false) {
     return {
-      label: `${scopeLabel} · ${NOT_RUN_ON_CHARGE}`,
+      label: `${notAuthenticatedScopeLabel(facts.evidenceScope)} · ${NOT_RUN_ON_CHARGE}`,
       className: 'is-neutral',
     };
   }
-
-  return {
-    label: `${policyLabel} · ${statusLabel} · ${liabilityLabel}`,
-    className: liability === 'moved' && !failed
-      ? 'is-verified'
-      : failed
-        ? 'is-failed'
-        : 'is-neutral',
-  };
+  return recordedCheckSummary(facts, statusLabel);
 }
 
 // Presentation only: a short glyph-and-label state for the status component.

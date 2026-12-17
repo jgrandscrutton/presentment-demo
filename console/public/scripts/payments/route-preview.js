@@ -88,7 +88,8 @@
     return reason.replace(/^.+? takes (?=[A-Z]{3} )/, 'This account takes ');
   }
 
-  function renderDecision(payload) {
+  // The intent, account and reason lines above the payment form.
+  function showDecisionSummary(payload) {
     const route = payload.route;
     const request = payload.request || {};
     const paymentType = labels.paymentType[route.intent.paymentType] || route.intent.paymentType;
@@ -109,6 +110,55 @@
     elements.routeReason.textContent = route.matched
       ? matchedRouteReason(route)
       : routeHeadline(route);
+  }
+
+  // The payment methods the matched account takes. Card is always offered.
+  function offeredPaymentMethods(route) {
+    const configuredMethods = Array.isArray(route.account?.paymentMethods)
+      ? route.account.paymentMethods.filter((paymentMethod) =>
+          [paymentMethodCardId, paymentMethodPayPalId].includes(paymentMethod)
+        )
+      : [paymentMethodCardId];
+    return new Set(
+      configuredMethods.includes(paymentMethodCardId) ? configuredMethods : [paymentMethodCardId]
+    );
+  }
+
+  // No account takes the payment, so nothing can be paid and nothing goes to Braintree.
+  function showStoppedDecision() {
+    state.paymentMethodRouteReady = false;
+    state.availablePaymentMethods = new Set([paymentMethodCardId]);
+    runner.refreshPaymentMethodPresentation();
+    setInspectorState('Stopped: no account', 'blocked');
+    setThreeDSecureStatus('No bank check, because no account takes this payment.', 'unavailable');
+    setCheckoutStatus('Nothing will be sent to Braintree, because no merchant account takes this payment.', 'blocked');
+  }
+
+  // A matched account: offer its methods, then the card or PayPal set-up follows.
+  function showReadyDecision(route, recurring) {
+    state.availablePaymentMethods = offeredPaymentMethods(route);
+    if (!state.availablePaymentMethods.has(selectedPaymentMethod())) {
+      elements.paymentMethodCard.checked = true;
+      if (elements.paymentMethodPayPal) elements.paymentMethodPayPal.checked = false;
+    }
+    state.paymentMethodRouteReady = true;
+    runner.refreshPaymentMethodPresentation();
+    setInspectorState('Ready to pay', 'ready');
+    setCheckoutStatus(
+      isPayPalSelected()
+        ? recurring
+          ? 'Account chosen. Loading PayPal to save the approval…'
+          : 'Account chosen. Loading PayPal…'
+        : recurring
+          ? 'Account chosen. Loading secure card fields to save the card…'
+          : 'Account chosen. Loading secure card fields…'
+    );
+  }
+
+  // Shows the server's route decision on the page, then the set-up it allows.
+  function renderDecision(payload) {
+    const route = payload.route;
+    showDecisionSummary(payload);
     state.threeDSecurePolicy = route.matched
       ? runner.normalizeThreeDSecurePolicy(route.account?.threeDSecurePolicy)
       : null;
@@ -118,38 +168,10 @@
     if (elements.recurringNotice) elements.recurringNotice.hidden = !recurring;
     elements.noRouteNotice.hidden = route.matched;
 
-    if (!route.matched) {
-      state.paymentMethodRouteReady = false;
-      state.availablePaymentMethods = new Set([paymentMethodCardId]);
-      runner.refreshPaymentMethodPresentation();
-      setInspectorState('Stopped: no account', 'blocked');
-      setThreeDSecureStatus('No bank check, because no account takes this payment.', 'unavailable');
-      setCheckoutStatus('Nothing will be sent to Braintree, because no merchant account takes this payment.', 'blocked');
+    if (route.matched) {
+      showReadyDecision(route, recurring);
     } else {
-      const configuredMethods = Array.isArray(route.account?.paymentMethods)
-        ? route.account.paymentMethods.filter((paymentMethod) =>
-            [paymentMethodCardId, paymentMethodPayPalId].includes(paymentMethod)
-          )
-        : [paymentMethodCardId];
-      state.availablePaymentMethods = new Set(
-        configuredMethods.includes(paymentMethodCardId) ? configuredMethods : [paymentMethodCardId]
-      );
-      if (!state.availablePaymentMethods.has(selectedPaymentMethod())) {
-        elements.paymentMethodCard.checked = true;
-        if (elements.paymentMethodPayPal) elements.paymentMethodPayPal.checked = false;
-      }
-      state.paymentMethodRouteReady = true;
-      runner.refreshPaymentMethodPresentation();
-      setInspectorState('Ready to pay', 'ready');
-      setCheckoutStatus(
-        isPayPalSelected()
-          ? recurring
-            ? 'Account chosen. Loading PayPal to save the approval…'
-            : 'Account chosen. Loading PayPal…'
-          : recurring
-            ? 'Account chosen. Loading secure card fields to save the card…'
-            : 'Account chosen. Loading secure card fields…'
-      );
+      showStoppedDecision();
     }
   }
 

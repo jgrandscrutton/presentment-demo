@@ -10,21 +10,23 @@ const path = require('node:path');
 
 const { evaluate, navigate, setViewport, waitFor } = require('./devtools');
 
-async function auditConsoleLayout(client, sessionId, screenshotDirectory = '') {
-  const viewports = [
-    { width: 1440, height: 1000, workbenchColumns: 2, scenarioColumns: { min: 3 } },
-    { width: 1024, height: 900, workbenchColumns: 2, scenarioColumns: { min: 3 } },
-    { width: 768, height: 900, workbenchColumns: 1, scenarioColumns: { exact: 2 } },
-    { width: 390, height: 844, workbenchColumns: 1, scenarioColumns: { exact: 1 } },
-    { width: 320, height: 568, workbenchColumns: 1, scenarioColumns: { exact: 1 } },
-  ];
+const CONSOLE_LAYOUT_VIEWPORTS = [
+  { width: 1440, height: 1000, workbenchColumns: 2, scenarioColumns: { min: 3 } },
+  { width: 1024, height: 900, workbenchColumns: 2, scenarioColumns: { min: 3 } },
+  { width: 768, height: 900, workbenchColumns: 1, scenarioColumns: { exact: 2 } },
+  { width: 390, height: 844, workbenchColumns: 1, scenarioColumns: { exact: 1 } },
+  { width: 320, height: 568, workbenchColumns: 1, scenarioColumns: { exact: 1 } },
+];
 
-  for (const viewport of viewports) {
-    await setViewport(client, sessionId, viewport.width, viewport.height);
-    const report = await evaluate(
-      client,
-      sessionId,
-      `(() => {
+const ACTIVITY_LAYOUT_VIEWPORTS = [
+  { width: 1440, height: 1000, label: 'desktop' },
+  { width: 1024, height: 900, label: 'laptop' },
+  { width: 390, height: 844, label: 'phone' },
+];
+
+// Measures the console page at one viewport. The probe runs in the page and returns
+// plain data, so every assertion below is made in Node.
+const CONSOLE_LAYOUT_PROBE = `(() => {
         const visible = (element) => {
           if (!element || element.hidden) return false;
           const style = getComputedStyle(element);
@@ -98,58 +100,56 @@ async function auditConsoleLayout(client, sessionId, screenshotDirectory = '') {
               return element.tagName.toLowerCase() + classes + ' right=' + Math.round(element.getBoundingClientRect().right);
             }),
         };
-      })()`
-    );
+      })()`;
 
-    const label = `${viewport.width}x${viewport.height}`;
-    assert.deepEqual(report.viewport, {
-      width: viewport.width,
-      height: viewport.height,
-    }, `${label} must use the requested CSS viewport`);
-    assert.ok(
-      report.documentOverflow <= 1,
-      `${label} must not horizontally overflow the document (${report.documentOverflow}px): ${report.overflowing.join(', ')}`
-    );
-    if (screenshotDirectory && (viewport.width === 1440 || viewport.width === 1024)) {
-      await captureScreenshot(client, sessionId, screenshotDirectory, `payments-${viewport.width}.png`);
-    }
-    assert.equal(
-      report.workbenchColumns,
-      viewport.workbenchColumns,
-      `${label} must use the intended checkout/inspector layout`
-    );
-    if (viewport.scenarioColumns.exact) {
-      assert.equal(
-        report.scenarioColumns,
-        viewport.scenarioColumns.exact,
-        `${label} must use ${viewport.scenarioColumns.exact} scenario column(s)`
-      );
-    } else {
-      assert.ok(
-        report.scenarioColumns >= viewport.scenarioColumns.min,
-        `${label} must keep at least ${viewport.scenarioColumns.min} scenario columns`
-      );
-    }
-    const undersized = report.targets.filter((target) =>
-      target.width < 43.5 || target.height < 43.5
-    );
-    assert.deepEqual(
-      undersized,
-      [],
-      `${label} has interactive targets smaller than 44px: ${JSON.stringify(undersized)}`
-    );
-    assert.deepEqual(
-      report.tinyText,
-      [],
-      `${label} has visible text smaller than 12px: ${JSON.stringify(report.tinyText)}`
-    );
-  }
+// Measures the activity page at one viewport: overflow, target sizes and minimum text.
+const ACTIVITY_LAYOUT_PROBE = `(() => {
+        const visible = (element) => {
+          if (!element || element.hidden) return false;
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+        };
+        const targets = [...document.querySelectorAll('.site-header a, .site-header button, .error-page a')]
+          .filter(visible)
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            return { text: element.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), width: rect.width, height: rect.height };
+          });
+        const tinyText = [...document.querySelectorAll('header *, main *, footer *')]
+          .filter(visible)
+          .filter((element) => !element.closest('[aria-hidden="true"]'))
+          .filter((element) => [...element.childNodes].some(
+            (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== ''
+          ))
+          .map((element) => ({
+            text: element.textContent.trim().replace(/\s+/g, ' ').slice(0, 60),
+            fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
+          }))
+          .filter((item) => item.fontSize < 12);
+        const overflowing = [...document.querySelectorAll('body *')]
+          .filter((element) => !element.closest('.console-nav'))
+          .filter((element) => element.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+          .slice(0, 6)
+          .map((element) => element.tagName.toLowerCase() + '.' + String(element.className).split(' ').join('.'));
+        const wide = [...document.querySelectorAll('body *')]
+          .filter((element) => getComputedStyle(element).overflowX === 'visible' && element.scrollWidth > element.clientWidth + 1)
+          .slice(0, 6)
+          .map((element) => element.tagName.toLowerCase() + '.' + String(element.className).split(' ').join('.') + ' ' + element.scrollWidth + '>' + element.clientWidth);
+        return {
+          wide,
+          documentOverflow: Math.max(
+            document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            document.body.scrollWidth - document.body.clientWidth
+          ),
+          overflowing,
+          targets,
+          tinyText,
+        };
+      })()`;
 
-  await setViewport(client, sessionId, 1440, 1000);
-  const contrastReport = await evaluate(
-    client,
-    sessionId,
-    `(() => {
+// Returns the page's text colour and its nearest opaque background for each key element.
+const CONTRAST_PROBE = `(() => {
       const parseRgb = (value) => (value.match(/[0-9.]+/g) || []).slice(0, 3).map(Number);
       const luminance = (value) => {
         const channels = parseRgb(value).map((channel) => {
@@ -183,17 +183,9 @@ async function auditConsoleLayout(client, sessionId, screenshotDirectory = '') {
             ratio: ratio(style.color, background),
           };
         });
-    })()`
-  );
-  assert.deepEqual(
-    contrastReport.filter((item) => item.ratio < 4.5),
-    [],
-    `key routing-demo text must meet WCAG AA contrast: ${JSON.stringify(contrastReport)}`
-  );
-  const skipLink = await evaluate(
-    client,
-    sessionId,
-    `(() => {
+    })()`;
+
+const SKIP_LINK_PROBE = `(() => {
       const link = document.querySelector('.skip-link');
       link.focus();
       const rect = link.getBoundingClientRect();
@@ -202,18 +194,9 @@ async function auditConsoleLayout(client, sessionId, screenshotDirectory = '') {
         focused: document.activeElement === link,
         visible: style.display !== 'none' && style.visibility !== 'hidden' && rect.top >= 0 && rect.width > 0 && rect.height >= 43.5,
       };
-    })()`
-  );
-  assert.deepEqual(skipLink, { focused: true, visible: true }, 'the skip link must become visible when focused');
+    })()`;
 
-  await client.send('Emulation.setEmulatedMedia', {
-    media: '',
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-  }, sessionId);
-  const reducedMotion = await evaluate(
-    client,
-    sessionId,
-    `(() => {
+const REDUCED_MOTION_PROBE = `(() => {
       const seconds = (value) => value.split(',').reduce((total, item) => {
         const token = item.trim();
         return total + (token.endsWith('ms') ? Number.parseFloat(token) / 1000 : Number.parseFloat(token));
@@ -229,14 +212,105 @@ async function auditConsoleLayout(client, sessionId, screenshotDirectory = '') {
           })
           .map((element) => element.className),
       };
-    })()`
+    })()`;
+
+// Sets the viewport and returns the probe's report for it.
+async function measureViewport(client, sessionId, viewport, probe) {
+  await setViewport(client, sessionId, viewport.width, viewport.height);
+  return evaluate(client, sessionId, probe);
+}
+
+function assertPageFits(label, viewport, report) {
+  assert.deepEqual(report.viewport, {
+    width: viewport.width,
+    height: viewport.height,
+  }, `${label} must use the requested CSS viewport`);
+  assert.ok(
+    report.documentOverflow <= 1,
+    `${label} must not horizontally overflow the document (${report.documentOverflow}px): ${report.overflowing.join(', ')}`
   );
+}
+
+function assertTargetsAndText(label, report) {
+  const undersized = report.targets.filter((target) =>
+    target.width < 43.5 || target.height < 43.5
+  );
+  assert.deepEqual(
+    undersized,
+    [],
+    `${label} has interactive targets smaller than 44px: ${JSON.stringify(undersized)}`
+  );
+  assert.deepEqual(
+    report.tinyText,
+    [],
+    `${label} has visible text smaller than 12px: ${JSON.stringify(report.tinyText)}`
+  );
+}
+
+function assertConsoleColumns(label, viewport, report) {
+  assert.equal(
+    report.workbenchColumns,
+    viewport.workbenchColumns,
+    `${label} must use the intended checkout/inspector layout`
+  );
+  if (viewport.scenarioColumns.exact) {
+    assert.equal(
+      report.scenarioColumns,
+      viewport.scenarioColumns.exact,
+      `${label} must use ${viewport.scenarioColumns.exact} scenario column(s)`
+    );
+  } else {
+    assert.ok(
+      report.scenarioColumns >= viewport.scenarioColumns.min,
+      `${label} must keep at least ${viewport.scenarioColumns.min} scenario columns`
+    );
+  }
+}
+
+async function auditConsoleLayout(client, sessionId, screenshotDirectory = '') {
+  for (const viewport of CONSOLE_LAYOUT_VIEWPORTS) {
+    const report = await measureViewport(client, sessionId, viewport, CONSOLE_LAYOUT_PROBE);
+    const label = `${viewport.width}x${viewport.height}`;
+    assertPageFits(label, viewport, report);
+    if (screenshotDirectory && (viewport.width === 1440 || viewport.width === 1024)) {
+      await captureScreenshot(client, sessionId, screenshotDirectory, `payments-${viewport.width}.png`);
+    }
+    assertConsoleColumns(label, viewport, report);
+    assertTargetsAndText(label, report);
+  }
+
+  await setViewport(client, sessionId, 1440, 1000);
+  await assertKeyTextContrast(client, sessionId);
+  await assertSkipLinkFocus(client, sessionId);
+  await assertReducedMotion(client, sessionId);
+  await setViewport(client, sessionId, 1440, 1000);
+  process.stdout.write('✓ Routing UI passes responsive, target-size, skip-link, and reduced-motion checks\n');
+}
+
+async function assertKeyTextContrast(client, sessionId) {
+  const contrastReport = await evaluate(client, sessionId, CONTRAST_PROBE);
+  assert.deepEqual(
+    contrastReport.filter((item) => item.ratio < 4.5),
+    [],
+    `key routing-demo text must meet WCAG AA contrast: ${JSON.stringify(contrastReport)}`
+  );
+}
+
+async function assertSkipLinkFocus(client, sessionId) {
+  const skipLink = await evaluate(client, sessionId, SKIP_LINK_PROBE);
+  assert.deepEqual(skipLink, { focused: true, visible: true }, 'the skip link must become visible when focused');
+}
+
+async function assertReducedMotion(client, sessionId) {
+  await client.send('Emulation.setEmulatedMedia', {
+    media: '',
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  }, sessionId);
+  const reducedMotion = await evaluate(client, sessionId, REDUCED_MOTION_PROBE);
   assert.equal(reducedMotion.matches, true, 'Chrome must emulate reduced motion');
   assert.equal(reducedMotion.scrollBehavior, 'auto', 'reduced motion must disable smooth scrolling');
   assert.deepEqual(reducedMotion.moving, [], 'reduced motion must remove key UI transitions and animations');
   await client.send('Emulation.setEmulatedMedia', { media: '', features: [] }, sessionId);
-  await setViewport(client, sessionId, 1440, 1000);
-  process.stdout.write('✓ Routing UI passes responsive, target-size, skip-link, and reduced-motion checks\n');
 }
 
 async function auditRunnerFirstScreen(client, sessionId) {
@@ -284,62 +358,9 @@ async function auditActivityLayout(client, sessionId, screenshotDirectory, url) 
     'document.querySelector("h1")?.textContent.trim() === "Activity"',
     'the Activity page for the layout audit'
   );
-  const viewports = [
-    { width: 1440, height: 1000, label: 'desktop' },
-    { width: 1024, height: 900, label: 'laptop' },
-    { width: 390, height: 844, label: 'phone' },
-  ];
 
-  for (const viewport of viewports) {
-    await setViewport(client, sessionId, viewport.width, viewport.height);
-    const report = await evaluate(
-      client,
-      sessionId,
-      `(() => {
-        const visible = (element) => {
-          if (!element || element.hidden) return false;
-          const style = getComputedStyle(element);
-          const rect = element.getBoundingClientRect();
-          return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
-        };
-        const targets = [...document.querySelectorAll('.site-header a, .site-header button, .error-page a')]
-          .filter(visible)
-          .map((element) => {
-            const rect = element.getBoundingClientRect();
-            return { text: element.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), width: rect.width, height: rect.height };
-          });
-        const tinyText = [...document.querySelectorAll('header *, main *, footer *')]
-          .filter(visible)
-          .filter((element) => !element.closest('[aria-hidden="true"]'))
-          .filter((element) => [...element.childNodes].some(
-            (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== ''
-          ))
-          .map((element) => ({
-            text: element.textContent.trim().replace(/\s+/g, ' ').slice(0, 60),
-            fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
-          }))
-          .filter((item) => item.fontSize < 12);
-        const overflowing = [...document.querySelectorAll('body *')]
-          .filter((element) => !element.closest('.console-nav'))
-          .filter((element) => element.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
-          .slice(0, 6)
-          .map((element) => element.tagName.toLowerCase() + '.' + String(element.className).split(' ').join('.'));
-        const wide = [...document.querySelectorAll('body *')]
-          .filter((element) => getComputedStyle(element).overflowX === 'visible' && element.scrollWidth > element.clientWidth + 1)
-          .slice(0, 6)
-          .map((element) => element.tagName.toLowerCase() + '.' + String(element.className).split(' ').join('.') + ' ' + element.scrollWidth + '>' + element.clientWidth);
-        return {
-          wide,
-          documentOverflow: Math.max(
-            document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            document.body.scrollWidth - document.body.clientWidth
-          ),
-          overflowing,
-          targets,
-          tinyText,
-        };
-      })()`
-    );
+  for (const viewport of ACTIVITY_LAYOUT_VIEWPORTS) {
+    const report = await measureViewport(client, sessionId, viewport, ACTIVITY_LAYOUT_PROBE);
     const label = `activity ${viewport.width}x${viewport.height}`;
     assert.ok(report.documentOverflow <= 1, `${label} must not overflow horizontally (${report.documentOverflow}px): ${report.overflowing.join(', ')} wide: ${report.wide.join(', ')}`);
     const undersized = report.targets.filter((target) => target.width < 43.5 || target.height < 43.5);

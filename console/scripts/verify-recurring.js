@@ -14,12 +14,7 @@ if (require.main === module) {
 
 const crypto = require('node:crypto');
 
-const { setRuntimeCatalogService } = require('../lib/catalog/runtime');
-const {
-  getConfiguredMerchantId,
-  getGateway,
-  getGatewayClient,
-} = require('../lib/braintree/gateway');
+const { getGatewayClient } = require('../lib/braintree/gateway');
 const {
   summarizeGatewayResult,
   summarizeSubscription,
@@ -28,35 +23,32 @@ const {
   verifySubscriptionRoute,
   verifyVaultResult,
 } = require('../lib/braintree/result');
-const { createCatalogService } = require('../lib/catalog/service');
 const { getVerificationAmount } = require('../lib/money/demo-fx');
 const { append: appendStoredEvent } = require('../lib/events/store');
 const { redact } = require('../lib/inspector/redact');
 const { resolveRoute } = require('../lib/routing/resolve-route');
+const {
+  configuredCredentialValues,
+  createSecretRegistry,
+  discoverRuntimeCatalog,
+  printTable,
+} = require('./sandbox-verifier-common');
 
 const SOURCE = 'demo:verify:recurring';
 const pendingGatewayMutations = new Set();
-const sensitiveRuntimeValues = new Set(['fake-valid-nonce']);
+const secrets = createSecretRegistry(['fake-valid-nonce']);
 
-// Redact configured credentials from output. Called when the script runs, so
-// requiring this module (as the tests do) never reads the environment.
+// Remember the configured credentials so that they are redacted from output. Called
+// when the script runs, so requiring this module (as the tests do) never reads the
+// environment.
 function rememberConfiguredCredentials() {
-  for (const name of ['MERCHANT_ID', 'PUBLIC_KEY', 'PRIVATE_KEY', 'BRAINTREE_MERCHANT_ID', 'BRAINTREE_PUBLIC_KEY', 'BRAINTREE_PRIVATE_KEY']) {
-    const value = process.env[name];
-    if (typeof value === 'string' && value.trim() !== '') {
-      sensitiveRuntimeValues.add(value);
-    }
+  for (const value of configuredCredentialValues()) {
+    secrets.add(value);
   }
 }
 
-function safeRuntimeText(value) {
-  let safe = typeof value === 'string' ? value : String(value ?? '');
-  for (const secret of sensitiveRuntimeValues) {
-    safe = safe.split(secret).join('[REDACTED]');
-  }
-  return redact(safe);
-}
-
+// Records a request that may reach Braintree before its outcome is known. The entry
+// is removed once the audit event has been saved (see appendAuditedMutation).
 function beginGatewayMutation(details, operation) {
   const pending = { ...details };
   pendingGatewayMutations.add(pending);
@@ -139,6 +131,10 @@ function resultMessage(summary, fallback) {
     : fallback;
 }
 
+function isCanceledSubscription(summary) {
+  return String(summary?.status || '').toLowerCase() === 'canceled';
+}
+
 function findVaultedPaymentMethod(result) {
   const customer = result?.customer;
   const methods = [
@@ -151,7 +147,7 @@ function findVaultedPaymentMethod(result) {
     throw new Error('Braintree did not return a reusable payment method for the verified customer.');
   }
 
-  sensitiveRuntimeValues.add(method.token);
+  secrets.add(method.token);
   return method;
 }
 
@@ -184,6 +180,9 @@ function requireSuccessfulTransaction(result, decision, label) {
   return { routeVerification, summary };
 }
 
+// Currencies that have both an active recurring route and an active one-time route.
+// A currency whose two routes use different merchant accounts ("split") and one with
+// a compatible subscription plan rank first.
 function sharedVaultCandidates(accounts, plans) {
   const currencies = [...new Set(accounts.map((account) => account.currency))];
   const planCurrencies = new Set(plans.map((plan) => plan.currency));
@@ -390,6 +389,26 @@ function requireSubscriptionRoute(subscriptionOrResult, decision, label) {
   return { summary, verification };
 }
 
+function requireCreatedSubscription(result, summary, verification, plan) {
+  if (result?.success !== true) {
+    throw new Error('Braintree rejected the subscription creation request.');
+  }
+  if (!summary) {
+    throw new Error('Subscription creation did not return a subscription.');
+  }
+  if (!verification.passed) {
+    throw new Error(
+      `Subscription creation route mismatch: expected ${verification.expectedMerchantAccountId}, ` +
+      `received ${verification.actualMerchantAccountId || 'no merchant account ID'}.`
+    );
+  }
+  if (summary.planId !== plan.id) {
+    throw new Error(
+      `Subscription creation returned plan ${summary.planId || 'none'}, expected ${plan.id}.`
+    );
+  }
+}
+
 async function createSubscription({
   gateway,
   decision,
@@ -455,24 +474,7 @@ async function createSubscription({
     appendEvent,
   });
 
-  if (mutation.result?.success !== true) {
-    throw new Error('Braintree rejected the subscription creation request.');
-  }
-  if (!summary) {
-    throw new Error('Subscription creation did not return a subscription.');
-  }
-  if (!verification.passed) {
-    throw new Error(
-      `Subscription creation route mismatch: expected ${verification.expectedMerchantAccountId}, ` +
-      `received ${verification.actualMerchantAccountId || 'no merchant account ID'}.`
-    );
-  }
-  if (summary.planId !== plan.id) {
-    throw new Error(
-      `Subscription creation returned plan ${summary.planId || 'none'}, expected ${plan.id}.`
-    );
-  }
-
+  requireCreatedSubscription(mutation.result, summary, verification, plan);
   return { event, id: summary.id, summary, verification };
 }
 
@@ -520,6 +522,26 @@ async function viewSubscription({
   return summary;
 }
 
+function requireCanceledSubscription(result, summary, verification) {
+  if (result?.success !== true) {
+    throw new Error('Braintree rejected the subscription cancellation request.');
+  }
+  if (!summary) {
+    throw new Error('Subscription cancellation did not return a subscription.');
+  }
+  if (!verification.passed) {
+    throw new Error(
+      `Subscription cancellation route mismatch: expected ${verification.expectedMerchantAccountId}, ` +
+      `received ${verification.actualMerchantAccountId || 'no merchant account ID'}.`
+    );
+  }
+  if (!isCanceledSubscription(summary)) {
+    throw new Error(
+      `Subscription cancellation returned unexpected status ${summary.status || 'none'}.`
+    );
+  }
+}
+
 async function cancelSubscription({
   gateway,
   decision,
@@ -538,7 +560,6 @@ async function cancelSubscription({
   }));
   const summary = summarizeSubscription(mutation.result);
   const verification = verifySubscriptionRoute(mutation.result, decision.account);
-  const cancellationConfirmed = String(summary?.status || '').toLowerCase() === 'canceled';
   appendAuditedMutation(mutation.pending, {
     type: 'subscription_action',
     action: 'cancel',
@@ -552,7 +573,7 @@ async function cancelSubscription({
     paymentMethodType: 'credit_card',
     amount: summary?.price ?? plan.price,
     currency: plan.currency,
-    outcome: mutation.result?.success === true && verification.passed && cancellationConfirmed
+    outcome: mutation.result?.success === true && verification.passed && isCanceledSubscription(summary)
       ? 'succeeded'
       : 'failed',
     recurringModel: 'braintree_subscription',
@@ -569,45 +590,15 @@ async function cancelSubscription({
     appendEvent,
   });
 
-  if (mutation.result?.success !== true) {
-    throw new Error('Braintree rejected the subscription cancellation request.');
-  }
-  if (!summary) {
-    throw new Error('Subscription cancellation did not return a subscription.');
-  }
-  if (!verification.passed) {
-    throw new Error(
-      `Subscription cancellation route mismatch: expected ${verification.expectedMerchantAccountId}, ` +
-      `received ${verification.actualMerchantAccountId || 'no merchant account ID'}.`
-    );
-  }
-  if (!cancellationConfirmed) {
-    throw new Error(
-      `Subscription cancellation returned unexpected status ${summary.status || 'none'}.`
-    );
-  }
+  requireCanceledSubscription(mutation.result, summary, verification);
   return summary;
 }
 
-async function verifyStage3Sandbox() {
-  const merchantId = getConfiguredMerchantId();
-  const rawGateway = getGateway();
-  const catalogService = createCatalogService({
-    gateway: rawGateway,
-    merchantId,
-    environment: 'sandbox',
-  });
-  setRuntimeCatalogService(catalogService);
+// Discovers the catalogue, prints what was found and returns the service and state.
+async function discoverRecurringCatalog() {
+  const { catalogService, state } = await discoverRuntimeCatalog();
 
-  const state = await catalogService.refresh();
-  if (state.status !== 'ok') {
-    throw new Error(
-      `Merchant account discovery failed: ${state.error?.message || 'no usable catalog was returned'}`
-    );
-  }
-
-  console.log('Discovered Braintree Sandbox recurring configuration:');
-  console.table(state.accounts.map((account) => ({
+  printTable('Discovered Braintree Sandbox recurring configuration:', state.accounts.map((account) => ({
     merchantAccountId: account.merchantAccountId,
     currency: account.currency,
     status: account.status,
@@ -615,8 +606,7 @@ async function verifyStage3Sandbox() {
   })));
 
   if (state.planDiscovery.status === 'ok' && state.plans.length > 0) {
-    console.log('Discovered compatible subscription plans:');
-    console.table(state.plans.map((plan) => ({
+    printTable('Discovered compatible subscription plans:', state.plans.map((plan) => ({
       planId: plan.id,
       currency: plan.currency,
       price: plan.price,
@@ -636,234 +626,237 @@ async function verifyStage3Sandbox() {
     console.warn(`Catalog warning [${warning.code}]: ${warning.message}`);
   }
 
-  const accounts = catalogService.getMerchantAccounts();
-  const plans = catalogService.getPlans();
-  const sharedCandidates = sharedVaultCandidates(accounts, plans);
-  if (sharedCandidates.length === 0) {
-    throw new Error(
-      'No currency has both an active one-time route and an active recurring route.'
-    );
+  return { catalogService, state };
+}
+
+// Creates the vault and the merchant-managed sales for one currency. The subsequent
+// cycle is only made for the currency chosen for it.
+async function createCurrencyFlow({ gateway, candidate, index, runTag, withNextCycle }) {
+  const currencySlug = candidate.currency.toLowerCase();
+  const customerId = `demo-recurring-${currencySlug}-${runTag}`;
+  const variant = 300 + (index * 10);
+  const vault = await createVerifiedVault({
+    gateway,
+    decision: candidate.recurring,
+    customerId,
+    scenarioId: `verify-${currencySlug}-vault`,
+  });
+
+  const first = await createVerifiedTransaction({
+    gateway,
+    decision: candidate.recurring,
+    customerId,
+    vaultEventId: vault.event.id,
+    scenarioId: `verify-${currencySlug}-recurring-first`,
+    amount: getVerificationAmount(candidate.currency, variant),
+    transactionSource: 'recurring_first',
+    recurringModel: 'merchant_managed',
+    billingCycle: 'first',
+    orderId: `recurring-${runTag}-${currencySlug}-first`,
+    label: `${candidate.currency} first merchant-managed recurring transaction`,
+  });
+
+  let next = null;
+  if (withNextCycle) {
+    next = await createVerifiedTransaction({
+      gateway,
+      decision: candidate.recurring,
+      customerId,
+      vaultEventId: vault.event.id,
+      scenarioId: `verify-${currencySlug}-recurring-next`,
+      amount: getVerificationAmount(candidate.currency, variant + 1),
+      transactionSource: 'recurring',
+      recurringModel: 'merchant_managed',
+      billingCycle: 'subsequent',
+      relatedEventId: first.event.id,
+      orderId: `recurring-${runTag}-${currencySlug}-next`,
+      label: `${candidate.currency} subsequent merchant-managed recurring transaction`,
+    });
   }
 
-  const subsequentCandidate =
-    sharedCandidates.find((candidate) => candidate.split) ||
-    sharedCandidates[0];
-  const gateway = getGatewayClient();
-  const runTag = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
-  const rows = [];
-  const verifiedFlows = new Map();
+  const oneTime = await createVerifiedTransaction({
+    gateway,
+    decision: candidate.oneTime,
+    customerId,
+    vaultEventId: vault.event.id,
+    scenarioId: `verify-${currencySlug}-shared-vault-one-time`,
+    amount: getVerificationAmount(candidate.currency, variant + 2),
+    transactionSource: null,
+    recurringModel: 'shared_vault',
+    billingCycle: 'one_time_comparison',
+    relatedEventId: first.event.id,
+    orderId: `recurring-${runTag}-${currencySlug}-one-time`,
+    label: `${candidate.currency} shared-vault one-time transaction`,
+  });
 
-  for (const [index, candidate] of sharedCandidates.entries()) {
-    const currencySlug = candidate.currency.toLowerCase();
-    const customerId = `demo-recurring-${currencySlug}-${runTag}`;
-    const variant = 300 + (index * 10);
-    const vault = await createVerifiedVault({
-      gateway,
-      decision: candidate.recurring,
-      customerId,
-      scenarioId: `verify-${currencySlug}-vault`,
-    });
+  return { candidate, customerId, vault, first, next, oneTime };
+}
 
-    const firstAmount = getVerificationAmount(candidate.currency, variant);
-    const first = await createVerifiedTransaction({
-      gateway,
-      decision: candidate.recurring,
-      customerId,
-      vaultEventId: vault.event.id,
-      scenarioId: `verify-${currencySlug}-recurring-first`,
-      amount: firstAmount,
-      transactionSource: 'recurring_first',
-      recurringModel: 'merchant_managed',
-      billingCycle: 'first',
-      orderId: `recurring-${runTag}-${currencySlug}-first`,
-      label: `${candidate.currency} first merchant-managed recurring transaction`,
-    });
-
-    let next = null;
-    if (candidate.currency === subsequentCandidate.currency) {
-      const nextAmount = getVerificationAmount(candidate.currency, variant + 1);
-      next = await createVerifiedTransaction({
-        gateway,
-        decision: candidate.recurring,
-        customerId,
-        vaultEventId: vault.event.id,
-        scenarioId: `verify-${currencySlug}-recurring-next`,
-        amount: nextAmount,
-        transactionSource: 'recurring',
-        recurringModel: 'merchant_managed',
-        billingCycle: 'subsequent',
-        relatedEventId: first.event.id,
-        orderId: `recurring-${runTag}-${currencySlug}-next`,
-        label: `${candidate.currency} subsequent merchant-managed recurring transaction`,
-      });
-    }
-
-    const oneTimeAmount = getVerificationAmount(candidate.currency, variant + 2);
-    const oneTime = await createVerifiedTransaction({
-      gateway,
-      decision: candidate.oneTime,
-      customerId,
-      vaultEventId: vault.event.id,
-      scenarioId: `verify-${currencySlug}-shared-vault-one-time`,
-      amount: oneTimeAmount,
-      transactionSource: null,
-      recurringModel: 'shared_vault',
-      billingCycle: 'one_time_comparison',
-      relatedEventId: first.event.id,
-      orderId: `recurring-${runTag}-${currencySlug}-one-time`,
-      label: `${candidate.currency} shared-vault one-time transaction`,
-    });
-
-    verifiedFlows.set(candidate.currency, {
-      candidate,
-      customerId,
-      vault,
-      first,
-      next,
-      oneTime,
-    });
-    rows.push(
-      {
-        operation: 'Vault verification',
-        currency: candidate.currency,
-        sentAccount: candidate.recurring.account.merchantAccountId,
-        returnedAccount: vault.verification.actualMerchantAccountId,
-        transactionSource: '—',
-        braintreeId: vault.summary.verification?.id || vault.customerId,
-        verified: 'yes',
-      },
-      {
-        operation: 'Model A — first cycle',
-        currency: first.result.transaction.currencyIsoCode,
-        sentAccount: candidate.recurring.account.merchantAccountId,
-        returnedAccount: first.result.transaction.merchantAccountId,
-        transactionSource: 'recurring_first (sent)',
-        braintreeId: first.result.transaction.id,
-        verified: 'yes',
-      }
-    );
-    if (next) {
-      rows.push({
-        operation: 'Model A — next cycle',
-        currency: next.result.transaction.currencyIsoCode,
-        sentAccount: candidate.recurring.account.merchantAccountId,
-        returnedAccount: next.result.transaction.merchantAccountId,
-        transactionSource: 'recurring (sent)',
-        braintreeId: next.result.transaction.id,
-        verified: 'yes',
-      });
-    }
-    rows.push({
-      operation: 'Shared vault — one-time',
-      currency: oneTime.result.transaction.currencyIsoCode,
-      sentAccount: candidate.oneTime.account.merchantAccountId,
-      returnedAccount: oneTime.result.transaction.merchantAccountId,
+function currencyFlowRows({ candidate, vault, first, next, oneTime }) {
+  const rows = [
+    {
+      operation: 'Vault verification',
+      currency: candidate.currency,
+      sentAccount: candidate.recurring.account.merchantAccountId,
+      returnedAccount: vault.verification.actualMerchantAccountId,
       transactionSource: '—',
-      braintreeId: oneTime.result.transaction.id,
+      braintreeId: vault.summary.verification?.id || vault.customerId,
+      verified: 'yes',
+    },
+    {
+      operation: 'Model A — first cycle',
+      currency: first.result.transaction.currencyIsoCode,
+      sentAccount: candidate.recurring.account.merchantAccountId,
+      returnedAccount: first.result.transaction.merchantAccountId,
+      transactionSource: 'recurring_first (sent)',
+      braintreeId: first.result.transaction.id,
+      verified: 'yes',
+    },
+  ];
+  if (next) {
+    rows.push({
+      operation: 'Model A — next cycle',
+      currency: next.result.transaction.currencyIsoCode,
+      sentAccount: candidate.recurring.account.merchantAccountId,
+      returnedAccount: next.result.transaction.merchantAccountId,
+      transactionSource: 'recurring (sent)',
+      braintreeId: next.result.transaction.id,
       verified: 'yes',
     });
   }
+  rows.push({
+    operation: 'Shared vault — one-time',
+    currency: oneTime.result.transaction.currencyIsoCode,
+    sentAccount: candidate.oneTime.account.merchantAccountId,
+    returnedAccount: oneTime.result.transaction.merchantAccountId,
+    transactionSource: '—',
+    braintreeId: oneTime.result.transaction.id,
+    verified: 'yes',
+  });
+  return rows;
+}
 
-  const selectedPlan = state.planDiscovery.status === 'ok'
-    ? selectSubscriptionPlan(plans, accounts, subsequentCandidate.currency)
-    : null;
-  let subscriptionContext = null;
-  let subscriptionCanceled = false;
-  let cancellationAttempted = false;
-  let primaryError = null;
+// Adds a failed cleanup error to the error that stopped the check, when there is one.
+// The first error is kept as the one that is reported.
+function withCleanupError(primaryError, cleanupError) {
+  if (!primaryError) return cleanupError;
+  if (!primaryError.cleanupError) primaryError.cleanupError = cleanupError;
+  return primaryError;
+}
 
-  if (selectedPlan) {
-    catalogService.assertPlanForRoute(
-      selectedPlan.plan.id,
-      selectedPlan.plan.currency
-    );
-    let subscriptionVault = verifiedFlows.get(selectedPlan.plan.currency)?.vault;
-    if (!subscriptionVault) {
-      subscriptionVault = await createVerifiedVault({
-        gateway,
-        decision: selectedPlan.decision,
-        customerId: `demo-recurring-plan-${runTag}`,
-        scenarioId:
-          `verify-${selectedPlan.plan.currency.toLowerCase()}-subscription-vault`,
-      });
-    }
-
-    const subscriptionScenarioId =
-      `verify-${selectedPlan.plan.currency.toLowerCase()}-subscription`;
-
-    try {
-      const root = await createSubscription({
-        gateway,
+// Creates, views and cancels the subscription and returns its results row. The session
+// records the subscription as soon as Braintree returns its ID, so that a later failure
+// can still cancel it.
+async function createViewAndCancelSubscription({ gateway, selectedPlan, subscriptionVault, scenarioId, session }) {
+  const root = await createSubscription({
+    gateway,
+    decision: selectedPlan.decision,
+    plan: selectedPlan.plan,
+    vault: subscriptionVault,
+    scenarioId,
+    onSubscriptionIdentified(subscriptionId) {
+      session.context = {
         decision: selectedPlan.decision,
         plan: selectedPlan.plan,
-        vault: subscriptionVault,
-        scenarioId: subscriptionScenarioId,
-        onSubscriptionIdentified(subscriptionId) {
-          subscriptionContext = {
-            decision: selectedPlan.decision,
-            plan: selectedPlan.plan,
-            root: {
-              id: subscriptionId,
-              event: null,
-              scenarioId: subscriptionScenarioId,
-            },
-            customerId: subscriptionVault.customerId,
-          };
+        root: {
+          id: subscriptionId,
+          event: null,
+          scenarioId,
         },
-      });
-      subscriptionContext = {
-        decision: selectedPlan.decision,
-        plan: selectedPlan.plan,
-        root,
         customerId: subscriptionVault.customerId,
       };
-      const viewed = await viewSubscription({
-        gateway,
-        ...subscriptionContext,
-      });
-      cancellationAttempted = true;
-      const canceled = await cancelSubscription({
-        gateway,
-        ...subscriptionContext,
-      });
-      subscriptionCanceled = true;
-      rows.push({
-        operation: 'Model B — create/view/cancel',
-        currency: selectedPlan.plan.currency,
-        sentAccount: selectedPlan.decision.account.merchantAccountId,
-        returnedAccount: canceled.merchantAccountId,
-        transactionSource: 'Braintree schedule',
-        braintreeId: root.id,
-        verified:
-          String(viewed.status || 'unknown') + ' → ' +
-          String(canceled.status || 'unknown'),
-      });
-    } catch (error) {
-      primaryError = error;
-    } finally {
-      if (subscriptionContext && !subscriptionCanceled && !cancellationAttempted) {
-        try {
-          cancellationAttempted = true;
-          await cancelSubscription({ gateway, ...subscriptionContext });
-          subscriptionCanceled = true;
-          console.warn(
-            `Cleanup: canceled subscription ${subscriptionContext.root.id} after an earlier failure.`
-          );
-        } catch (cleanupError) {
-          if (primaryError && !primaryError.cleanupError) {
-            primaryError.cleanupError = cleanupError;
-          } else if (!primaryError) {
-            primaryError = cleanupError;
-          }
-        }
-      }
-    }
+    },
+  });
+  session.context = {
+    decision: selectedPlan.decision,
+    plan: selectedPlan.plan,
+    root,
+    customerId: subscriptionVault.customerId,
+  };
+  const viewed = await viewSubscription({
+    gateway,
+    ...session.context,
+  });
+  session.cancellationAttempted = true;
+  const canceled = await cancelSubscription({
+    gateway,
+    ...session.context,
+  });
+  session.canceled = true;
+  return {
+    operation: 'Model B — create/view/cancel',
+    currency: selectedPlan.plan.currency,
+    sentAccount: selectedPlan.decision.account.merchantAccountId,
+    returnedAccount: canceled.merchantAccountId,
+    transactionSource: 'Braintree schedule',
+    braintreeId: root.id,
+    verified:
+      String(viewed.status || 'unknown') + ' → ' +
+      String(canceled.status || 'unknown'),
+  };
+}
+
+// Cancels a subscription that was created but never had cancellation attempted, after
+// an earlier step failed. Returns the error to report.
+async function cancelAbandonedSubscription(gateway, session, primaryError) {
+  if (!session.context || session.canceled || session.cancellationAttempted) {
+    return primaryError;
+  }
+  try {
+    session.cancellationAttempted = true;
+    await cancelSubscription({ gateway, ...session.context });
+    session.canceled = true;
+    console.warn(
+      `Cleanup: canceled subscription ${session.context.root.id} after an earlier failure.`
+    );
+    return primaryError;
+  } catch (cleanupError) {
+    return withCleanupError(primaryError, cleanupError);
+  }
+}
+
+// Checks the selected plan, makes sure there is a vault to subscribe with, then creates,
+// views and cancels the subscription. Any subscription left uncanceled by a failure is
+// canceled before the error is thrown.
+async function verifySubscriptionPlan({ gateway, catalogService, selectedPlan, verifiedFlows, runTag }) {
+  catalogService.assertPlanForRoute(
+    selectedPlan.plan.id,
+    selectedPlan.plan.currency
+  );
+  let subscriptionVault = verifiedFlows.get(selectedPlan.plan.currency)?.vault;
+  if (!subscriptionVault) {
+    subscriptionVault = await createVerifiedVault({
+      gateway,
+      decision: selectedPlan.decision,
+      customerId: `demo-recurring-plan-${runTag}`,
+      scenarioId:
+        `verify-${selectedPlan.plan.currency.toLowerCase()}-subscription-vault`,
+    });
+  }
+
+  const session = { context: null, canceled: false, cancellationAttempted: false };
+  let row = null;
+  let primaryError = null;
+  try {
+    row = await createViewAndCancelSubscription({
+      gateway,
+      selectedPlan,
+      subscriptionVault,
+      scenarioId: `verify-${selectedPlan.plan.currency.toLowerCase()}-subscription`,
+      session,
+    });
+  } catch (error) {
+    primaryError = error;
+  } finally {
+    primaryError = await cancelAbandonedSubscription(gateway, session, primaryError);
   }
 
   if (primaryError) throw primaryError;
+  return row;
+}
 
-  console.log('Recurring route verification:');
-  console.table(rows);
+function printRecurringResults(rows, sharedCandidates, subsequentCandidate) {
+  printTable('Recurring route verification:', rows);
   console.log(
     `Verified first recurring and same-vault one-time returned routing evidence for ` +
     `${sharedCandidates.length} eligible ${sharedCandidates.length === 1 ? 'currency' : 'currencies'}: ` +
@@ -879,16 +872,61 @@ async function verifyStage3Sandbox() {
   );
 }
 
+async function verifyStage3Sandbox() {
+  const { catalogService, state } = await discoverRecurringCatalog();
+  const accounts = catalogService.getMerchantAccounts();
+  const plans = catalogService.getPlans();
+  const sharedCandidates = sharedVaultCandidates(accounts, plans);
+  if (sharedCandidates.length === 0) {
+    throw new Error(
+      'No currency has both an active one-time route and an active recurring route.'
+    );
+  }
+
+  const subsequentCandidate =
+    sharedCandidates.find((candidate) => candidate.split) ||
+    sharedCandidates[0];
+  const gateway = getGatewayClient();
+  const runTag = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+  const verifiedFlows = new Map();
+
+  for (const [index, candidate] of sharedCandidates.entries()) {
+    verifiedFlows.set(candidate.currency, await createCurrencyFlow({
+      gateway,
+      candidate,
+      index,
+      runTag,
+      withNextCycle: candidate.currency === subsequentCandidate.currency,
+    }));
+  }
+  const rows = [...verifiedFlows.values()].flatMap(currencyFlowRows);
+
+  const selectedPlan = state.planDiscovery.status === 'ok'
+    ? selectSubscriptionPlan(plans, accounts, subsequentCandidate.currency)
+    : null;
+  if (selectedPlan) {
+    rows.push(await verifySubscriptionPlan({
+      gateway,
+      catalogService,
+      selectedPlan,
+      verifiedFlows,
+      runTag,
+    }));
+  }
+
+  printRecurringResults(rows, sharedCandidates, subsequentCandidate);
+}
+
 if (require.main === module) {
   rememberConfiguredCredentials();
   verifyStage3Sandbox().catch((error) => {
     const safeError = redact({
       name: error?.name ?? 'Error',
-      message: safeRuntimeText(error?.message ?? 'Unknown error'),
+      message: secrets.redact(error?.message ?? 'Unknown error'),
       cleanupError: error?.cleanupError
         ? {
             name: error.cleanupError.name,
-            message: safeRuntimeText(error.cleanupError.message),
+            message: secrets.redact(error.cleanupError.message),
           }
         : null,
     });

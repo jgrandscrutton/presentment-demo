@@ -1,9 +1,26 @@
 /*
- * Shared console base: reset, type scale, the console shell (header, footer,
- * skip link), the page-head pattern, labels, status, surfaces and buttons.
- * Page rules live in the page sheets (demo.css, log.css, disputes.css,
- * reports.css, preflight.css, routes.css).
+ * Shared console base, loaded on every console page after tokens.css.
+ * Page rules live in the page sheets: payments.css, activity.css, disputes.css,
+ * reports.css, readiness.css and routing-rules.css.
+ *
+ * Contents (search for the "----" headings):
+ *   Reset and base type         box sizing, html and body, headings, code
+ *   Focus, hidden, skip link    focus ring, visually-hidden text, skip link
+ *   Shared column               header, page content and footer width
+ *   Console header              brand, nav, Menu disclosure, Presenter menu
+ *   Footer                      console footer
+ *   Error pages                 one card, one action
+ *   Presenter notes             the fixed notes panel
+ *   Page head                   H1, lead, actions
+ *   Label, status, surface      labels, status glyphs, flat surfaces
+ *   Buttons, numbers, tables    buttons, tabular figures, data tables
+ *   Panel, field, empty state   panel titles, fields, empty states and notices
+ *   Motion                      reduced-motion rules
+ *   Narrow and wide screens     media queries for the header, footer and brand
+ *   Form controls               select and invalid state
  */
+
+/* ---- Reset and base type ---- */
 
 *,
 *::before,
@@ -79,6 +96,8 @@ pre {
   font-size: var(--text-sm);
 }
 
+/* ---- Focus, hidden content and the skip link ---- */
+
 :focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
@@ -118,7 +137,7 @@ pre {
   top: var(--space-1);
 }
 
-/* Shared column: header, page content and footer share one width and gutter. */
+/* ---- Shared column: header, page content and footer share one width and gutter ---- */
 .site-header-inner,
 .console-footer-inner,
 .routing-demo main {
@@ -812,7 +831,7 @@ pre {
   }
 }
 
-/* ---- Narrow screens: the primary links collapse into the Menu disclosure ----
+/* ---- Narrow and wide screens: the primary links collapse into the Menu disclosure ----
    The inline row needs 1,020px of content (brand, Sandbox tag, five links,
    Storefront, Presenter and the switch, with 16px gaps). The page column is
    1,072px at most, so the row fits with 52px spare from 1,120px up. From 1,116px

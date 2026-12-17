@@ -18,7 +18,8 @@ function assertTransactionRootShape(event) {
 }
 
 // Resolves an original transaction audit event into the trusted context used
-// by status and action requests.
+// by status and action requests. Each step refuses a different way the event
+// cannot be trusted, and the steps run in this order.
 function requireRootContext(eventId, service, store) {
   const { event, state } = requireRootEvent(eventId, service, store, {
     noun: 'transaction audit event',
@@ -31,6 +32,23 @@ function requireRootContext(eventId, service, store) {
     historicalMessage: 'This transaction belongs to a different gateway configuration and is read-only.',
   });
 
+  const transactionId = transactionIdFrom(event);
+  const merchantAccountId = verifiedMerchantAccountIdFrom(event);
+  const account = activeAccountFrom(service, merchantAccountId);
+  const currency = currencyFrom(event);
+  assertCurrencyMatchesAccount(currency, account);
+
+  return {
+    root: event,
+    account,
+    currency,
+    merchantAccountId,
+    transactionId,
+    gatewayMerchantId: state.gatewayMerchantId,
+  };
+}
+
+function transactionIdFrom(event) {
   if (typeof event.braintreeId !== 'string' || event.braintreeId.trim() === '') {
     throw new ApiProblem(
       409,
@@ -38,7 +56,12 @@ function requireRootContext(eventId, service, store) {
       'This event does not contain a Braintree transaction ID.'
     );
   }
+  return event.braintreeId.trim();
+}
 
+// The merchant account that actually processed the sale. A response account
+// that disagrees with the resolved account, or an unverified route, is read-only.
+function verifiedMerchantAccountIdFrom(event) {
   const resolvedMerchantAccountId = event.resolvedMerchantAccountId;
   const responseMerchantAccountId = event.responseMerchantAccountId;
   const merchantAccountId = responseMerchantAccountId || resolvedMerchantAccountId;
@@ -55,7 +78,10 @@ function requireRootContext(eventId, service, store) {
       'The original route was not verified, so this transaction is read-only.'
     );
   }
+  return merchantAccountId;
+}
 
+function activeAccountFrom(service, merchantAccountId) {
   const account = activeAccount(service, merchantAccountId);
   if (!account) {
     throw new ApiProblem(
@@ -64,12 +90,16 @@ function requireRootContext(eventId, service, store) {
       'The original merchant account is no longer active in the discovered catalog. Refresh and review before continuing.'
     );
   }
+  return account;
+}
 
-  const currency = typeof event.currency === 'string'
-    ? event.currency.trim().toUpperCase()
-    : typeof event.intent?.currency === 'string'
-      ? event.intent.currency.trim().toUpperCase()
-      : '';
+function currencyFrom(event) {
+  if (typeof event.currency === 'string') return event.currency.trim().toUpperCase();
+  if (typeof event.intent?.currency === 'string') return event.intent.currency.trim().toUpperCase();
+  return '';
+}
+
+function assertCurrencyMatchesAccount(currency, account) {
   if (!/^[A-Z]{3}$/.test(currency) || account.currency !== currency) {
     throw new ApiProblem(
       409,
@@ -77,15 +107,6 @@ function requireRootContext(eventId, service, store) {
       'The persisted currency does not match the original merchant account. This transaction is read-only.'
     );
   }
-
-  return {
-    root: event,
-    account,
-    currency,
-    merchantAccountId,
-    transactionId: event.braintreeId.trim(),
-    gatewayMerchantId: state.gatewayMerchantId,
-  };
 }
 
 module.exports = {

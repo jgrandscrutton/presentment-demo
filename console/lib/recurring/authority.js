@@ -3,7 +3,9 @@
 // Trusted context for recurring follow-up actions: the original recurring
 // event, its catalog and gateway identity, its route and its 3D Secure evidence.
 // Every failure is an ApiProblem with retrySafe. Used by recurring/start,
-// billing and actions.
+// billing and actions. requireRecurringRoot reads top to bottom: the event is
+// found and shaped, its route and customer are checked, then its payment method
+// and 3D Secure evidence are read.
 
 const { getDemoAmount } = require('../money/demo-fx');
 const { ApiProblem } = require('../http');
@@ -122,6 +124,95 @@ function assertRecurringRootShape(root, { model, allowSubscription }) {
   }
 }
 
+// The original route must have been verified when it was started, and its
+// response must name the same merchant account the route resolved.
+function requireVerifiedRootRoute(root) {
+  if (
+    root.verified === true &&
+    typeof root.resolvedMerchantAccountId === 'string' &&
+    (!root.responseMerchantAccountId ||
+      root.responseMerchantAccountId === root.resolvedMerchantAccountId)
+  ) {
+    return;
+  }
+  throw new ApiProblem(
+    409,
+    'UNVERIFIED_ROUTE_READ_ONLY',
+    'The original recurring route was not verified, so this event is read-only.',
+    { retrySafe: true }
+  );
+}
+
+function requireRootCustomerId(root) {
+  if (typeof root.customerId === 'string' && /^demo-[A-Za-z0-9_-]{1,31}$/.test(root.customerId)) {
+    return;
+  }
+  throw new ApiProblem(
+    409,
+    'PERSISTED_RECURRING_CONTEXT_INVALID',
+    'The recurring event does not contain a valid demo customer reference.',
+    { retrySafe: true }
+  );
+}
+
+function requireRootCurrency(root) {
+  const currency = typeof root.currency === 'string'
+    ? root.currency.trim().toUpperCase()
+    : String(root.intent?.currency || '').trim().toUpperCase();
+  if (/^[A-Z]{3}$/.test(currency)) return currency;
+  throw new ApiProblem(
+    409,
+    'PERSISTED_RECURRING_CONTEXT_INVALID',
+    'The recurring event does not contain a valid currency.',
+    { retrySafe: true }
+  );
+}
+
+// The merchant account the original start used must still be active for the
+// event's currency.
+function requireActiveRootAccount(service, root, currency) {
+  const originalAccount = activeAccount(service, root.resolvedMerchantAccountId);
+  if (originalAccount && originalAccount.currency === currency) return originalAccount;
+  throw new ApiProblem(
+    409,
+    'MERCHANT_ACCOUNT_INACTIVE',
+    'The original merchant account is no longer an active account for this currency.',
+    { retrySafe: true }
+  );
+}
+
+function requireRootPaymentMethod(root, originalAccount) {
+  const paymentMethod = normalizePaymentMethod(root.paymentMethod) ||
+    normalizePaymentMethod(root.paymentMethodType) ||
+    paymentMethodFromInstrumentType(root.paymentMethodType);
+  if (!isSupportedPaymentMethod(paymentMethod)) {
+    throw new ApiProblem(
+      409,
+      'PERSISTED_RECURRING_CONTEXT_INVALID',
+      'The recurring event does not contain a supported payment-method reference.',
+      { retrySafe: true }
+    );
+  }
+  if (!accountSupportsPaymentMethod(originalAccount, paymentMethod)) {
+    throw new ApiProblem(
+      409,
+      'PAYMENT_METHOD_UNAVAILABLE',
+      'The original merchant account no longer allows this payment method.',
+      { retrySafe: true }
+    );
+  }
+  return paymentMethod;
+}
+
+// A subscription's amount is the current demo price for its currency. A
+// transaction's amount is the one it was recorded with.
+function rootAmount(root, currency, requireAmount) {
+  if (!requireAmount) return root.amount ?? null;
+  return root.type === 'subscription'
+    ? getDemoAmount(currency)
+    : normalizeCanonicalAmount(root.amount, currency);
+}
+
 // Resolves an original recurring audit event into the trusted context for a
 // follow-up action. Every failure is an ApiProblem with retrySafe:true.
 function requireRecurringRoot(
@@ -143,71 +234,12 @@ function requireRecurringRoot(
     legacy: { message: 'This legacy event is read-only.' },
     historicalMessage: 'This recurring event belongs to a different gateway configuration and is read-only.',
   });
-  if (
-    root.verified !== true ||
-    typeof root.resolvedMerchantAccountId !== 'string' ||
-    (root.responseMerchantAccountId &&
-      root.responseMerchantAccountId !== root.resolvedMerchantAccountId)
-  ) {
-    throw new ApiProblem(
-      409,
-      'UNVERIFIED_ROUTE_READ_ONLY',
-      'The original recurring route was not verified, so this event is read-only.',
-      { retrySafe: true }
-    );
-  }
-  if (typeof root.customerId !== 'string' || !/^demo-[A-Za-z0-9_-]{1,31}$/.test(root.customerId)) {
-    throw new ApiProblem(
-      409,
-      'PERSISTED_RECURRING_CONTEXT_INVALID',
-      'The recurring event does not contain a valid demo customer reference.',
-      { retrySafe: true }
-    );
-  }
-  const currency = typeof root.currency === 'string'
-    ? root.currency.trim().toUpperCase()
-    : String(root.intent?.currency || '').trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) {
-    throw new ApiProblem(
-      409,
-      'PERSISTED_RECURRING_CONTEXT_INVALID',
-      'The recurring event does not contain a valid currency.',
-      { retrySafe: true }
-    );
-  }
-  const originalAccount = activeAccount(service, root.resolvedMerchantAccountId);
-  if (!originalAccount || originalAccount.currency !== currency) {
-    throw new ApiProblem(
-      409,
-      'MERCHANT_ACCOUNT_INACTIVE',
-      'The original merchant account is no longer an active account for this currency.',
-      { retrySafe: true }
-    );
-  }
-  const paymentMethod = normalizePaymentMethod(root.paymentMethod) ||
-    normalizePaymentMethod(root.paymentMethodType) ||
-    paymentMethodFromInstrumentType(root.paymentMethodType);
-  if (!isSupportedPaymentMethod(paymentMethod)) {
-    throw new ApiProblem(
-      409,
-      'PERSISTED_RECURRING_CONTEXT_INVALID',
-      'The recurring event does not contain a supported payment-method reference.',
-      { retrySafe: true }
-    );
-  }
-  if (!accountSupportsPaymentMethod(originalAccount, paymentMethod)) {
-    throw new ApiProblem(
-      409,
-      'PAYMENT_METHOD_UNAVAILABLE',
-      'The original merchant account no longer allows this payment method.',
-      { retrySafe: true }
-    );
-  }
-  const amount = requireAmount
-    ? root.type === 'subscription'
-      ? getDemoAmount(currency)
-      : normalizeCanonicalAmount(root.amount, currency)
-    : root.amount ?? null;
+  requireVerifiedRootRoute(root);
+  requireRootCustomerId(root);
+  const currency = requireRootCurrency(root);
+  const originalAccount = requireActiveRootAccount(service, root, currency);
+  const paymentMethod = requireRootPaymentMethod(root, originalAccount);
+  const amount = rootAmount(root, currency, requireAmount);
   const {
     threeDSecureVerification,
     vaultThreeDSecureVerification,

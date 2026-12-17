@@ -8,11 +8,11 @@ const { createViewEngine } = require('../view-engine');
 const { CONSOLE_PAGES } = require('../pages');
 const { routeHandler } = require('./support/routes');
 
+const { createReadinessRouter } = require('../routes/readiness');
 const {
   buildReadinessViewModel,
-  createReadinessRouter,
   webhookConfiguration,
-} = require('../routes/readiness');
+} = require('../presentation/readiness');
 
 const ROOT = path.join(__dirname, '..');
 const handlebars = createViewEngine();
@@ -244,7 +244,7 @@ test('webhook readiness never upgrades configured input into a reachability clai
 });
 
 test('the reset confirmation text uses the AA success text token, and the glyph colour stays on the base token', () => {
-  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'preflight.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'console', 'readiness.css'), 'utf8');
   const rule = css.match(/\.preflight-reset-status\[data-state="success"\]\s*\{([^}]*)\}/);
   assert.ok(rule, 'the success state rule should exist');
   assert.match(rule[1], /color:\s*var\(--color-success-text\);/);
@@ -509,7 +509,7 @@ test('the Reset demo section is wired to the local reset endpoint with a visible
   assert.match(html, /Routing changes stay until you <a href="\/demo\/routes#restore">restore starting routing<\/a> \(sign in with the presenter passcode first\)\./);
   assert.doesNotMatch(html, /<a class="secondary-button" href="\/demo\/routes">/);
   assert.match(visible, /restore starting routing\s+\(sign in with the presenter passcode first\)/);
-  assert.match(html, /<script src="\/scripts\/presenter-reset\.js"><\/script>/);
+  assert.match(html, /<script src="\/scripts\/readiness-reset\.js"><\/script>/);
 });
 
 test('the readiness check words routing set-up with the same labels as the other pages', () => {

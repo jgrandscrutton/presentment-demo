@@ -1,7 +1,7 @@
 /*
  * The bank-check (3D Secure) step on the payment runner, as the presenter sees
  * it: the policy badge, the test-card choices and the hosted number placeholder,
- * plus the Authentication Insight line. The card submit in demo.js runs the
+ * plus the Authentication Insight line. The card submit in card.js runs the
  * check itself. A classic script loaded after state.js by console/views/payments.hbs.
  */
 (() => {

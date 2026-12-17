@@ -1,5 +1,5 @@
-{{!-- Readiness check (/demo/preflight): read-only checks of accounts, routing, plans and notifications, plus the demo reset. Rendered by console/routes/readiness.js; presenter-reset.js runs the reset. --}}
-{{> console/head stylesheet="preflight" description="Read-only readiness checks for the Braintree Sandbox routing demonstration."}}
+{{!-- Readiness check (/demo/preflight): read-only checks of accounts, routing, plans and notifications, plus the demo reset. Rendered by console/routes/readiness.js; readiness-reset.js runs the reset. --}}
+{{> console/head stylesheet="readiness" description="Read-only readiness checks for the Braintree Sandbox routing demonstration."}}
 <body class="routing-demo" data-catalog-available="{{catalogAvailable}}">
   {{> console/header current="preflight" skipHref="#main" skipLabel="Skip to readiness check"}}
 
@@ -160,6 +160,6 @@
   </main>
 
   {{> console/footer}}
-  <script src="/scripts/presenter-reset.js"></script>
+  <script src="/scripts/readiness-reset.js"></script>
 </body>
 </html>

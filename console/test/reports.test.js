@@ -6,13 +6,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 
+const { createReportsRouter } = require('../routes/reports');
 const {
   LIST_LIMIT,
   SCAN_LIMIT,
   buildReportViewModel,
-  createReportsRouter,
   sumAmounts,
-} = require('../routes/reports');
+} = require('../presentation/reports');
 const { createConsoleApp } = require('..');
 const { listen, closeServer, baseUrlOf } = require('./support/http');
 const { emptyStore } = require('./support/fixtures');

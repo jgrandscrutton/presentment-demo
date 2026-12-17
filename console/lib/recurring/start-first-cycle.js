@@ -45,11 +45,44 @@ async function runFirstCycle(deps, routeContext, { customerId, vaultEvent, vault
     routeVerification,
     'first recurring transaction'
   );
-  const { auditEventId, audit } = recordAuditEvent(
-    deps.logger,
+  const { auditEventId, audit } = recordFirstCycleEvent(deps, {
+    operationContext,
+    result,
+    verification,
+  });
+  const payload = buildFirstCyclePayload(deps, routeContext, {
+    result,
+    vaultSummary,
+    vaultVerification,
+    verification,
+    auditEventId,
+    audit,
+  });
+  if (result?.success !== true && !result?.transaction) {
+    throw firstCycleFailure(result, payload);
+  }
+  if (!verification.passed) {
+    throw new ApiProblem(
+      502,
+      'ROUTE_VERIFICATION_FAILED',
+      'Braintree returned the first recurring transaction on a different merchant account or currency. Do not retry.',
+      payload
+    );
+  }
+  if (result?.success !== true) {
+    throw firstCycleFailure(result, payload);
+  }
+  return payload;
+}
+
+// Writes the first-cycle transaction event. A failed write is reported in the
+// payload, because the sale has already happened.
+function recordFirstCycleEvent({ store, logger }, { operationContext, result, verification }) {
+  return recordAuditEvent(
+    logger,
     'Transaction audit persistence error:',
     () => appendTransactionEvent({
-      store: deps.store,
+      store,
       context: operationContext,
       result,
       verification,
@@ -59,7 +92,18 @@ async function runFirstCycle(deps, routeContext, { customerId, vaultEvent, vault
     }),
     'Braintree returned the first recurring result, but the local audit event could not be saved. Do not retry or run a follow-up action.'
   );
-  const payload = {
+}
+
+function buildFirstCyclePayload({ merchantId }, routeContext, {
+  result,
+  vaultSummary,
+  vaultVerification,
+  verification,
+  auditEventId,
+  audit,
+}) {
+  const { decision, safeRequest } = routeContext;
+  return {
     success: result?.success === true && verification.passed,
     request: safeRequest,
     route: publicDecision(decision),
@@ -72,38 +116,23 @@ async function runFirstCycle(deps, routeContext, { customerId, vaultEvent, vault
     braintreeResult: summarizeGatewayResult(result),
     verification,
     transactionStatus: result?.transaction?.status ?? null,
-    controlPanelUrl: buildSandboxTransactionUrl(deps.merchantId, result?.transaction?.id),
+    controlPanelUrl: buildSandboxTransactionUrl(merchantId, result?.transaction?.id),
     auditEventId,
     audit,
     retrySafe: false,
   };
-  if (result?.success !== true && !result?.transaction) {
-    throw new ApiProblem(
-      422,
-      'BRAINTREE_RECURRING_FAILED',
-      summarizeGatewayResult(result).message ||
-        'Braintree did not complete the first recurring transaction.',
-      payload
-    );
-  }
-  if (!verification.passed) {
-    throw new ApiProblem(
-      502,
-      'ROUTE_VERIFICATION_FAILED',
-      'Braintree returned the first recurring transaction on a different merchant account or currency. Do not retry.',
-      payload
-    );
-  }
-  if (result?.success !== true) {
-    throw new ApiProblem(
-      422,
-      'BRAINTREE_RECURRING_FAILED',
-      summarizeGatewayResult(result).message ||
-        'Braintree did not complete the first recurring transaction.',
-      payload
-    );
-  }
-  return payload;
+}
+
+// A sale Braintree declined or did not complete. The message is Braintree's own
+// summary when it has one.
+function firstCycleFailure(result, payload) {
+  return new ApiProblem(
+    422,
+    'BRAINTREE_RECURRING_FAILED',
+    summarizeGatewayResult(result).message ||
+      'Braintree did not complete the first recurring transaction.',
+    payload
+  );
 }
 
 module.exports = {

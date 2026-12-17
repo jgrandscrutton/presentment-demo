@@ -3,7 +3,8 @@
 /**
  * Transaction JSON API under /api/demo/transactions: read a transaction's status
  * and the actions still open to it, and run one action (capture, void, settle or
- * refund). Gateway work goes through lib/transactions.
+ * refund). Gateway work goes through lib/transactions. createTransactionsApiRouter
+ * lists the routes; each handler is a named function below.
  */
 
 const express = require('express');
@@ -25,6 +26,40 @@ const OPERATIONS_FALLBACK = {
   message: 'Braintree did not return a usable result. Check the Sandbox Control Panel before retrying.',
   details: {},
 };
+
+function sendOperationsProblem(res, error) {
+  return sendProblem(res, error, { redact: true, fallback: OPERATIONS_FALLBACK });
+}
+
+function readTransactionStatus(deps) {
+  return async (req, res) => {
+    try {
+      const body = await getTransactionStatus({
+        ...deps(),
+        eventId: req.params.eventId,
+      });
+      return res.json(body);
+    } catch (error) {
+      return sendOperationsProblem(res, error);
+    }
+  };
+}
+
+function runAction(deps) {
+  return async (req, res) => {
+    try {
+      const payload = await runTransactionAction({
+        ...deps(),
+        eventId: req.params.eventId,
+        rawAction: req.params.action,
+        body: bodyObject(req.body),
+      });
+      return res.json(payload);
+    } catch (error) {
+      return sendOperationsProblem(res, error);
+    }
+  };
+}
 
 function createTransactionsApiRouter({
   gatewayClient,
@@ -54,31 +89,8 @@ function createTransactionsApiRouter({
     logger,
   });
 
-  router.get('/:eventId/status', async (req, res) => {
-    try {
-      const body = await getTransactionStatus({
-        ...deps(),
-        eventId: req.params.eventId,
-      });
-      return res.json(body);
-    } catch (error) {
-      return sendProblem(res, error, { redact: true, fallback: OPERATIONS_FALLBACK });
-    }
-  });
-
-  router.post('/:eventId/actions/:action', async (req, res) => {
-    try {
-      const payload = await runTransactionAction({
-        ...deps(),
-        eventId: req.params.eventId,
-        rawAction: req.params.action,
-        body: bodyObject(req.body),
-      });
-      return res.json(payload);
-    } catch (error) {
-      return sendProblem(res, error, { redact: true, fallback: OPERATIONS_FALLBACK });
-    }
-  });
+  router.get('/:eventId/status', readTransactionStatus(deps));
+  router.post('/:eventId/actions/:action', runAction(deps));
 
   return router;
 }

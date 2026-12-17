@@ -1,7 +1,7 @@
 /*
  * The Disputes page inbox: one poll of the dispute activity, the counts and
  * "last checked" line, and the cards it hands to cards-sync.js. Used by
- * tools.js (after a check or a sample) and by demo-disputes.js (on load and every
+ * tools.js (after a check or a sample) and by disputes/start.js (on load and every
  * five seconds); loaded after cards-sync.js.
  */
 (() => {

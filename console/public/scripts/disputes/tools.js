@@ -1,7 +1,7 @@
 /*
  * The two tools above the inbox on the Disputes page: "Check for disputes now"
  * and "Send a sample notification". Each disables its own button while it runs,
- * reports in its panel and refreshes the inbox. Used by demo-disputes.js, which
+ * reports in its panel and refreshes the inbox. Used by disputes/start.js, which
  * calls wire() once the page is ready; loaded after inbox.js.
  */
 (() => {

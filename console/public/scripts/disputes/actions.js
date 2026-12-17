@@ -93,38 +93,76 @@
     }
   }
 
-  async function performAction(card, action) {
-    const eventId = card.dataset.eventId;
-    if (!eventId || actionsInProgress.has(eventId) || stateOf(card).locked) return;
-
-    let body;
+  // The body the action sends, or null when the presenter cancels the confirmation
+  // or leaves the evidence draft empty. Either way nothing is sent.
+  function requestBodyFor(card, action) {
     if (action === 'accept') {
-      if (!window.confirm('Accept this dispute? This concedes the disputed amount and cannot be undone.')) return;
-      body = { confirm: true };
-    } else if (action === 'finalize') {
-      if (!window.confirm('Finalise this dispute? Braintree will send the added evidence to the bank.')) return;
-      body = { confirm: true };
-    } else {
-      const evidence = card.querySelector('[data-evidence-input]')?.value?.trim() || '';
-      if (!evidence) {
-        holdResult(card, 'Enter text evidence before submitting.', 'error');
-        card.querySelector('[data-evidence-input]')?.focus();
-        return;
-      }
-      body = { evidence };
+      if (!window.confirm('Accept this dispute? This concedes the disputed amount and cannot be undone.')) return null;
+      return { confirm: true };
     }
+    if (action === 'finalize') {
+      if (!window.confirm('Finalise this dispute? Braintree will send the added evidence to the bank.')) return null;
+      return { confirm: true };
+    }
+    const evidence = card.querySelector('[data-evidence-input]')?.value?.trim() || '';
+    if (!evidence) {
+      holdResult(card, 'Enter text evidence before submitting.', 'error');
+      card.querySelector('[data-evidence-input]')?.focus();
+      return null;
+    }
+    return { evidence };
+  }
 
-    // The held result clears only once the action really starts. A cancelled
-    // confirmation or an empty draft leaves it in place.
+  // The held result clears only once the action really starts. The card is busy
+  // and its controls are disabled until the outcome is known.
+  function startAction(card, eventId, action) {
     stateOf(card).notice = null;
     actionsInProgress.add(eventId);
     liveStatusCache.delete(eventId);
     setCardBusy(card, true);
     setCardStatus(card, `${ACTION_PROGRESS[action] || 'Sending the action'}…`);
-    // lock: the outcome is unknown or the local audit failed, so no control may
-    // be re-enabled and the presenter must not retry from this page.
-    let lock = null;
-    let refreshAfter = false;
+  }
+
+  // The outcome of a refused action. A refusal Braintree says is not safe to retry
+  // locks the card; any other is held on the card and the status is refreshed.
+  function recordFailure(card, action, payload) {
+    const message = payload.error?.message || `Braintree did not complete the ${ACTION_NAMES[action] || action}.`;
+    if (payload.retrySafe === false) return { lock: { message, state: 'error' }, refreshAfter: false };
+    // Held, so the forced status refresh below cannot replace the reason.
+    holdResult(card, message, 'error');
+    announceAction(card, message);
+    return { lock: null, refreshAfter: true };
+  }
+
+  // The outcome of a completed action. A failed local audit locks the card, so the
+  // presenter cannot retry an action Braintree may already have taken.
+  function recordSuccess(card, eventId, action, payload) {
+    const state = stateOf(card);
+    if (action === 'evidence') {
+      // The form closes and clears once the text is in. Finalise unlocks.
+      const input = card.querySelector('[data-evidence-input]');
+      if (input) input.value = '';
+      const evidence = card.querySelector('[data-dispute-evidence]');
+      if (evidence) evidence.open = false;
+      state.evidenceAdded = true;
+    }
+    if (action === 'finalize') state.finalised = true;
+    syncEvidence(card);
+    const warning = payload.audit?.persisted === false
+      ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
+      : '';
+    const done = ACTION_DONE[action] || 'Done.';
+    liveStatusCache.set(eventId, { checkedAt: Date.now(), payload });
+    if (warning) return { lock: { message: `${done}${warning}`, state: 'error' }, refreshAfter: false };
+    holdResult(card, done, 'success');
+    announceAction(card, done);
+    applyActionState(card, payload);
+    return { lock: null, refreshAfter: false };
+  }
+
+  // Sends one action and says how the card should end: a lock, a refresh, or neither.
+  // The action is no longer in progress by the time the caller acts on the result.
+  async function sendAction(card, eventId, action, body) {
     try {
       const { response, payload } = await requestJson(
         `/demo/disputes/${encodeURIComponent(eventId)}/actions/${encodeURIComponent(action)}`,
@@ -134,47 +172,33 @@
           body: JSON.stringify(body),
         }
       );
-      if (!response.ok || payload.success !== true) {
-        const message = payload.error?.message || `Braintree did not complete the ${ACTION_NAMES[action] || action}.`;
-        if (payload.retrySafe === false) lock = { message, state: 'error' };
-        else {
-          // Held, so the forced status refresh below cannot replace the reason.
-          holdResult(card, message, 'error');
-          announceAction(card, message);
-          refreshAfter = true;
-        }
-      } else {
-        const state = stateOf(card);
-        if (action === 'evidence') {
-          // The form closes and clears once the text is in. Finalise unlocks.
-          const input = card.querySelector('[data-evidence-input]');
-          if (input) input.value = '';
-          const evidence = card.querySelector('[data-dispute-evidence]');
-          if (evidence) evidence.open = false;
-          state.evidenceAdded = true;
-        }
-        if (action === 'finalize') state.finalised = true;
-        syncEvidence(card);
-        const warning = payload.audit?.persisted === false
-          ? ` ${payload.audit.warning || 'The local audit could not be saved; do not retry.'}`
-          : '';
-        const message = `${ACTION_DONE[action] || 'Done.'}${warning}`;
-        liveStatusCache.set(eventId, { checkedAt: Date.now(), payload });
-        if (warning) lock = { message, state: 'error' };
-        else {
-          holdResult(card, ACTION_DONE[action] || 'Done.', 'success');
-          announceAction(card, ACTION_DONE[action] || 'Done.');
-          applyActionState(card, payload);
-        }
-      }
+      return response.ok && payload.success === true
+        ? recordSuccess(card, eventId, action, payload)
+        : recordFailure(card, action, payload);
     } catch {
-      lock = {
-        message: 'The connection ended before the action was confirmed. Do not retry; inspect the Sandbox Control Panel first.',
-        state: 'error',
+      // The outcome is unknown, so the card locks and no control is re-enabled.
+      return {
+        lock: {
+          message: 'The connection ended before the action was confirmed. Do not retry; inspect the Sandbox Control Panel first.',
+          state: 'error',
+        },
+        refreshAfter: false,
       };
     } finally {
       actionsInProgress.delete(eventId);
     }
+  }
+
+  async function performAction(card, action) {
+    const eventId = card.dataset.eventId;
+    if (!eventId || actionsInProgress.has(eventId) || stateOf(card).locked) return;
+    const body = requestBodyFor(card, action);
+    if (!body) return;
+
+    startAction(card, eventId, action);
+    // lock: the outcome is unknown or the local audit failed, so no control may
+    // be re-enabled and the presenter must not retry from this page.
+    const { lock, refreshAfter } = await sendAction(card, eventId, action, body);
     if (lock) {
       lockCard(card, lock.message, lock.state);
       announceAction(card, lock.message);

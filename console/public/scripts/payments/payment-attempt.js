@@ -103,65 +103,62 @@
     }
   }
 
-  // Errors raised before the request reached the gateway are shown beside the card
-  // fields. An error after it was sent says the result is unknown, and nothing retries.
-  function handleClientPaymentError(error, submittedIntent, gatewayRequestStarted) {
+  // The payment was sent but its answer was lost, so nothing may retry it.
+  function showUnconfirmedResult(submittedIntent) {
     const submittedRecurring = submittedIntent?.paymentType === 'recurring';
-    if (gatewayRequestStarted) {
-      setFreshPreviewRequired(true);
-      setInspectorState('Result unknown', 'blocked');
-      setCheckoutStatus(
-        submittedRecurring
-          ? 'The recurring request was sent, but its result could not be confirmed. Do not retry. Check the Braintree Sandbox Control Panel, then check the payment again.'
-          : 'The payment was sent, but its result could not be confirmed. Do not retry. Check the Braintree Sandbox Control Panel, then check the payment again.',
-        'blocked'
-      );
-      return;
-    }
+    setFreshPreviewRequired(true);
+    setInspectorState('Result unknown', 'blocked');
+    setCheckoutStatus(
+      submittedRecurring
+        ? 'The recurring request was sent, but its result could not be confirmed. Do not retry. Check the Braintree Sandbox Control Panel, then check the payment again.'
+        : 'The payment was sent, but its result could not be confirmed. Do not retry. Check the Braintree Sandbox Control Panel, then check the payment again.',
+      'blocked'
+    );
+  }
 
-    if (error?.threeDSecureFailure) {
-      setThreeDSecureStatus('The bank check stopped the payment.', 'failed');
-      runner.renderBankCheckStoppedNextStep({});
-      setInspectorState('Bank check stopped', 'blocked');
-      setCheckoutStatus(
-        error.message ||
-          'The bank check stopped the payment. Nothing was sent, so it is safe to try again.',
-        'blocked'
-      );
-      return;
-    }
+  // The bank check stopped the payment before it was sent, so a retry is safe.
+  function showBankCheckStopped(error) {
+    setThreeDSecureStatus('The bank check stopped the payment.', 'failed');
+    runner.renderBankCheckStoppedNextStep({});
+    setInspectorState('Bank check stopped', 'blocked');
+    setCheckoutStatus(
+      error.message ||
+        'The bank check stopped the payment. Nothing was sent, so it is safe to try again.',
+      'blocked'
+    );
+  }
 
-    setInspectorState('Not completed', 'blocked');
-    const invalidFieldKeys = Array.isArray(error?.details?.invalidFieldKeys)
-      ? error.details.invalidFieldKeys
-      : [];
-    const invalidFields = invalidFieldKeys.length > 0
-      ? invalidFieldKeys
-          .map((field) => ({
-            number: 'card number',
-            expirationDate: 'expiry date',
-            cvv: 'security code',
-          })[field] || field)
-      : [];
+  // The status line for a payment the browser refused to send, naming the fields to fix.
+  function validationMessage(error, submittedIntent, invalidFieldKeys, cardFieldsEmpty) {
+    const submittedRecurring = submittedIntent?.paymentType === 'recurring';
     const paypalSelected =
       submittedIntent?.paymentMethod === paymentMethodPayPalId;
+    const invalidFields = invalidFieldKeys.map((field) => ({
+      number: 'card number',
+      expirationDate: 'expiry date',
+      cvv: 'security code',
+    })[field] || field);
+
+    if (invalidFields.length > 0) {
+      return `Check the ${invalidFields.join(', ')} and try again.`;
+    }
+    if (cardFieldsEmpty && !paypalSelected) {
+      return 'Enter the card number, expiry date and security code.';
+    }
+    if (paypalSelected) {
+      return error?.message || 'PayPal approval was not completed. You can safely try again.';
+    }
+    return submittedRecurring
+      ? 'Recurring billing could not start. Check the card details and try again.'
+      : 'The payment could not be completed. Check the card details and try again.';
+  }
+
+  // Moves the cursor to the card field that needs attention, when Hosted Fields allows it.
+  function focusInvalidCardField(invalidFieldKeys, cardFieldsEmpty) {
     // Hosted Fields rejects a tokenize call when every card field is empty.
-    const cardFieldsEmpty = error?.code === 'HOSTED_FIELDS_FIELDS_EMPTY';
     const focusField = invalidFieldKeys.length > 0
       ? invalidFieldKeys[0]
       : cardFieldsEmpty ? 'number' : null;
-    setCheckoutStatus(
-      invalidFields.length > 0
-        ? `Check the ${invalidFields.join(', ')} and try again.`
-        : cardFieldsEmpty && !paypalSelected
-          ? 'Enter the card number, expiry date and security code.'
-          : paypalSelected
-            ? error?.message || 'PayPal approval was not completed. You can safely try again.'
-            : submittedRecurring
-              ? 'Recurring billing could not start. Check the card details and try again.'
-              : 'The payment could not be completed. Check the card details and try again.',
-      'blocked'
-    );
     if (
       focusField &&
       typeof state.hostedFieldsInstance?.focus === 'function'
@@ -172,6 +169,70 @@
         // The status message remains the fallback if the hosted iframe cannot focus.
       }
     }
+  }
+
+  // Errors raised before the request reached the gateway are shown beside the card
+  // fields. An error after it was sent says the result is unknown, and nothing retries.
+  function handleClientPaymentError(error, submittedIntent, gatewayRequestStarted) {
+    if (gatewayRequestStarted) {
+      showUnconfirmedResult(submittedIntent);
+      return;
+    }
+    if (error?.threeDSecureFailure) {
+      showBankCheckStopped(error);
+      return;
+    }
+
+    setInspectorState('Not completed', 'blocked');
+    const invalidFieldKeys = Array.isArray(error?.details?.invalidFieldKeys)
+      ? error.details.invalidFieldKeys
+      : [];
+    const cardFieldsEmpty = error?.code === 'HOSTED_FIELDS_FIELDS_EMPTY';
+    setCheckoutStatus(
+      validationMessage(error, submittedIntent, invalidFieldKeys, cardFieldsEmpty),
+      'blocked'
+    );
+    focusInvalidCardField(invalidFieldKeys, cardFieldsEmpty);
+  }
+
+  // The status line shown while the payment is sent.
+  function showSendingStatus(paymentMethod, submittedRecurring) {
+    const authenticatedCard =
+      paymentMethod === paymentMethodCardId && runner.useThreeDSecureForCard();
+    setCheckoutStatus(
+      authenticatedCard
+        ? submittedRecurring
+          ? `${runner.bankCheckFinishedPrefix()} Saving the card and starting billing…`
+          : `${runner.bankCheckFinishedPrefix()} Sending the payment…`
+        : submittedRecurring
+          ? 'Card secured. Saving it and starting billing…'
+          : 'Card secured. Sending the payment…'
+    );
+  }
+
+  // Posts the tokenized payment to the recurring start or to the one-time endpoint.
+  function postTokenizedPayment(nonce, paymentMethod, submittedIntent, submittedRecurring) {
+    if (submittedRecurring) {
+      return postJson(
+        '/api/demo/recurring/start',
+        runner.recurringStartRequest(nonce, submittedIntent)
+      );
+    }
+    return postJson('/api/demo/payments/one-time', {
+      ...submittedIntent,
+      paymentMethod,
+      paymentMethodNonce: nonce,
+      ...(runner.deviceDataForPayment() ? { deviceData: runner.deviceDataForPayment() } : {}),
+    });
+  }
+
+  // An answer that could not be read, or a server failure that may still have
+  // reached Braintree, leaves the result unknown.
+  function isOutcomeUncertain(response) {
+    return !response.readable ||
+      (response.status >= 500 &&
+        response.data?.error?.code !== 'AUDIT_PERSISTENCE_FAILED' &&
+        response.data?.retrySafe !== true);
   }
 
   // Sends one tokenized payment (card or PayPal nonce) to the server, one-time or recurring.
@@ -189,40 +250,16 @@
 
     try {
       setInspectorState('Sending', 'waiting');
-      const authenticatedCard =
-        paymentMethod === paymentMethodCardId && runner.useThreeDSecureForCard();
-      setCheckoutStatus(
-        authenticatedCard
-          ? submittedRecurring
-            ? `${runner.bankCheckFinishedPrefix()} Saving the card and starting billing…`
-            : `${runner.bankCheckFinishedPrefix()} Sending the payment…`
-          : submittedRecurring
-            ? 'Card secured. Saving it and starting billing…'
-            : 'Card secured. Sending the payment…'
-      );
+      showSendingStatus(paymentMethod, submittedRecurring);
       gatewayRequestStarted = true;
-      const response = submittedRecurring
-        ? await postJson(
-            '/api/demo/recurring/start',
-            runner.recurringStartRequest(nonce, submittedIntent)
-          )
-        : await postJson('/api/demo/payments/one-time', {
-            ...submittedIntent,
-            paymentMethod,
-            paymentMethodNonce: nonce,
-            ...(runner.deviceDataForPayment() ? { deviceData: runner.deviceDataForPayment() } : {}),
-          });
+      const response = await postTokenizedPayment(nonce, paymentMethod, submittedIntent, submittedRecurring);
 
       if (runner.isCatalogUnavailable(response.data)) {
         runner.renderCatalogUnavailable(response.data);
         return;
       }
 
-      const outcomeUncertain =
-        !response.readable ||
-        (response.status >= 500 &&
-          response.data?.error?.code !== 'AUDIT_PERSISTENCE_FAILED' &&
-          response.data?.retrySafe !== true);
+      const outcomeUncertain = isOutcomeUncertain(response);
       if (submittedRecurring) {
         runner.renderRecurringResult(response.data, response.ok, outcomeUncertain);
       } else {

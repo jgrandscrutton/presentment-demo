@@ -1,5 +1,5 @@
-{{!-- Run a payment (/demo/payments): the scenario presets, the payment form, the routing proof and the narration. Rendered by console/routes/payments.js; the scripts in public/scripts/payments/ (and demo.js for the card path) drive the page. --}}
-{{> console/head stylesheet="demo" description="A sandbox demonstration of server-side payment routing across Braintree merchant accounts."}}
+{{!-- Run a payment (/demo/payments): the scenario presets, the payment form, the routing proof and the narration. Rendered by console/routes/payments.js; the scripts in public/scripts/payments/ (card.js for the card path) drive the page. --}}
+{{> console/head stylesheet="payments" description="A sandbox demonstration of server-side payment routing across Braintree merchant accounts."}}
 <body class="routing-demo" data-catalog-available="{{catalogAvailable}}">
   {{> console/header current="payments" skipHref="#runner" skipLabel="Skip to the payment runner"}}
 
@@ -355,7 +355,7 @@
   <script src="/scripts/payments/payment-result.js"></script>
   <script src="/scripts/payments/payment-attempt.js"></script>
   <script src="/scripts/payments/recurring.js"></script>
-  <script src="/scripts/demo.js"></script>
+  <script src="/scripts/payments/card.js"></script>
   <script src="/scripts/payments/start.js"></script>
 </body>
 </html>

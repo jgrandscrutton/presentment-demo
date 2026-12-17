@@ -131,6 +131,75 @@ function selectedAccountId(accounts, currency, paymentType) {
   )?.merchantAccountId || null;
 }
 
+// One route (a currency and a payment type): the account the catalogue has now,
+// the account the form shows (a submitted choice wins), and the eligible options.
+function routeView(paymentType, { currency, eligible, accounts, labelById, submittedAssignments }) {
+  const routeKey = `${currency}:${paymentType}`;
+  const current = selectedAccountId(accounts, currency, paymentType);
+  const selected = submittedAssignments?.has(routeKey)
+    ? submittedAssignments.get(routeKey)
+    : current;
+  return {
+    paymentType,
+    paymentTypeLabel: PAYMENT_TYPE_LONG_LABELS[paymentType],
+    fieldName: `route_${currency}_${paymentType}`,
+    currentAccountLabel: current ? labelById.get(current) || current : null,
+    isUnassigned: !selected,
+    options: eligible.map((account) => ({
+      merchantAccountId: account.merchantAccountId,
+      label: account.label,
+      isDefault: account.isDefault === true,
+      selected: selected === account.merchantAccountId,
+    })),
+  };
+}
+
+function routeGroupFor(currency, { activeAccounts, ...context }) {
+  const eligible = activeAccounts
+    .filter((account) => account.currency === currency)
+    .sort((left, right) =>
+      left.merchantAccountId.localeCompare(right.merchantAccountId)
+    );
+  return {
+    currency,
+    routes: PAYMENT_TYPES.map((paymentType) => routeView(paymentType, {
+      currency,
+      eligible,
+      ...context,
+    })),
+  };
+}
+
+// One group per active currency, in currency order.
+function routeGroupsFor({ accounts, activeAccounts, labelById, submittedAssignments }) {
+  const currencies = [...new Set(activeAccounts.map((account) => account.currency))]
+    .filter((currency) => /^[A-Z]{3}$/.test(currency || ''))
+    .sort();
+  return currencies.map((currency) => routeGroupFor(currency, {
+    activeAccounts,
+    accounts,
+    labelById,
+    submittedAssignments,
+  }));
+}
+
+function accountRowView(account) {
+  return {
+    merchantAccountId: account.merchantAccountId,
+    label: account.label,
+    currency: account.currency,
+    status: account.status === 'active' ? 'Active' : 'Not active',
+    isDefault: account.isDefault === true,
+    paymentMethodLabel: paymentMethodLabel(account),
+    threeDSecureLabel:
+      account.threeDSecurePolicy === 'required' ? 'Required' : 'Optional',
+    roleLabel:
+      Array.isArray(account.paymentTypes) && account.paymentTypes.length > 0
+        ? account.paymentTypes.map((type) => PAYMENT_TYPE_LONG_LABELS[type]).join(' · ')
+        : 'Available · not assigned',
+  };
+}
+
 function buildRouteMappingViewModel(
   state,
   { baselineAvailable = false, submittedAssignments = null } = {}
@@ -139,38 +208,11 @@ function buildRouteMappingViewModel(
   const accounts = catalogAvailable ? state.accounts : [];
   const activeAccounts = accounts.filter((account) => account?.status === 'active');
   const labelById = new Map(accounts.map((account) => [account.merchantAccountId, account.label]));
-  const currencies = [...new Set(activeAccounts.map((account) => account.currency))]
-    .filter((currency) => /^[A-Z]{3}$/.test(currency || ''))
-    .sort();
-  const routeGroups = currencies.map((currency) => {
-    const eligible = activeAccounts
-      .filter((account) => account.currency === currency)
-      .sort((left, right) =>
-        left.merchantAccountId.localeCompare(right.merchantAccountId)
-      );
-    return {
-      currency,
-      routes: PAYMENT_TYPES.map((paymentType) => {
-        const routeKey = `${currency}:${paymentType}`;
-        const current = selectedAccountId(accounts, currency, paymentType);
-        const selected = submittedAssignments?.has(routeKey)
-          ? submittedAssignments.get(routeKey)
-          : current;
-        return {
-          paymentType,
-          paymentTypeLabel: PAYMENT_TYPE_LONG_LABELS[paymentType],
-          fieldName: `route_${currency}_${paymentType}`,
-          currentAccountLabel: current ? labelById.get(current) || current : null,
-          isUnassigned: !selected,
-          options: eligible.map((account) => ({
-            merchantAccountId: account.merchantAccountId,
-            label: account.label,
-            isDefault: account.isDefault === true,
-            selected: selected === account.merchantAccountId,
-          })),
-        };
-      }),
-    };
+  const routeGroups = routeGroupsFor({
+    accounts,
+    activeAccounts,
+    labelById,
+    submittedAssignments,
   });
 
   return {
@@ -186,20 +228,7 @@ function buildRouteMappingViewModel(
     policyStatusLabel: policyStatusLabel(state?.policyStatus),
     routeGroups,
     hasRoutes: routeGroups.length > 0,
-    accounts: accounts.map((account) => ({
-      merchantAccountId: account.merchantAccountId,
-      label: account.label,
-      currency: account.currency,
-      status: account.status === 'active' ? 'Active' : 'Not active',
-      isDefault: account.isDefault === true,
-      paymentMethodLabel: paymentMethodLabel(account),
-      threeDSecureLabel:
-        account.threeDSecurePolicy === 'required' ? 'Required' : 'Optional',
-      roleLabel:
-        Array.isArray(account.paymentTypes) && account.paymentTypes.length > 0
-          ? account.paymentTypes.map((type) => PAYMENT_TYPE_LONG_LABELS[type]).join(' · ')
-          : 'Available · not assigned',
-    })),
+    accounts: accounts.map(accountRowView),
     baselineAvailable,
   };
 }

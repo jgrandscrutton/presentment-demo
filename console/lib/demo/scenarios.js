@@ -3,7 +3,7 @@
 // The demo presets for "Run a payment", built from the discovered catalog so a
 // preset is only offered when the Sandbox accounts can take it. Each preset has
 // one small builder below; buildDemoScenarios orders them for presentation.
-// Used by routes/payments.js, disputes/presets.js and the scenario tests.
+// Used by presentation/payments.js, disputes/presets.js and the scenario tests.
 
 const { getDemoAmount } = require('../money/demo-fx');
 const { getSandboxOutcomeAmount } = require('../money/sandbox-amounts');

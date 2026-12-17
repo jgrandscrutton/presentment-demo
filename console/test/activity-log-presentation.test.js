@@ -11,7 +11,7 @@ const {
   VIEW_ALL,
   VIEW_PAYMENTS,
   buildActivityViewModel,
-} = require('../routes/activity');
+} = require('../presentation/activity');
 
 const template = createViewEngine();
 const ROOT = path.join(__dirname, '..');
@@ -500,10 +500,10 @@ test('a payment with no recorded 3D Secure shows a dash with the words for scree
 });
 
 test('log CSS and the log view never use text under 12px', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'log.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'activity.css'), 'utf8');
   const view = fs.readFileSync(path.join(ROOT, 'views', 'activity.hbs'), 'utf8');
 
-  for (const [source, name] of [[css, 'log.css'], [view, 'activity.hbs']]) {
+  for (const [source, name] of [[css, 'activity.css'], [view, 'activity.hbs']]) {
     for (const match of source.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) {
       assert.ok(Number(match[1]) >= 12, `${name} declares ${match[0]}`);
     }
@@ -913,9 +913,9 @@ test('an unrecognised Braintree 3D Secure status reads as a recorded bank check,
 });
 
 test('activity and the runner read one list of 3D Secure status wording', () => {
-  const { readableThreeDSecureStatus } = require('../routes/activity');
+  const { readableThreeDSecureStatus } = require('../presentation/activity-rows');
   const shared = require('../public/scripts/console/labels');
-  const source = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'demo.js'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'public', 'scripts', 'payments', 'card.js'), 'utf8');
   assert.doesNotMatch(source, /authenticate_frictionless_failed/, 'the runner keeps no 3D Secure map of its own');
   assert.doesNotMatch(source, /function readableThreeDSecureStatus/, 'the runner has no local status reader');
   assert.match(source, /MerchantLabels\.threeDSecureStatusLabel/, 'the runner reads the shared labels');
@@ -1032,7 +1032,7 @@ test('a failed bank check reads red, and an unrecognised or missing one reads ne
 });
 
 test('the Activity stylesheet colours each bank check tone and drops the old unstyled class', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'log.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'console', 'activity.css'), 'utf8');
   const rule = (selector) => {
     const start = css.indexOf(`${selector} {`);
     assert.notEqual(start, -1, `${selector} is styled`);

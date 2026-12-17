@@ -1,3 +1,21 @@
+/*
+ * Storefront shop styles, loaded on every storefront page before narration.css
+ * and header-tools.css. Page-only rules live in pages/*.css.
+ *
+ * Contents (search for the "──" headings):
+ *   Variables, Reset, Utilities   colour and radius tokens, base elements, buttons, section titles
+ *   Nav and nav cart              the sticky shop nav and the basket button
+ *   Hero                          the home page hero and its badges
+ *   Featured devices              product cards
+ *   Plans                         plan cards and the trust bar
+ *   Footer                        the shop footer
+ *   Responsive                    breakpoints for the hero, trust bar and footer
+ *   Checkout                      steps, the checkout layout, panels, forms, summary, and the card fields
+ *   PayPal components             the detail page PayPal actions
+ *   Billing and payment controls  billing dashboard, hosted card fields, saved and local methods
+ *   Shared pieces                 page banner, basket, checkout, confirmation, devices, express row
+ */
+
 /* ── Variables ─────────────────────────────────────────────── */
 :root {
   --pp-navy:   #2E2DA8;
@@ -113,6 +131,37 @@ img { display: block; max-width: 100%; }
 .nav-links a:hover { color: var(--pp-blue); }
 
 .nav-actions { display: flex; align-items: center; gap: 12px; }
+
+/* ── Nav cart ──────────────────────────────────────────────── */
+.nav-cart {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 1.2rem;
+  border: 2px solid #E0E8F0;
+  transition: border-color 0.2s ease;
+  text-decoration: none;
+}
+.nav-cart:hover { border-color: var(--pp-blue); }
+.nav-cart-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background: var(--pp-gold);
+  color: var(--pp-navy);
+  font-size: 0.65rem;
+  font-weight: 800;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .nav-hamburger {
   display: none;
@@ -447,37 +496,6 @@ img { display: block; max-width: 100%; }
   .footer-bottom { flex-direction: column; text-align: center; }
 }
 
-/* ── Nav cart ──────────────────────────────────────────────── */
-.nav-cart {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  font-size: 1.2rem;
-  border: 2px solid #E0E8F0;
-  transition: border-color 0.2s ease;
-  text-decoration: none;
-}
-.nav-cart:hover { border-color: var(--pp-blue); }
-.nav-cart-count {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  background: var(--pp-gold);
-  color: var(--pp-navy);
-  font-size: 0.65rem;
-  font-weight: 800;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 /* ── Checkout ──────────────────────────────────────────────── */
 .co-steps {
   display: flex;
@@ -614,6 +632,26 @@ img { display: block; max-width: 100%; }
   .co-step-divider { min-width: 12px; margin: 0 6px; }
 }
 
+/* Checkout panels: a little tighter so Place order stays in the first view at 1280x720. */
+.checkout-section .co-panel { padding: 18px 22px; }
+.checkout-section .co-panel + .co-panel { margin-top: 16px; }
+.checkout-section .co-section-title { margin-bottom: 12px; }
+.checkout-section .co-secure-note { margin-top: 10px; padding: 6px 12px; }
+.checkout-section .co-btn-row { margin-top: 14px; }
+.checkout-section .billing-consent { margin: 8px 0; }
+.checkout-section [data-saved-methods] .btn { margin-bottom: 12px; }
+
+/* Card number, expiry and security code: one row from 1024px, stacked below 481px. */
+.card-field-number { grid-column: 1 / -1; }
+.card-fields { grid-template-columns: 1fr 1fr; }
+@media (min-width: 1024px) {
+  .card-fields { grid-template-columns: 2fr 1fr 1fr; }
+  .card-field-number { grid-column: auto; }
+}
+@media (max-width: 480px) {
+  .card-fields { grid-template-columns: 1fr; }
+}
+
 /* ── PayPal Components ──────────────────────────────────────────────── */
 .detail-paypal-actions {
   display: flex;
@@ -621,7 +659,7 @@ img { display: block; max-width: 100%; }
   gap: 12px;
   margin-bottom: 16px;
 }
-/* ── hosted Fields  ──────────────────────────────────────────────── */
+/* ── Billing and payment controls ─────────────────────────────────── */
 /* Braintree payment controls within the original storefront layout. */
 .billing-hero { padding: 48px 0; background: var(--pp-light); color: var(--pp-navy); }
 .billing-hero h1 { font-size: clamp(2rem, 4vw, 3rem); margin-bottom: 12px; }
@@ -742,22 +780,3 @@ img { display: block; max-width: 100%; }
   [data-paypal-buttons] > div { flex: 1 1 0; min-width: 0; margin-top: 0; }
 }
 
-/* Checkout panels: a little tighter so Place order stays in the first view at 1280x720. */
-.checkout-section .co-panel { padding: 18px 22px; }
-.checkout-section .co-panel + .co-panel { margin-top: 16px; }
-.checkout-section .co-section-title { margin-bottom: 12px; }
-.checkout-section .co-secure-note { margin-top: 10px; padding: 6px 12px; }
-.checkout-section .co-btn-row { margin-top: 14px; }
-.checkout-section .billing-consent { margin: 8px 0; }
-.checkout-section [data-saved-methods] .btn { margin-bottom: 12px; }
-
-/* Card number, expiry and security code: one row from 1024px, stacked below 481px. */
-.card-field-number { grid-column: 1 / -1; }
-.card-fields { grid-template-columns: 1fr 1fr; }
-@media (min-width: 1024px) {
-  .card-fields { grid-template-columns: 2fr 1fr 1fr; }
-  .card-field-number { grid-column: auto; }
-}
-@media (max-width: 480px) {
-  .card-fields { grid-template-columns: 1fr; }
-}

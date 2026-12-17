@@ -15,6 +15,7 @@ const { assertSandboxConfiguration, readSandboxCredentials } = require('./config
 const { UnknownMerchantAccountError } = require('./errors');
 const { createDisputeOperations } = require('./disputes');
 const { createSubscriptionOperations } = require('./subscriptions');
+const { createTransactionLifecycleOperations } = require('./transaction-lifecycle');
 const { createTransactionOperations } = require('./transactions');
 const { createVaultOperations } = require('./vault');
 const { createWebhookOperations } = require('./webhooks');
@@ -77,6 +78,7 @@ function createGatewayClient(
   return Object.freeze({
     ...createVaultOperations(context),
     ...createTransactionOperations(context),
+    ...createTransactionLifecycleOperations(context),
     ...createSubscriptionOperations(context),
     ...createDisputeOperations(context),
     ...createWebhookOperations(context),

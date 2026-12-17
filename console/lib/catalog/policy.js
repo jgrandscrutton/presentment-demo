@@ -25,82 +25,77 @@ function safePolicyFilename(merchantId) {
   return `${merchantId}.json`;
 }
 
+// A policy that could not be used: no policy, the reason as `source`, and one
+// warning that tells the merchant automatic assignment is in use instead.
+function unusablePolicy(source, code, message) {
+  return Object.freeze({
+    policy: null,
+    source,
+    warnings: Object.freeze([warning(code, message)]),
+  });
+}
+
+function unreadablePolicy(error, merchantId) {
+  if (error?.code === 'ENOENT') {
+    return unusablePolicy(
+      'missing',
+      'POLICY_NOT_FOUND',
+      `No routing policy was found for gateway ${merchantId}; automatic assignment is active.`
+    );
+  }
+
+  return unusablePolicy(
+    'unreadable',
+    'POLICY_UNREADABLE',
+    `The routing policy for gateway ${merchantId} could not be read; automatic assignment is active.`
+  );
+}
+
+function parsePolicyJson(contents, merchantId) {
+  try {
+    return { policy: JSON.parse(contents) };
+  } catch {
+    return {
+      unusable: unusablePolicy(
+        'invalid',
+        'POLICY_INVALID_JSON',
+        `The routing policy for gateway ${merchantId} is not valid JSON; automatic assignment is active.`
+      ),
+    };
+  }
+}
+
 async function loadRoutingPolicy({
   merchantId,
   policiesDirectory = DEFAULT_POLICIES_DIRECTORY,
 } = {}) {
-  const filename = safePolicyFilename(merchantId);
-  const policyPath = path.join(policiesDirectory, filename);
-  let contents;
+  const policyPath = path.join(policiesDirectory, safePolicyFilename(merchantId));
 
+  let contents;
   try {
     contents = await fs.readFile(policyPath, 'utf8');
   } catch (error) {
-    if (error?.code === 'ENOENT') {
-      return Object.freeze({
-        policy: null,
-        source: 'missing',
-        warnings: Object.freeze([
-          warning(
-            'POLICY_NOT_FOUND',
-            `No routing policy was found for gateway ${merchantId}; automatic assignment is active.`
-          ),
-        ]),
-      });
-    }
-
-    return Object.freeze({
-      policy: null,
-      source: 'unreadable',
-      warnings: Object.freeze([
-        warning(
-          'POLICY_UNREADABLE',
-          `The routing policy for gateway ${merchantId} could not be read; automatic assignment is active.`
-        ),
-      ]),
-    });
+    return unreadablePolicy(error, merchantId);
   }
 
-  let policy;
-  try {
-    policy = JSON.parse(contents);
-  } catch {
-    return Object.freeze({
-      policy: null,
-      source: 'invalid',
-      warnings: Object.freeze([
-        warning(
-          'POLICY_INVALID_JSON',
-          `The routing policy for gateway ${merchantId} is not valid JSON; automatic assignment is active.`
-        ),
-      ]),
-    });
-  }
+  const parsed = parsePolicyJson(contents, merchantId);
+  if (parsed.unusable) return parsed.unusable;
 
+  const { policy } = parsed;
   if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
-    return Object.freeze({
-      policy: null,
-      source: 'invalid',
-      warnings: Object.freeze([
-        warning(
-          'POLICY_INVALID',
-          `The routing policy for gateway ${merchantId} is invalid; automatic assignment is active.`
-        ),
-      ]),
-    });
+    return unusablePolicy(
+      'invalid',
+      'POLICY_INVALID',
+      `The routing policy for gateway ${merchantId} is invalid; automatic assignment is active.`
+    );
   }
 
   if (policy.merchantId !== merchantId) {
-    return Object.freeze({
-      policy: null,
-      source: 'mismatch',
-      warnings: Object.freeze([
-        warning(
-          'POLICY_MERCHANT_ID_MISMATCH',
-          `The routing policy does not match connected gateway ${merchantId}; the whole policy was ignored.`
-        ),
-      ]),
-    });
+    return unusablePolicy(
+      'mismatch',
+      'POLICY_MERCHANT_ID_MISMATCH',
+      `The routing policy does not match connected gateway ${merchantId}; the whole policy was ignored.`
+    );
   }
 
   return Object.freeze({
