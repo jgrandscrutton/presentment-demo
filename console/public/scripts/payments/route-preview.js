@@ -49,7 +49,7 @@
     runner.setPaymentSetupAvailability(false);
     setInspectorState('Check again', 'blocked');
     setCheckoutStatus(
-      'The account or bank-check rules changed since this payment was checked, so nothing was sent. Check the payment again before continuing.',
+      'The account or bank check rules changed since this payment was checked, so nothing was sent. Check the payment again before continuing.',
       'blocked'
     );
     return false;
@@ -183,7 +183,7 @@
     state.paymentMethodRouteReady = false;
     runner.setPaymentSetupAvailability(false);
     setInspectorState('Checking', 'waiting');
-    setCheckoutStatus('Checking the merchant account and bank-check rules…');
+    setCheckoutStatus('Checking the merchant account and bank check rules…');
 
     try {
       const response = await postJson('/api/demo/route-preview', currentIntent());

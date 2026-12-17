@@ -27,7 +27,7 @@
 
 .runner-section {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 /* Custom controls keep a visible 3px ring (the generic base ring is 3px too, but
@@ -65,14 +65,14 @@
   text-align: left;
 }
 
-.scenario-preset:hover:not(:disabled) {
+.scenario-preset:not(.is-selected):hover:not(:disabled) {
   background: var(--color-page);
   border-color: var(--color-border-strong);
 }
 
 .scenario-preset.is-selected {
   border: 2px solid var(--color-accent);
-  padding: 11px;
+  padding: 9px 11px;
 }
 
 .scenario-preset:disabled {
@@ -107,7 +107,7 @@
   font-weight: 500;
   line-height: 16px;
   margin-left: var(--space-0-5);
-  padding: 2px var(--space-1);
+  padding: 1px var(--space-1);
   vertical-align: 1px;
   white-space: nowrap;
 }
@@ -132,7 +132,6 @@
   align-items: start;
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-3);
 }
 
 .checkout-panel,
@@ -230,7 +229,8 @@
   opacity: 0.5;
 }
 
-.checkout-panel label > span:first-child {
+.checkout-panel label > span:first-child,
+.checkout-panel .amount-field > label {
   color: var(--color-text);
   display: block;
   font-size: var(--text-sm);
@@ -277,6 +277,10 @@
   outline-offset: 2px;
 }
 
+.amount-input:has(input:user-invalid) {
+  border-color: var(--color-danger);
+}
+
 .amount-input > span {
   align-items: center;
   background: var(--color-tint);
@@ -285,10 +289,11 @@
   padding: 0 var(--space-1) 0 12px;
 }
 
-.amount-input input {
+.checkout-panel .amount-input input {
   border: 0;
+  border-radius: 0;
   min-width: 0;
-  min-height: 42px;
+  min-height: 44px;
   flex: 1;
   font: inherit;
   font-size: var(--text-md);
@@ -329,7 +334,7 @@
 
 .payment-method-options {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-2);
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
@@ -371,6 +376,7 @@
   display: block;
   font-size: var(--text-sm);
   line-height: 20px;
+  text-wrap: balance;
 }
 
 .payment-method-chooser:disabled .payment-method-option {
@@ -644,6 +650,15 @@
   grid-column: 1 / -1;
 }
 
+.card-fields > .sandbox-card-hint {
+  margin-top: 0;
+}
+
+/* While empty, the live region leaves the grid but stays in the accessibility tree. */
+.card-fields > .copy-status:empty {
+  position: absolute;
+}
+
 .three-d-secure-card-copy code,
 .sandbox-card-hint code {
   color: var(--color-text);
@@ -791,6 +806,7 @@
   .checkout-actionbar {
     border-top: 1px solid var(--color-border);
     bottom: 0;
+    margin-top: var(--space-3);
     padding: var(--space-1) 0;
     position: sticky;
     z-index: 2;
@@ -1115,7 +1131,6 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: space-between;
-  margin-bottom: var(--space-2);
   padding: var(--space-2);
 }
 
@@ -1244,10 +1259,6 @@
 }
 
 /* ---- How this payment ran: one numbered step per Braintree answer ---- */
-
-.narration-panel {
-  margin-top: var(--space-3);
-}
 
 .narration-panel[hidden] {
   display: none;

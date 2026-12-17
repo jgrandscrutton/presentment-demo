@@ -46,10 +46,6 @@
   min-width: max-content;
 }
 
-.log-filters label:first-child {
-  flex-grow: 2;
-}
-
 .log-filters label span {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -59,7 +55,7 @@
 
 .log-filters select {
   height: auto;
-  min-height: 44px;
+  min-height: 46px;
   min-width: 0;
   width: 100%;
 }
@@ -73,7 +69,7 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: 20px;
-  margin: 0 0 var(--space-1);
+  margin: var(--space-1) 0;
 }
 
 .log-count code {
@@ -162,6 +158,15 @@
   font-weight: 600;
 }
 
+.log-payment {
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.log-payment strong {
+  display: inline;
+}
+
 .log-subtle {
   color: var(--color-text-muted);
 }
@@ -188,6 +193,7 @@
 
 .log-three-d-secure {
   display: block;
+  text-wrap: balance;
 }
 
 /* The bank check colour follows its tone: passed green, failed red, neutral muted. */
@@ -296,6 +302,7 @@ details[open] .log-chevron {
 }
 
 .action-groups {
+  align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -329,7 +336,7 @@ details[open] .log-chevron {
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   font: inherit;
-  min-height: 44px;
+  min-height: 46px;
   min-width: 0;
   padding: 0 var(--space-1);
   width: 128px;
@@ -339,6 +346,10 @@ details[open] .log-chevron {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
+}
+
+.log-links:not(:has(a)) {
+  display: none;
 }
 
 .log-links a {
@@ -425,11 +436,12 @@ details[open] .log-chevron {
 
 /* Marks a sample record so it is never read as a live Braintree event. */
 .log-sample-tag {
-  background: var(--color-tint);
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: 6px;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  padding: 0 var(--space-1);
+  font-weight: 600;
+  line-height: 16px;
+  padding: 0 6px;
   white-space: nowrap;
 }

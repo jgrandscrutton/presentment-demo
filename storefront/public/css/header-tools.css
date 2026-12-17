@@ -24,12 +24,15 @@ nav.nav .nav-logo { flex-shrink: 0; white-space: nowrap; }
   gap: 4px;
   padding: 12px;
   font-size: 0.88rem;
+  line-height: 1;
+  min-height: 44px;
   white-space: nowrap;
 }
 .nav-tool-toggle[aria-expanded="true"] { background: var(--pp-navy); color: var(--pp-white); }
 .nav-tool-toggle:focus-visible { outline: 3px solid var(--pp-blue); outline-offset: 2px; }
 .nav-tool-icon { font-size: 0.95rem; line-height: 1; }
-.nav-tool-caret { font-size: 0.7rem; line-height: 1; }
+/* The arrow keeps the Arial font it was sized for; the button label uses the body font. */
+.nav-tool-caret { font-family: Arial, sans-serif; font-size: 0.7rem; line-height: 1; }
 
 /* The basket is a labelled outlined pill. Its count is part of the accessible name, so the name stays "Basket 2".
    The .nav-actions > prefix beats style.css's older hide rule for .nav-actions .btn until that rule is removed. */
@@ -39,7 +42,7 @@ nav.nav .nav-logo { flex-shrink: 0; white-space: nowrap; }
   gap: 4px;
   width: auto;
   height: auto;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 12px;
   border: 2px solid var(--pp-navy);
   border-radius: 999px;
@@ -102,15 +105,16 @@ nav.nav .nav-logo { flex-shrink: 0; white-space: nowrap; }
 .nav-tool-option:hover { background: var(--pp-gray); }
 .nav-tool-option:has(input:checked) { background: var(--pp-light); }
 .nav-tool-option:focus-within { outline: 2px solid var(--pp-blue); outline-offset: 1px; }
-.nav-tool-option input { margin: 3px 0 0; accent-color: var(--pp-navy); }
+.nav-tool-option input { margin: 5px 0 0; accent-color: var(--pp-navy); }
 .nav-tool-option input:disabled + .nav-tool-option-text { opacity: 0.6; }
 .nav-tool-option-text { display: flex; flex-direction: column; gap: 2px; }
 .nav-tool-option-text strong { font-size: 0.92rem; color: var(--pp-navy); }
-.nav-tool-option-text small { font-size: 0.8rem; line-height: 1.4; color: var(--pp-muted); }
+.nav-tool-option-text small { font-size: 0.8rem; line-height: 1.4; color: var(--pp-muted); text-wrap: pretty; }
 .nav-tool-status { min-height: 1.2em; margin: 6px 0 0; padding: 0 12px; font-size: 0.8rem; color: var(--pp-muted); }
 .nav-tool-status.is-error { color: #B3261E; }
+.nav-tool-status:empty { min-height: 0; margin-top: 0; }
 
-.nav-tool-list { list-style: none; margin: 0; padding: 6px; }
+.nav-tool-list { list-style: none; margin: 0; padding: 0; }
 .nav-links .nav-tool-link,
 .nav-links .nav-tool-link:hover {
   display: flex;

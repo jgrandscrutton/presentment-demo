@@ -364,7 +364,8 @@ pre {
   padding: var(--space-1);
   position: absolute;
   right: 0;
-  top: calc(100% + var(--space-1));
+  /* The 44px summary ends 10px above the header edge, then the 8px gap the notes panel uses. */
+  top: calc(100% + 18px);
   z-index: 60;
 }
 
@@ -468,7 +469,7 @@ pre {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-overlay);
   color: var(--color-text);
-  max-height: calc(100vh - var(--header-height) - var(--space-4));
+  max-height: calc(100vh - var(--header-height) - var(--space-1) - var(--space-2));
   overflow-y: auto;
   padding: var(--space-3);
   position: fixed;
@@ -508,6 +509,7 @@ pre {
   font-size: var(--text-sm);
   line-height: 20px;
   margin: var(--space-1) 0 0;
+  text-wrap: pretty;
 }
 
 .presenter-notes-section {
@@ -524,6 +526,7 @@ pre {
   line-height: 20px;
   margin: var(--space-1) 0 0;
   padding-left: var(--space-3);
+  text-wrap: pretty;
 }
 
 .presenter-notes-table {
@@ -538,6 +541,7 @@ pre {
   border-bottom: 1px solid var(--color-border);
   padding: var(--space-1) var(--space-1) var(--space-1) 0;
   text-align: left;
+  vertical-align: top;
 }
 
 .presenter-notes-table th {
@@ -870,7 +874,7 @@ pre {
     min-width: 220px;
     padding: var(--space-1);
     position: absolute;
-    top: calc(100% + var(--space-1));
+    top: calc(100% + 18px);
     z-index: 60;
   }
 

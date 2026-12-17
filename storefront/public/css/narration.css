@@ -82,6 +82,8 @@
   padding: 10px 16px;
 }
 
+.narration-controls:has(> .narration-clear[hidden]) { display: none; }
+
 .narration-empty {
   color: #4b5160;
   padding: 16px;
@@ -101,6 +103,8 @@
   grid-template-columns: 26px 1fr auto;
   padding: 12px 16px;
 }
+
+.narration-step:last-child { border-bottom: 0; }
 
 .narration-marker {
   align-items: center;
@@ -135,3 +139,5 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.narration-body, .narration-time { align-self: baseline; }

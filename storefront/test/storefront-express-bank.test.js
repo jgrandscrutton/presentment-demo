@@ -417,7 +417,7 @@ test('the checkout offers the save option only as a hideable line, and no scenar
   assert.match(checkout, /\{\{#if persona\.canSaveCard\}\}\n\s*<label class="billing-consent"><input type="checkbox" data-save-card> Save this card for future purchases\.<\/label>\n\s*\{\{\/if\}\}/);
   assert.doesNotMatch(checkout, /scenario|data-stage/);
   assert.doesNotMatch(view('partials/card-payment.hbs'), /scenario|data-stage/);
-  assert.match(checkout, /<div class="co-panel" style="margin-top:20px" data-local-payments hidden>/);
+  assert.match(checkout, /<div class="co-panel" data-local-payments hidden>/);
   assert.match(checkout, /data-payment-type="ideal" data-country-code="NL"/);
   assert.match(checkout, /data-payment-type="bancontact" data-country-code="BE"/);
 });

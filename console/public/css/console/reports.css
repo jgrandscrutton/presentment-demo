@@ -9,7 +9,7 @@
   gap: var(--space-3);
   margin: 0 auto;
   max-width: var(--page-max);
-  padding: 0 var(--page-gutter) var(--space-6);
+  padding: 0 var(--page-gutter);
 }
 
 /* The time window is a two-link switch in the page head, beside the title. */
@@ -20,7 +20,7 @@
 .window-switch {
   background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   display: inline-flex;
   flex-wrap: wrap;
   padding: var(--space-0-5);
@@ -161,6 +161,11 @@
   color: var(--color-text);
   display: block;
   font-weight: 600;
+}
+
+.reports-section:has(.reports-table-wrap) + .reports-boundary {
+  border-top: 0;
+  padding-top: 0;
 }
 
 @media (max-width: 1023px) {

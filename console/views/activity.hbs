@@ -50,7 +50,7 @@
                 <div class="log-cell log-payment">
                   <span class="log-label">Payment</span>
                   <strong>{{rowTitle}}</strong>{{#if sample}} <span class="log-sample-tag">Sample</span>{{/if}}
-                  <span class="log-subtle">{{timestampLabel}} · {{rowContext}}</span>
+                  <span class="log-subtle">{{timestampLabel}}{{#unless (eq rowContext "—")}} · {{rowContext}}{{/unless}}</span>
                 </div>
                 <div class="log-cell log-account"><span class="log-label">Merchant account</span><strong>{{accountLabel}}</strong></div>
                 <div class="log-cell log-amount numeric"><span class="log-label">Amount</span><strong>{{amountLabel}}</strong></div>

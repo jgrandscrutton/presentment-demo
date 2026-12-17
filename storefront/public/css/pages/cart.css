@@ -34,6 +34,8 @@
     border: 2px solid #E0E8F0;
     border-radius: 50%;
     background: #fff;
+    /* Arial centres the − and + in the circle; the body font sits them low. */
+    font-family: Arial, sans-serif;
     font-size: 1rem;
     font-weight: 700;
     cursor: pointer;
@@ -71,6 +73,7 @@
   /* The label sits 12px above the first button. The 12px gap of .detail-paypal-actions is the only space, so the label's own 8px margin and the first PayPal target's 10px top margin are cleared here. Device and checkout keep theirs. */
   .cart-express .express-checkout-label { margin: 0; }
   .cart-express [data-paypal-buttons] > div:first-child { margin-top: 0; }
+  .cart-express [data-saved-methods] .btn { margin-bottom: 10px; }
   .cart-checkout { display: block; text-align: center; margin-top: 14px; }
   .cart-secure { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; font-size: 0.78rem; color: var(--pp-muted); }
   .cart-summary-row {

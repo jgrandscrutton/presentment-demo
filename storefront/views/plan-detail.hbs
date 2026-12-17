@@ -38,7 +38,7 @@
           <div id="contract-summary" style="font-size:0.8rem;color:var(--pp-muted);margin-top:8px">1-month rolling</div>
         {{else if (eq plan.subType 'variable')}}
           <div class="detail-price" style="font-size:1.6rem">Usage-based billing</div>
-          <p style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:0">No fixed monthly charge. You're billed for what you use.</p>
+          <p style="font-size:0.85rem;color:var(--pp-muted);margin-top:8px;margin-bottom:12px">No fixed monthly charge. You're billed for what you use.</p>
           <label class="form-label" for="monthly-limit">Monthly spending limit (£)</label>
           <input class="form-input" id="monthly-limit" data-monthly-limit type="number" min="1" max="10000" step="0.01" value="{{plan.typicalMonthlyAmount}}">
         {{else}}
@@ -140,7 +140,7 @@
   <div class="container detail-body-grid">
 
     <div>
-      <h2 style="font-size:1.5rem;font-weight:800;color:var(--pp-navy);margin-bottom:16px">About this plan</h2>
+      <h2 style="font-size:1.5rem;font-weight:700;color:var(--pp-navy);margin-bottom:16px">About this plan</h2>
       <p style="color:var(--pp-muted);line-height:1.8;font-size:0.95rem">{{plan.description}}</p>
 
       {{#if (eq plan.subType 'variable')}}
@@ -157,7 +157,7 @@
 
     <div>
       {{#if contractPrices}}
-      <h2 style="font-size:1.5rem;font-weight:800;color:var(--pp-navy);margin-bottom:16px">Price breakdown</h2>
+      <h2 style="font-size:1.5rem;font-weight:700;color:var(--pp-navy);margin-bottom:16px">Price breakdown</h2>
       <table class="spec-table">
         <tbody>
           {{#each contractPrices}}
@@ -174,7 +174,7 @@
       {{/if}}
 
       {{#if (eq plan.subType 'autotopup')}}
-      <h2 style="font-size:1.5rem;font-weight:800;color:var(--pp-navy);margin-bottom:16px">Usage rates</h2>
+      <h2 style="font-size:1.5rem;font-weight:700;color:var(--pp-navy);margin-bottom:16px">Usage rates</h2>
       <table class="spec-table">
         <tbody>
           <tr><th>Calls</th><td>{{plan.rates.callsPerMin}} per minute</td></tr>
@@ -185,7 +185,7 @@
       {{/if}}
 
       {{#if (eq plan.subType 'variable')}}
-      <h2 style="font-size:1.5rem;font-weight:800;color:var(--pp-navy);margin-bottom:16px">Usage rates</h2>
+      <h2 style="font-size:1.5rem;font-weight:700;color:var(--pp-navy);margin-bottom:16px">Usage rates</h2>
       <table class="spec-table">
         <tbody>
           <tr><th>Calls</th><td>{{plan.rates.callsPerMin}} per minute</td></tr>
@@ -204,8 +204,8 @@
 {{#if related.length}}
 <section class="section" style="background:var(--pp-gray);padding:56px 0">
   <div class="container">
-    <h2 style="font-size:1.5rem;font-weight:800;color:var(--pp-navy);margin-bottom:8px">Other plans</h2>
-    <p style="color:var(--pp-muted);margin-bottom:28px">Compare with similar options</p>
+    <h2 style="font-size:1.5rem;font-weight:700;color:var(--pp-navy);margin-bottom:8px">Other plans</h2>
+    <p style="color:var(--pp-muted);margin-bottom:40px">Compare with similar options</p>
     <div class="plans-grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
       {{#each related}}
       <a href="/plans/{{id}}" class="plan-card {{#if badge}}featured{{/if}}">

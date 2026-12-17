@@ -3,7 +3,7 @@
  * Shared components (page head, status, surface, data-table, notice) live in base.css.
  *
  * Contents (search for the "----" headings):
- *   Page and refresh        the page wrapper and the refresh control
+ *   Page and refresh        the refresh control
  *   Checklist               the five checks, one row each
  *   Detail sections         flat sections for accounts, webhooks and warnings
  *   Reset demo              the quiet reset at the foot of the page
@@ -11,10 +11,6 @@
  */
 
 /* ---- Page and refresh ---- */
-
-.preflight-page {
-  padding-bottom: var(--space-7);
-}
 
 /* Refresh control sits in the page head; help text is readable, not faint. */
 .preflight-refresh {
@@ -125,6 +121,7 @@
   color: var(--color-text-muted);
   display: block;
   font-size: var(--text-xs);
+  font-weight: 400;
   line-height: 16px;
 }
 
@@ -138,6 +135,14 @@
 
 .preflight-table-wrap .data-table {
   min-width: 560px;
+}
+
+.preflight-table-wrap tbody th {
+  font-weight: 600;
+}
+
+#plans .status-icon {
+  width: auto;
 }
 
 /* Gateway merchant details: a compact row of facts, hairline separated. */
@@ -204,7 +209,7 @@
 .preflight-reset {
   border-top: 1px solid var(--color-border);
   margin-top: var(--space-6);
-  padding-top: var(--space-4);
+  padding-top: var(--space-2);
 }
 
 .preflight-reset-actions {

@@ -123,7 +123,7 @@
 <section class="section bg-gray" style="padding:56px 0">
   <div class="container">
     <h2 class="section-title" style="font-size:1.5rem;margin-bottom:8px">You might also like</h2>
-    <p class="section-subtitle">More {{device.category}} devices</p>
+    <p class="section-subtitle">More {{#if (eq device.category 'midrange')}}mid-range{{else}}{{device.category}}{{/if}} devices</p>
     <div class="product-grid">
       {{#each related}}
       <a href="/devices/{{id}}" class="product-card">

@@ -1,7 +1,7 @@
   .confirmation-section { padding: 56px 0; text-align: center; }
   .confirmation-body { max-width: 560px; }
-  .confirmation-icon { font-size: 4rem; margin-bottom: 16px; }
-  .confirmation-lead { color: var(--pp-muted); margin-bottom: 28px; }
+  .confirmation-icon { font-size: 4rem; margin-bottom: 16px; line-height: 1; }
+  .confirmation-lead { color: var(--pp-muted); margin-bottom: 28px; text-wrap: balance; }
   .confirmation-reference { color: var(--pp-muted); font-size: 0.9rem; margin: -16px 0 24px; }
   .confirmation-note { color: var(--pp-muted); margin-bottom: 24px; }
   .confirmation-receipt {

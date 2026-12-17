@@ -141,6 +141,10 @@
   color: var(--color-text);
 }
 
+.route-status .status-icon {
+  width: auto;
+}
+
 .route-status code {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -151,6 +155,7 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: 20px;
+  margin-right: var(--space-1);
 }
 
 /* ---- Route editor: currency rows, one-time and recurring selects ---- */
@@ -172,11 +177,16 @@
   padding-right: 0;
 }
 
+.route-table tbody tr:last-child,
+.route-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
 .route-table th.route-currency {
   color: var(--color-text);
   font-size: var(--text-md);
   font-weight: 600;
-  padding-top: 18px;
+  padding-top: 21px;
   width: 120px;
 }
 
