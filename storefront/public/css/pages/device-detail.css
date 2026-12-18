@@ -58,7 +58,8 @@
   .detail-price-block {
     background: var(--pp-gray);
     border-radius: var(--radius);
-    padding: 20px 24px 10px;
+    /* The Pay Later message sits 8px under the price; 16px above and 14px below keep the panel's height and balance its space. */
+    padding: 16px 24px 14px;
     margin-bottom: 20px;
   }
   .detail-price { font-size: 2.4rem; font-weight: 800; color: var(--pp-navy); line-height: 1; }

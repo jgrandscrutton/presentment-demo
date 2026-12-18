@@ -426,7 +426,8 @@
     const initial = paymentRequest();
     const ready = await payments.isReadyToPay({ apiVersion: 2, apiVersionMinor: 0, allowedPaymentMethods: initial.allowedPaymentMethods });
     if (!ready.result) return;
-    const button = payments.createButton({ buttonColor: 'black', buttonType: 'pay', buttonSizeMode: 'fill', onClick: () => {
+    // A 24px radius makes the button a pill, like the PayPal and Apple Pay buttons beside it.
+    const button = payments.createButton({ buttonColor: 'black', buttonType: 'pay', buttonSizeMode: 'fill', buttonRadius: 24, onClick: () => {
       if (!canStart()) return;
       freeze(true);
       payments.loadPaymentData(paymentRequest()).then(data => googlePayment.parseResponse(data)).then(async payload => {

@@ -649,7 +649,6 @@ select.form-input { padding: 9px 14px 9px 10px; }
 .checkout-section .co-secure-note { margin-top: 0; padding: 6px 12px; }
 .checkout-section .co-btn-row { margin-top: 14px; }
 .checkout-section .billing-consent { margin: 8px 0; }
-.checkout-section [data-saved-methods] .btn { margin-bottom: 10px; }
 .checkout-section .co-summary { padding: 18px 22px; }
 .checkout-section .cart-summary-title { font-size: 1rem; margin-bottom: 12px; }
 
@@ -695,10 +694,14 @@ select.form-input { padding: 9px 14px 9px 10px; }
 .card-payment-panel { margin: 24px 0; }
 .card-payment-panel summary { cursor: pointer; font-weight: 600; color: var(--pp-navy); padding: 12px 0; }
 .paylater-banner { padding: 8px 0; background: #f5f7ff; }
-.express-wallets > * { width: 100%; min-height: 44px; }
-.apple-pay-button { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; background: #000; color: #fff; border: 0; border-radius: 24px; min-height: 44px; cursor: pointer; }
+/* Wallet buttons are 45px, the same height as the PayPal buttons above them. Google Pay's "fill" button takes its box's height, so the height is set, not a minimum.
+   Google's own stylesheet loads later and gives that box height: inherit, hence the more specific selectors: one for its plain button, one for the card button it shows shoppers signed in to Google. */
+.express-wallets > *, .express-wallets > .gpay-button-fill, .express-wallets > .gpay-card-info-container-fill { width: 100%; height: 45px; }
+.apple-pay-button { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; background: #000; color: #fff; border: 0; border-radius: 24px; height: 45px; cursor: pointer; }
 [data-saved-methods] .form-input { margin: 12px 0; }
-[data-saved-methods] .btn { width: 100%; margin-bottom: 16px; }
+/* A saved card sits 10px above the PayPal buttons, the same gap as between the other payment buttons. Its margin is the whole gap, so the first PayPal button drops its own. */
+[data-saved-methods] .btn { width: 100%; margin-bottom: 10px; }
+[data-saved-methods]:not(:empty) + [data-paypal-buttons] > div:first-child { margin-top: 0; }
 [hidden] { display: none !important; }
 /* Empty payment slots take no space, so no gap shows while a wallet or saved-method list is empty. */
 [data-saved-methods]:empty, [data-express-wallets]:empty, [data-paypal-buttons]:empty, .payment-demo-note:empty { display: none; }
@@ -779,16 +782,23 @@ select.form-input { padding: 9px 14px 9px 10px; }
 
 /* Pay Later slots reserve their height, so buttons do not jump when PayPal answers. */
 [data-paylater-message]:not([hidden]) { min-height: 22px; }
-/* PayPal's own text wraps to two or three lines in narrow columns (measured live), so reserve what each placement actually takes. */
-[data-paylater-placement="product"]:not([hidden]) { min-height: 44px; }
-[data-paylater-placement="cart"]:not([hidden]) { min-height: 62px; }
+/* PayPal's message frame is an inline box; top-aligned, it leaves no gap under the text. */
+[data-paylater-message] iframe { vertical-align: top; }
+/* Under a price or total the message keeps 8px clear, and its slot reserves the two or three lines PayPal's text takes there (measured live). */
+[data-paylater-placement="product"]:not([hidden]) { margin-top: 8px; min-height: 36px; }
+[data-paylater-placement="cart"]:not([hidden]),
+[data-paylater-placement="payment"]:not([hidden]) { margin-top: 8px; min-height: 54px; }
 [data-paylater-placement="category"]:not([hidden]) { min-height: 26px; flex: 0 1 560px; min-width: 0; }
 [data-paylater-band] [data-paylater-message]:not([hidden]) { aspect-ratio: 20 / 1; }
 
-/* Express row: a saved card, PayPal and Pay Later, then the wallets. Side by side once the block is 260px or wider, which includes the 282px basket summary. */
+/* Express row: a saved card, PayPal and Pay Later, then the wallets.
+   PayPal never draws a button narrower than 150px, so the two sit side by side only when the block is 310px or wider; the 282px basket summary stacks them. */
 .express-block { container-type: inline-size; }
-.express-block .express-wallets { margin: 10px 0 0; }
-@container (min-width: 260px) {
+/* Apple Pay and Google Pay stack 10px apart when a browser offers both, like the buttons above them. */
+.express-block .express-wallets { margin: 10px 0 0; gap: 10px; }
+/* PayPal's button box is inline-block; with no line height around it, the row is exactly the button's 45px. */
+.paypal-target { line-height: 0; }
+@container (min-width: 310px) {
   [data-paypal-buttons] { display: flex; align-items: stretch; gap: 10px; }
   [data-paypal-buttons] > div { flex: 1 1 0; min-width: 0; margin-top: 0; }
 }
